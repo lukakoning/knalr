@@ -16,15 +16,17 @@ struct Context {
     evaluated: bool,
     depth: usize,
     parent: Option<&'static str>,
+    parent_at: Option<Position>,
     // Group index and whether the operators are vectorized.
     logic: Option<(usize, bool)>,
 }
 
 impl Context {
-    fn nested(self, kind: &'static str) -> Self {
+    fn nested(self, kind: &'static str, at: Position) -> Self {
         Self {
             depth: self.depth + 1,
             parent: Some(kind),
+            parent_at: Some(at),
             ..self
         }
     }
@@ -46,6 +48,8 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
             name: "<script>".into(),
             at: Position { line: 1, column: 1 },
             enclosing: None,
+            enclosing_name: None,
+            callback: None,
             lines: lines.source.lines().count(),
             max_depth: 0,
             score: 0,
@@ -85,7 +89,12 @@ impl Walker<'_> {
             region: self.regions.len(),
             ..Default::default()
         };
+        let callback = (name == "<anonymous>")
+            .then(|| callback_name(node))
+            .flatten();
         self.regions.push(Region {
+            callback,
+            enclosing_name: enclosing.map(|_| self.regions[ctx.region].name.clone()),
             name,
             at,
             enclosing,
@@ -99,7 +108,7 @@ impl Walker<'_> {
         child
     }
 
-    fn add(&mut self, ctx: Context, token: Token, kind: &'static str, points: usize) {
+    fn add(&mut self, ctx: Context, token: Token, kind: &'static str, points: usize) -> Position {
         let at = self
             .lines
             .position(token.text_trimmed_range().start().into());
@@ -113,8 +122,11 @@ impl Walker<'_> {
             points,
             depth: ctx.depth,
             parent: ctx.parent,
+            parent_at: ctx.parent_at,
+            guard_candidate: kind == "if" && ctx.parent == Some("if") && terminal_guard(&token),
             excerpt: self.lines.excerpt(at),
         });
+        at
     }
 
     fn push(&mut self, expr: Expr, ctx: Context) {
@@ -141,39 +153,33 @@ impl Walker<'_> {
                 let ladder = node
                     .parent()
                     .is_some_and(|p| RElseClause::can_cast(p.kind()));
-                if ladder {
-                    self.add(ctx, branch.if_token()?, "else if", 1);
-                } else {
-                    self.add(ctx, branch.if_token()?, "if", cost);
-                }
+                let kind = if ladder { "else if" } else { "if" };
+                let at = self.add(ctx, branch.if_token()?, kind, if ladder { 1 } else { cost });
                 self.push(branch.condition()?, ctx);
-                self.push(
-                    branch.consequence()?,
-                    ctx.nested(if ladder { "else if" } else { "if" }),
-                );
+                self.push(branch.consequence()?, ctx.nested(kind, at));
                 if let Some(clause) = branch.else_clause() {
                     let alternative = clause.alternative()?;
                     if matches!(alternative, Expr::RIfStatement(_)) {
                         self.push(alternative, ctx);
                     } else {
-                        self.add(ctx, clause.else_token()?, "else", 1);
-                        self.push(alternative, ctx.nested("else"));
+                        let at = self.add(ctx, clause.else_token()?, "else", 1);
+                        self.push(alternative, ctx.nested("else", at));
                     }
                 }
             }
             Some(Expr::RWhileStatement(loop_)) => {
-                self.add(ctx, loop_.while_token()?, "while", cost);
+                let at = self.add(ctx, loop_.while_token()?, "while", cost);
                 self.push(loop_.condition()?, ctx);
-                self.push(loop_.body()?, ctx.nested("while"));
+                self.push(loop_.body()?, ctx.nested("while", at));
             }
             Some(Expr::RForStatement(loop_)) => {
-                self.add(ctx, loop_.for_token()?, "for", cost);
+                let at = self.add(ctx, loop_.for_token()?, "for", cost);
                 self.push(loop_.sequence()?, ctx);
-                self.push(loop_.body()?, ctx.nested("for"));
+                self.push(loop_.body()?, ctx.nested("for", at));
             }
             Some(Expr::RRepeatStatement(loop_)) => {
-                self.add(ctx, loop_.repeat_token()?, "repeat", cost);
-                self.push(loop_.body()?, ctx.nested("repeat"));
+                let at = self.add(ctx, loop_.repeat_token()?, "repeat", cost);
+                self.push(loop_.body()?, ctx.nested("repeat", at));
             }
             Some(Expr::RCall(call)) => self.call(call, ctx, None, incoming.evaluated)?,
             Some(Expr::RParenthesizedExpression(group)) => self.push(group.body()?, incoming),
@@ -264,4 +270,56 @@ fn binding(node: &Node) -> Option<String> {
         return Some(name.syntax().text_trimmed().to_string());
     }
     None
+}
+
+// An early return can bypass the rest of a function. Suggest it only for
+// nested guards at the end of the function, never inside a value or loop.
+fn terminal_guard(token: &Token) -> bool {
+    use air_r_syntax::{
+        RBracedStatements, RExpressionStatement, RFunctionDefinition, RIfStatement, RStatementList,
+    };
+    let Some(mut node) = token.parent() else {
+        return false;
+    };
+    while let Some(parent) = node.parent() {
+        if let Some(function) = RFunctionDefinition::cast(parent.clone()) {
+            return function.body().is_ok_and(|body| body.syntax() == &node);
+        }
+        if let Some(branch) = RIfStatement::cast(parent.clone()) {
+            if branch.else_clause().is_some()
+                || !branch
+                    .consequence()
+                    .is_ok_and(|body| body.syntax() == &node)
+            {
+                return false;
+            }
+        } else if RExpressionStatement::can_cast(parent.kind()) {
+            if parent.next_sibling().is_some() {
+                return false;
+            }
+        } else if !RBracedStatements::can_cast(parent.kind())
+            && !RStatementList::can_cast(parent.kind())
+        {
+            return false;
+        }
+        node = parent;
+    }
+    false
+}
+
+fn callback_name(node: &Node) -> Option<String> {
+    use air_r_syntax::RCall;
+    let arg = node.parent().and_then(RArgument::cast)?;
+    let call = arg.syntax().ancestors().find_map(RCall::cast)?;
+    let callee = call.function().ok()?;
+    match callee {
+        Expr::RIdentifier(_) | Expr::RNamespaceExpression(_) | Expr::RExtractExpression(_) => Some(
+            callee
+                .syntax()
+                .text_trimmed()
+                .to_string()
+                .replace(['\n', '\r'], " "),
+        ),
+        _ => None,
+    }
 }

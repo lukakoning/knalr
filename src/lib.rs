@@ -22,6 +22,9 @@ pub struct Contribution {
     /// Number of enclosing decision and loop bodies.
     pub depth: usize,
     pub parent: Option<&'static str>,
+    pub parent_at: Option<Position>,
+    #[serde(skip)]
+    pub guard_candidate: bool,
     /// A bounded line from the scored snapshot. Keep source out of JSON artifacts.
     #[serde(skip)]
     pub excerpt: String,
@@ -32,6 +35,10 @@ pub struct Region {
     pub name: String,
     pub at: Position,
     pub enclosing: Option<Position>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enclosing_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub callback: Option<String>,
     /// Inclusive physical span, including comments and nested definitions.
     pub lines: usize,
     pub max_depth: usize,

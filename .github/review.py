@@ -41,15 +41,22 @@ def render(report):
         old = change["before"]["score"] if change["before"] else "new"
         point = change["largest_new_contribution"]
         at = point["at"] if point else item["at"]
+        name = item["name"]
+        if item.get("callback"):
+            name = f"{item['callback']} callback"
+        if item.get("enclosing_name"):
+            name += f" in {item['enclosing_name']}"
         unit = "line" if item["lines"] == 1 else "lines"
         message = (
-            f"{item['name']}  {old} -> {item['score']}  (limit {report['max_complexity']}, "
+            f"{name}  {old} -> {item['score']}  (limit {report['max_complexity']}, "
             f"{item['lines']} {unit}, depth {item['max_depth']})"
         )
         if point:
             message += f"  +{point['points']} for {point['kind']}"
             if point["parent"]:
                 message += f" inside {point['parent']}"
+                if point.get("parent_at"):
+                    message += f" on line {point['parent_at']['line']}"
         if item.get("suggestion"):
             message += f"  {item['suggestion']}"
         path = escape(item["path"], attribute=True)

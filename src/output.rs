@@ -21,13 +21,7 @@ pub(super) fn prepare(
                 .iter()
                 .min_by_key(|p| (Reverse(p.points), p.at))
         });
-        region.suggestion = first.map(|point| {
-            if region.name == "<script>" && matches!(point.kind, "if" | "else") {
-                "Check whether a named condition would make the script's main steps clearer."
-            } else {
-                suggestion(point)
-            }
-        });
+        region.suggestion = first.and_then(|point| suggestion(point, region));
     }
     if !explain {
         region.contributions.sort_by_key(|p| {
@@ -38,8 +32,8 @@ pub(super) fn prepare(
     }
 }
 
-fn suggestion(point: &Contribution) -> &'static str {
-    match (point.kind, point.parent) {
+fn suggestion(point: &Contribution, region: &Region) -> Option<&'static str> {
+    Some(match (point.kind, point.parent) {
         ("ifelse" | "if_else" | "fifelse", Some("ifelse" | "if_else" | "fifelse")) => {
             "Try a flat case_when() or a lookup table. Check missing values and result types."
         }
@@ -50,7 +44,14 @@ fn suggestion(point: &Contribution) -> &'static str {
         ("&&" | "||", _) => {
             "Name the shared condition. Preserve short-circuit evaluation and NA handling."
         }
-        ("handler", _) => {
+        ("handler", _)
+            if region
+                .contributions
+                .iter()
+                .filter(|p| p.kind == "handler")
+                .count()
+                > 1 =>
+        {
             "Check whether handlers share a recovery step. Preserve the errors each one catches."
         }
         ("recursion", _) => "Make the stopping condition clear before the recursive calls.",
@@ -63,11 +64,11 @@ fn suggestion(point: &Contribution) -> &'static str {
         ("if", Some("for" | "while" | "repeat")) => {
             "If the rest of the iteration can be skipped, handle that case first with next."
         }
-        ("if", Some("if" | "else if" | "else")) | ("else", _) => {
-            "Handle exceptional inputs first if an early return would remove a level of nesting."
+        ("if", _) if point.guard_candidate => {
+            "Consider an early return for the outer condition. Keep the same result for skipped inputs."
         }
-        _ => "Look for repeated checks and express the shared rule once.",
-    }
+        _ => return None,
+    })
 }
 
 /// Finish the header, then show the exact lines from the scored snapshot.

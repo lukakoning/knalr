@@ -136,7 +136,9 @@ source order, including unchanged functions in changed files.
   includes `before` and `after` where available. Only `regression: true`
   can fail the limit. Ambiguous matches are for review.
 - A function has `name`, `at` (one-based line and column), `score`, `lines`,
-  `max_depth` and `contribution_count`. A finding includes a `suggestion`.
+  `max_depth` and `contribution_count`. A finding may include a `suggestion`
+  when the source supports a specific change. `parent_at` locates the
+  enclosing decision. `callback` and `enclosing_name` help identify callbacks.
   By default `contributions` contains up to three highlights. Git starts
   with `largest_new_contribution` when available. Use the reported score
   for the total. The highlights may account for only part of it.

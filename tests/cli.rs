@@ -163,3 +163,40 @@ fn default_report_explains_only_findings_and_caps_source_excerpts() {
     assert!(text.contains("easy"));
     assert_eq!(text.matches("  | ").count(), 6);
 }
+
+#[test]
+fn tips_require_evidence_and_callbacks_retain_context() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let report = |source| {
+        fs::write(root.join("f.R"), source).unwrap();
+        let out = run(root, &["--format", "json", "--max-complexity", "0"], 0);
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()["files"][0]["regions"][0].clone()
+    };
+    for source in [
+        "f <- function() if (x) { label <- if (y) a else b; show(label) }",
+        "f <- function() { if (x) { if(y) work() }; finalize() }",
+        "f <- function() if (x) tryCatch(go(), error = recover)",
+    ] {
+        assert!(report(source).get("suggestion").is_none(), "{source}");
+    }
+    let guard = report("f <- function() { if (x) { if(y) work() } }");
+    assert!(
+        guard["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("early return")
+    );
+    let handlers = report("f <- function() tryCatch(go(), error=err, warning=warn)");
+    assert!(
+        handlers["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("handlers")
+    );
+    let callback =
+        report("server <- function() self$onBookmark(function(state) if (x) if(y) work())");
+    assert_eq!(callback["enclosing_name"], "server");
+    assert_eq!(callback["callback"], "self$onBookmark");
+    assert_eq!(callback["contributions"][0]["parent_at"]["line"], 1);
+}

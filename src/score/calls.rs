@@ -105,9 +105,10 @@ impl Walker<'_> {
         kind: &'static str,
         selector: &str,
     ) -> SyntaxResult<()> {
-        if let Some(token) = call.syntax().first_token() {
-            self.add(ctx, token, kind, ctx.depth + 1);
-        }
+        let Some(token) = call.function()?.syntax().last_token() else {
+            return Ok(());
+        };
+        let at = self.add(ctx, token, kind, ctx.depth + 1);
         let args = arguments(&call, pipe)?;
         let test = parameter(&args, &[selector], 0);
         for (i, arg) in args.into_iter().enumerate() {
@@ -119,7 +120,7 @@ impl Walker<'_> {
                     if Some(i) == test || metadata {
                         ctx
                     } else {
-                        ctx.nested(kind)
+                        ctx.nested(kind, at)
                     },
                 );
             }
