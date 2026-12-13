@@ -1,5 +1,4 @@
 //! Read changed R blobs without checking out another revision or modifying the index.
-pub mod package;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
@@ -16,8 +15,6 @@ pub struct Diff {
     pub base: String,
     pub head: String,
     pub files: Vec<File>,
-    root: PathBuf,
-    namespaces: BTreeSet<PathBuf>,
 }
 
 pub struct File {
@@ -99,14 +96,9 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
     if matches!(request, Request::Revisions { .. }) {
         diff.arg(&head);
     }
-    let mut selected = paths.to_vec();
-    for dir in paths.iter().filter(|p| p.ends_with("R")) {
-        selected.push(dir.with_file_name("NAMESPACE"));
-    }
-    let raw = checked(diff.arg("--").args(&selected).output())?;
+    let raw = checked(diff.arg("--").args(paths).output())?;
     let local = matches!(request, Request::Worktree(_));
-    let mut namespaces = BTreeSet::new();
-    let mut edits = parse_diff(&raw, local, &mut namespaces)?;
+    let mut edits = parse_diff(&raw, local)?;
     if local {
         let untracked = checked(
             git()
@@ -118,11 +110,11 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
                     "-z",
                     "--",
                 ])
-                .args(&selected)
+                .args(paths)
                 .output(),
         )?;
         for path in untracked.split(|&b| b == 0).filter(|p| !p.is_empty()) {
-            if let Some(path) = changed_source(path, &mut namespaces)? {
+            if let Some(path) = r_path(path)? {
                 // A staged deletion may have been recreated as an untracked file.
                 edits.entry(path).or_default().local = true;
             }
@@ -148,34 +140,13 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
             after,
         });
     }
-    Ok(Diff {
-        base,
-        head,
-        files,
-        root,
-        namespaces,
-    })
-}
-
-fn changed_source(
-    bytes: &[u8],
-    namespaces: &mut BTreeSet<PathBuf>,
-) -> Result<Option<PathBuf>, String> {
-    if bytes == b"NAMESPACE" || bytes.ends_with(b"/NAMESPACE") {
-        namespaces.insert(checked_path(bytes)?);
-        return Ok(None);
-    }
-    r_path(bytes)
+    Ok(Diff { base, head, files })
 }
 
 fn r_path(bytes: &[u8]) -> Result<Option<PathBuf>, String> {
     if !bytes.ends_with(b".R") && !bytes.ends_with(b".r") {
         return Ok(None);
     }
-    checked_path(bytes).map(Some)
-}
-
-fn checked_path(bytes: &[u8]) -> Result<PathBuf, String> {
     let name = std::str::from_utf8(bytes).map_err(|_| "non-UTF-8 R file path")?;
     let path = PathBuf::from(name);
     if path
@@ -184,7 +155,7 @@ fn checked_path(bytes: &[u8]) -> Result<PathBuf, String> {
     {
         return Err(format!("unexpected repository path {name:?}"));
     }
-    Ok(path)
+    Ok(Some(path))
 }
 
 fn read_local(root: &Path, path: &Path) -> Result<Vec<u8>, String> {
@@ -199,19 +170,13 @@ fn read_local(root: &Path, path: &Path) -> Result<Vec<u8>, String> {
     fs::read(&full).map_err(|e| format!("{}: {e}", full.display()))
 }
 
-fn parse_diff(
-    raw: &[u8],
-    local: bool,
-    namespaces: &mut BTreeSet<PathBuf>,
-) -> Result<BTreeMap<PathBuf, Edit>, String> {
+fn parse_diff(raw: &[u8], local: bool) -> Result<BTreeMap<PathBuf, Edit>, String> {
     let mut edits = BTreeMap::new();
     let mut fields = raw.split(|&b| b == 0);
     // --raw -z --no-renames emits one header and one literal path per entry.
     while let Some(header) = fields.next().filter(|h| !h.is_empty()) {
         let path = fields.next().ok_or("truncated Git diff")?;
-        let Some(path) = changed_source(path, namespaces)? else {
-            continue;
-        };
+        let Some(path) = r_path(path)? else { continue };
         let header = std::str::from_utf8(header).map_err(|e| e.to_string())?;
         let parts: Vec<_> = header
             .trim_start_matches(':')

@@ -68,12 +68,10 @@ jobs:
           git config user.name Fixture
           git config user.email fixture@example.invalid
           mkdir R
-          echo 'export(f)' > NAMESPACE
           echo 'f <- function(x) if (x) 1' > R/example.R
-          git add R/example.R NAMESPACE
+          git add R/example.R
           git commit -qm base
           echo 'f <- function(x) if (x) if (y) 1' > R/example.R
-          echo 'wrapper <- function(x) f(x)' >> R/example.R
           git commit -qam head
           echo 'invalid(' > R/example.R
       - name: Exercise the composite action in advisory mode
@@ -91,4 +89,3 @@ jobs:
         run: |
           test "$REGRESSIONS" = 1
           jq -e '.changes[0].before.score == 1 and .changes[0].after.score == 3' "$REPORT"
-          jq -e '.forwarding[0].chain[0].name == "wrapper"' "$REPORT"

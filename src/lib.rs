@@ -1,13 +1,11 @@
 //! Source-level complexity analysis of R code.
 
 pub mod compare;
-mod forwarding;
 mod score;
 
 use air_r_syntax::RRoot;
 use biome_diagnostics::{Diagnostic, PrintDescription};
 use biome_rowan::AstNode;
-pub use forwarding::{Forwarding, PackageIndex, Site};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]

@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ignore::{DirEntry, WalkBuilder};
-use knalr::{AnalysisError, Forwarding, PackageIndex, Region, analyze};
+use knalr::{AnalysisError, Region, analyze};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -13,7 +13,6 @@ pub struct Report {
     pub above_limit: usize,
     pub files: Vec<FileScore>,
     pub errors: Vec<Failure>,
-    pub forwarding: Option<Vec<Forwarding>>,
 }
 
 #[derive(Serialize)]
@@ -87,11 +86,8 @@ pub fn check(paths: &[PathBuf], max_complexity: usize) -> Report {
     if sources.is_empty() && errors.is_empty() {
         errors.push(Failure::new(&paths[0], "no R source files found"));
     }
-    // Only link calls within a directory. Test helpers and unrelated scripts
-    // often share names with package functions.
-    let mut indexes = BTreeMap::new();
     let mut files = Vec::new();
-    for (canonical, path) in sources {
+    for path in sources.into_values() {
         let source = match fs::read_to_string(&path) {
             Ok(source) => source,
             Err(err) => {
@@ -99,21 +95,7 @@ pub fn check(paths: &[PathBuf], max_complexity: usize) -> Report {
                 continue;
             }
         };
-        let dir = canonical.parent().unwrap();
-        let index = indexes
-            .entry(dir.to_owned())
-            .or_insert_with(|| match directory_index(dir) {
-                Ok(index) => Some(index),
-                Err(error) => {
-                    errors.push(error);
-                    None
-                }
-            });
-        let result = match index {
-            Some(index) => index.analyze_file(&path, &source),
-            None => analyze(&source),
-        };
-        match result {
+        match analyze(&source) {
             Ok(regions) => files.push(FileScore { path, regions }),
             Err(issue) => errors.push(Failure { path, issue }),
         }
@@ -130,41 +112,11 @@ pub fn check(paths: &[PathBuf], max_complexity: usize) -> Report {
         .count();
     Report {
         schema_version: 1,
-        forwarding: errors.is_empty().then(|| {
-            indexes
-                .values()
-                .flatten()
-                .flat_map(PackageIndex::findings)
-                .collect()
-        }),
         max_complexity,
         above_limit,
         files,
         errors,
     }
-}
-
-fn directory_index(dir: &Path) -> Result<PackageIndex, Failure> {
-    let Some(root) = dir.parent().filter(|_| dir.ends_with("R")) else {
-        return Ok(PackageIndex::default());
-    };
-    let namespace = root.join("NAMESPACE");
-    match fs::symlink_metadata(&namespace) {
-        Ok(meta) if !meta.is_file() => {
-            return Err(Failure::new(
-                &namespace,
-                "expected a regular NAMESPACE file",
-            ));
-        }
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(PackageIndex::default()),
-        Err(e) => return Err(Failure::new(&namespace, e)),
-    }
-    let source = fs::read_to_string(&namespace).map_err(|e| Failure::new(&namespace, e))?;
-    PackageIndex::new(&source).map_err(|issue| Failure {
-        path: namespace,
-        issue,
-    })
 }
 
 fn include_entry(entry: &DirEntry) -> bool {

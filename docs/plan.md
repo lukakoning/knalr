@@ -1,36 +1,20 @@
 # Implementation plan
 
-## The review we want to support
+## One question for code review
 
-A maintainer asks an agent to simplify a callback. The agent turns one
-function into six and the highest score drops. Some helpers might isolate
-real decisions. Others might pass the same arguments through several layers.
-A reviewer needs to see both effects, including which lines account for the
-change. The same check should work on a human patch.
-
-Keep three kinds of evidence separate.
-
-1. **Control flow.** Show each function's score, location and individual contributions.
-2. **Structure.** Flag potential indirection, duplication and changes to failure handling for review.
-3. **Verification.** State what was analysed, which comparisons were possible and what remains unknown. Passing the checker says nothing about whether tests passed.
-
-See the [research notes](research/README.md) for experiments behind these decisions.
-Milestones below describe intended behavior. The [README](../README.md) lists working features.
+Which decisions made this change harder to follow? Give a developer or
+agent the location, a clear explanation and a practical way to simplify it.
+Use the same scoring policy locally and in CI.
 
 ## Progress
 
 The local CLI, Git comparisons, CI binaries and composite GitHub Action are
-implemented. Wrapper suggestions run automatically alongside complexity
-scores. The [setup guide](setup.md) includes one-command workflow installation
-and an optional testthat check. The first 30-commit replay with
-the Rust CLI is in the [research notes](research/README.md).
+implemented. See the [setup guide](setup.md), [scoring rules](scoring.md)
+and [research notes](research/README.md).
 
-The Action currently builds the locked sources at its pinned revision.
-CI archives development binaries with checksums. Stable release assets and
-a verified binary download path for the Action are still planned. Other
-open work includes identifying pass-through parameters in functions that
-also perform work, measuring ambiguity on more packages, and evaluating
-review outcomes before changing enforcement defaults.
+The original pilot explored wrapper detection. It produced one candidate
+in two packages and needed a separate analysis of bindings and exports.
+We removed that check to keep the tool focused on cognitive complexity.
 
 ## 1. Local analysis
 
@@ -69,37 +53,14 @@ usage. Errors take precedence. Test equality at the limit, invalid R, multiple
 files, Unicode positions, CRLF and valid empty input. Compare actual scores
 with [the shared fixtures](research/observed.csv).
 
-## 2. Detect needless forwarding
+## 2. Explain difficult decisions
 
-Start with a small, explainable rule. Build an index of top-level definitions
-and direct calls. For packages, inspect explicit exports in NAMESPACE without
-loading the package. Treat ambiguous definitions, dynamic targets, methods and
-unknown export patterns conservatively.
-
-```r
-process_callback <- function(client, code, state) {
-  handle_callback_internal(client, code, state)
-}
-```
-
-- **redundant-forwarder**. Identify a private function whose entire body is a
-  direct call, optionally inside braces or `return()`. Require an unambiguous
-  local target, equivalent parameter names and defaults and one unchanged
-  reference per argument in the correct position. Skip self calls, `...`,
-  changed names, partial matching, adapters, public APIs and dispatch methods.
-  Show both definitions. A domain-specific name can justify a wrapper.
-- **forwarding-chain**. Follow these direct edges with cycle detection. Collapse
-  a chain into one finding and show the route. Count known call sites separately
-  from references passed as values. Unresolved calls remain unknown.
-- **argument-propagation**. Later, follow a formal through several direct calls
-  when intermediate functions do other work but never inspect that formal.
-  Stop at transformations, reassignment, unresolved bindings or possible capture.
-  Evaluate noise before enabling this rule.
-
-Keep these findings advisory. Never auto-inline. R promises, caller-sensitive
-evaluation and methods can make a syntactically trivial rewrite observable.
-Test a six-helper chain, a cycle, an exported wrapper with extra private options,
-a default change, a named-argument mismatch and a single-use helper that validates input.
+- Give the score, function span, depth and largest contributing expressions.
+  Keep a single limit on cognitive complexity.
+- Handle R-specific conditions, quoted syntax and callbacks. Test realistic
+  examples where two implementations express the same decision differently.
+- Offer specific review suggestions. Leave changes and verification to the
+  developer or agent. Avoid recommending extraction for its own sake.
 
 ## 3. Compare the right snapshots
 
@@ -117,8 +78,7 @@ unparseable file must surface as incomplete analysis.
 4. Only enforce a score **above** the limit that belongs to a new function or
    increased from the base. At 15, flag 15 → 16 and 25 → 26. Pass 14 → 15,
    28 → 25, unchanged legacy code and comment-only edits.
-5. Explain the largest changed contribution in context. Show newly added
-   helpers, forwarding chains and changes to the checking policy separately.
+5. Explain the largest changed contribution in context.
 
 Replay real commits and synthetic changes. Include a staged regression repaired
 only in the working tree, a rename, deleted files, a file with spaces, ambiguous
@@ -134,8 +94,6 @@ moves, a copied function and a callback extraction.
 - Start advisory. Give agents a local check after edits and compare a finished
   task against its starting snapshot, including any pre-existing user edits.
   Limit retries. Require behavioral tests independently.
-- Consider a Jarl contribution, R wrapper, editor integration and notebook
-  extraction after the scoring and comparison contracts settle.
 
 ## 5. Validate usefulness
 
@@ -144,10 +102,5 @@ Jarl cyclomatic complexity and knalr at equal alert volume. Ask reviewers blinde
 to scores and authorship which changes they would act on. Record ties, false
 positives, review time and correctness.
 
-Repeat related agent tasks with Air and Jarl, then with score feedback, then
-with structural findings. Hold tasks, models, budget and initial commits fixed.
-Measure held-out behavior and success on the next change. Track new clones,
-weakened tests, suppressed warnings, broad error fallbacks and helper growth.
-Try [jscpd](https://github.com/kucherenko/jscpd) and
-[scilintr](https://github.com/arjunrajlaboratory/scilintr) as optional comparisons.
-Only promote a rule to blocking when review outcomes justify it.
+Measure whether feedback helps agents simplify changes while preserving
+tests and behavior. Calibrate on additional packages before changing the limit.

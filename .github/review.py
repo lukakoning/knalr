@@ -47,15 +47,6 @@ def render(report):
         path = escape(item["path"], attribute=True)
         print(f"::warning file={path},line={at['line']},col={at['column']}::{escape(message)}")
         details.append(f"{item['path']}:{at['line']}  {message}")
-    for finding in report["forwarding"] or []:
-        first = finding["chain"][0]
-        path = escape(first["path"], attribute=True)
-        line = first["at"]["line"]
-        chain = " -> ".join(site["name"] for site in finding["chain"])
-        target = finding["chain"][-1]["name"]
-        message = f"{chain} passes every argument unchanged. Could callers use {target}() directly?"
-        print(f"::notice file={path},line={line}::{escape(message)}")
-        details.append(f"{first['path']}:{line}  {message}")
     if details:
         # Keep each line inside an indented code block, including unusual filenames.
         for detail in details[:50]:

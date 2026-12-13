@@ -37,9 +37,7 @@ accept <- function(a, b, c) {
 ```
 
 This scores 6. Three sequential early guards score 3. The expression
-`a && b && c || d` scores 2. A straight-line wrapper can score 0 even if
-the caller would be easier to understand without it. Report potential
-forwarding independently.
+`a && b && c || d` scores 2.
 
 Expose the syntax location, kind and added points of every charge. At a limit
 of 15 a score of 15 passes. The limit is a starting point for calibration.

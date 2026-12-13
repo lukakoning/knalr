@@ -42,7 +42,7 @@ fn guides_quote_real_output_and_show_the_effect_of_each_rewrite() {
     for (page, files) in [
         (
             include_str!("../README.md"),
-            [("price.R", Some(2)), ("orders.R", None)],
+            [("price.R", Some(2)), ("discount.R", Some(0))],
         ),
         (
             include_str!("../docs/checks.md"),
@@ -64,7 +64,6 @@ fn guides_quote_real_output_and_show_the_effect_of_each_rewrite() {
             let before = run(name, &sources[2 * i], score.is_some());
             assert!(before.starts_with(&reports[i]), "{name}: {before}");
             let after = run(name, &sources[2 * i + 1], true);
-            assert!(!after.contains("passed unchanged"));
             assert!(
                 after.contains(&format!("score {}\n", score.unwrap_or(0))),
                 "{name}: {after}"

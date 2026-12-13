@@ -1,8 +1,7 @@
 # knalr
 
 **Find R code that's hard to follow before you merge it.** knalr points to
-decisions buried inside other decisions and helpers that just pass arguments
-along. Use it to review your own code or a change made by a coding agent.
+the specific conditions and loops that make a function hard to read. Use it to review your own code or a change made by a coding agent.
 
 ## Add it to your project
 
@@ -15,8 +14,7 @@ usethis::use_github_action(
 ```
 
 Commit the generated workflow and push it to GitHub. On each pull request,
-knalr flags **new or increased scores above 15** and new chains of unnecessary
-calls. Existing high scores can stay put while you work on something else.
+knalr flags **new or increased scores above 15**. Existing high scores can stay put while you work on something else.
 Findings are advisory by default.
 
 [Run locally](docs/setup.md#run-locally) · [Use testthat](docs/setup.md#optional-testthat-check) · [See what knalr checks](docs/checks.md)
@@ -65,34 +63,38 @@ mean_price <- function(prices) {
 The score drops **from 6 to 2**. Check that empty and all-missing inputs
 still return `NA`, and negative prices still raise an error.
 
-### Do we need three functions to calculate one total?
+### Does this need a whole branch?
 
-**Before** · An agent extracted two helpers. To see the calculation you
-now have to open three functions.
+**Before** · For a single, non-missing order total, both branches repeat
+the result of the comparison.
 
 ```r
-calculate_total <- function(price, qty) sum_items(price, qty)
-sum_items <- function(price, qty) order_total(price, qty)
-order_total <- function(price, qty) sum(price * qty)
+has_discount <- function(amount) {
+  if (amount >= 100) {
+    return(TRUE)
+  } else {
+    return(FALSE)
+  }
+}
 ```
 
-**What knalr reports** · `knalr check orders.R` spots the extra calls even
-though each function scores zero.
+**What knalr reports** · Run `knalr check discount.R --explain`.
 
 ```text
-orders.R:1:20  calculate_total -> sum_items -> order_total  [forwarding-chain]
-  2 arguments passed unchanged. Could callers use order_total() directly?
+discount.R:1:17  has_discount  score 2
+  2:3  +1  if
+  4:5  +1  else
 ```
 
-**After** · If all three are internal, update callers to use `order_total()`
-and keep just the calculation.
+**After** · Return the comparison itself. This scores **0**.
 
 ```r
-order_total <- function(price, qty) sum(price * qty)
+has_discount <- function(amount) amount >= 100
 ```
 
-Keep a wrapper when other people rely on its name or it does useful work.
-knalr suggests what to review. It never rewrites or runs your R code.
+Check the input contract first. The shorter version propagates `NA` and
+accepts vectors, which would change behavior if the old function used
+`if` to reject those inputs. knalr never runs or rewrites your R code.
 
 ## Review a change locally
 

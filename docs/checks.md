@@ -16,7 +16,6 @@ three points because it sits inside two other decisions or loops.
 | A loop with several checks inside | The reader has to follow both the iteration and the branches. | See whether a familiar R function already expresses the calculation. |
 | Several `&&` and `\|\|` entries | Switching between “all” and “any” can obscure the rule. | Name the shared condition or express the rule once. |
 | A high score inside a short function | The work may be inside a callback passed to `lapply()` or `purrr::map()`. | Look at the callback's own line and score. |
-| `redundant-forwarder` or `forwarding-chain` | One or more helpers pass every argument through unchanged. | Trace the names in the report. Can the caller use the last function directly? |
 | `<script>` | Decisions occur outside functions. | Check the script's main steps, especially loops that do several jobs. |
 
 The score starts at zero. An `if`, loop or direct `switch()` costs one point
@@ -116,21 +115,13 @@ Several branches can have the same cost, so check the surrounding code too.
 | A new function scores 16 | Flag it |
 | 15 → 16 or 25 → 26 | Flag the increase |
 | 14 → 15, 25 → 25 or 28 → 25 | Leave it alone |
-| A helper now just passes arguments to another function | Show a review note, regardless of score |
-
-A wrapper may preserve an API that other people use. knalr looks for a
-single direct call with matching parameters and defaults, within one folder.
-It skips exported wrappers declared in a package's `NAMESPACE`, possible
-methods, `...`, cycles and uncertain targets. With `exportPattern()`, it
-leaves the package's wrappers alone. A helper that validates input, changes a
-default or transforms an argument has a purpose this check won't question.
 
 ## Ask an agent for a focused rewrite
 
 > Run `knalr check --base HEAD`. Pick one finding and explain which inputs
 > reach that line. Simplify the code while preserving the public API, errors
 > and missing-value behavior. Show the before and after scores and run the
-> relevant tests. Explain any wrappers you keep.
+> relevant tests. Avoid splitting one hard function into a chain of pass-through helpers.
 
 knalr cannot tell whether a calculation is correct, a fallback is appropriate
 or two pieces of logic are duplicates. Keep tests for those behaviors.

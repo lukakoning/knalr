@@ -140,7 +140,6 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
                     }
                 }
             }
-            show_wrappers(&mut out, report.forwarding.as_deref())?;
             writeln!(
                 out,
                 "Files scored: {}   Above {}: {}   Errors: {}",
@@ -152,36 +151,4 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
         }
     }
     out.flush()
-}
-
-fn show_wrappers(out: &mut impl Write, findings: Option<&[knalr::Forwarding]>) -> io::Result<()> {
-    for finding in findings.unwrap_or_default() {
-        let first = &finding.chain[0];
-        let last = finding.chain.last().unwrap();
-        let route = finding
-            .chain
-            .iter()
-            .map(|site| site.name.as_str())
-            .collect::<Vec<_>>()
-            .join(" -> ");
-        let noun = if finding.arguments == 1 {
-            "argument"
-        } else {
-            "arguments"
-        };
-        writeln!(
-            out,
-            "{}:{}:{}  {route}  [{}]",
-            first.path.display(),
-            first.at.line,
-            first.at.column,
-            finding.rule
-        )?;
-        writeln!(
-            out,
-            "  {} {noun} passed unchanged. Could callers use {}() directly?",
-            finding.arguments, last.name
-        )?;
-    }
-    Ok(())
 }

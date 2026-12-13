@@ -16,12 +16,11 @@ struct Review {
     files_changed: usize,
     regressions: usize,
     changes: Vec<Change>,
-    forwarding: Option<Vec<knalr::Forwarding>>,
     errors: Vec<String>,
 }
 
 pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
-    let report = review(git::read(request, &options.paths), options);
+    let report = review(git::read(request, &options.paths), options.max_complexity);
     let status = if !report.errors.is_empty() {
         2
     } else if options.fail && report.regressions > 0 {
@@ -38,8 +37,7 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
     ExitCode::from(status)
 }
 
-fn review(input: Result<git::Diff, String>, options: &Options) -> Review {
-    let max_complexity = options.max_complexity;
+fn review(input: Result<git::Diff, String>, max_complexity: usize) -> Review {
     let mut report = Review {
         schema_version: 1,
         base: None,
@@ -48,7 +46,6 @@ fn review(input: Result<git::Diff, String>, options: &Options) -> Review {
         files_changed: 0,
         regressions: 0,
         changes: vec![],
-        forwarding: None,
         errors: vec![],
     };
     let diff = match input {
@@ -58,10 +55,6 @@ fn review(input: Result<git::Diff, String>, options: &Options) -> Review {
             return report;
         }
     };
-    match git::package::new_findings(&diff) {
-        Ok(findings) => report.forwarding = Some(findings),
-        Err(error) => report.errors.push(error),
-    }
     report.base = Some(diff.base);
     report.head = Some(diff.head);
     report.files_changed = diff.files.len();
@@ -156,7 +149,6 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
                 )?;
             }
         }
-        crate::show_wrappers(&mut out, report.forwarding.as_deref())?;
         let ambiguous = report
             .changes
             .iter()

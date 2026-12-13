@@ -30,7 +30,7 @@ To change the policy, edit the workflow's `with` settings.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `max-complexity` | `'15'` | Flag a new or increased score strictly above this value. |
-| `fail` | `'false'` | Set to `'true'` to make the check fail for these scores. Wrapper suggestions stay advisory. |
+| `fail` | `'false'` | Set to `'true'` to make the check fail for these scores. |
 | `working-directory` | `'.'` | Set a subfolder when a repository contains several projects. |
 | `artifact-name` | `knalr-report` | Choose distinct names for multiple checks in one workflow run. |
 
@@ -113,12 +113,6 @@ hidden entries, symlinks, `renv`, `packrat`, `node_modules` and `target`.
 Git comparisons use Git's file selection. No changed R files is a valid
 comparison. A local scan with no R files reports an input error.
 
-Local scans compare calls between selected files in the same folder.
-Git checks also read unchanged neighboring files to resolve calls, plus
-`NAMESPACE` for folders named `R`. Only new forwarding routes are reported.
-Names and argument count identify a route. An unreadable syntax tree in
-an unchanged neighbor can prevent wrapper advice for that folder.
-
 Git matching uses file, enclosing scope and name or callback role. Unique
 bodies can identify moves. Renaming and editing a function at once can
 look like a removal and an addition. Uncertain matches appear for review
@@ -127,5 +121,4 @@ and never block.
 Exit status **0** means the selected policy passed, **1** means an enforced
 score exceeded the limit and **2** means incomplete analysis or invalid
 usage. Errors take precedence. JSON schema version 1 includes one-based
-line and column positions, scores, point contributions, forwarding notes
-and errors. Git reports include matched changes and both snapshot identifiers.
+line and column positions, scores, point contributions and errors. Git reports include matched changes and both snapshot identifiers.

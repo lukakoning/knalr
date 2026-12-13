@@ -1,5 +1,5 @@
 name: knalr
-description: Find harder-to-follow R code and unnecessary wrappers in pull requests
+description: Explain increases in R cognitive complexity on pull requests
 inputs:
   base:
     description: Base revision (defaults to the pull request base SHA)
