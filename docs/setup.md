@@ -141,6 +141,39 @@ Exit status **0** means the selected policy passed, **1** means an enforced
 score exceeded the limit and **2** means incomplete analysis or invalid
 usage. Errors take precedence.
 
+## Review an agent's edits
+
+Suppose you ask an agent to split “Weekend” into “Sat” and “Sun” in
+[`day_name()`](../README.md#could-a-lookup-replace-these-choices).
+Before editing, record the output of `git rev-parse HEAD` and
+`knalr check --base HEAD`. If you already have local changes, save the
+starting diff and note untracked files too. The review will include earlier
+edits to your working tree.
+
+After the edit, run `knalr check --base START` with that commit ID in place
+of `START`. This still works if the agent has made intermediate commits.
+Here are the key lines from that review.
+
+```text
+days.R:1:13  day_name  [Increased]
+  Cognitive complexity 15 -> 21 exceeds the limit of 15  (13 lines, depth 6)
+  …
+  7 |     ifelse(day == 6, "Sat", "Sun")
+    |     ^^^^^^ +6  ifelse inside ifelse at 6:11  [new]
+```
+
+The new decision costs six points because five earlier choices are still
+in play. Ask the agent to try a lookup and test all seven days, missing
+values and any inputs your function promises to handle. With the lookup
+the score drops to 0. If the results change unexpectedly, keep the correct
+version and explain the trade-off. Avoid splitting up a function just to
+pass the check.
+
+For a project rule, copy the [AGENTS.md example](../README.md#give-your-coding-agent-a-review-step).
+When other edits share the same function, use the diff to tell whose
+changes caused the increase. knalr compares snapshots and cannot assign
+authorship.
+
 ## JSON for coding agents
 
 Run `knalr check R --format json` or `knalr check --base HEAD --format json`.

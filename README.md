@@ -174,8 +174,20 @@ invalid input before making that change.
 | Review edits since the last commit | `knalr check --base HEAD` |
 | Check exactly what I'm about to commit | `knalr check --staged` |
 
-For an agent, try asking it to **explain the highest-scoring change, simplify
-one thing, and rerun the tests**. A lower score alone can't tell you whether
-the answers are still right.
+### Give your coding agent a review step
+
+With knalr on PATH, add this to your project’s `AGENTS.md`.
+
+```markdown
+Before editing R code, record `git rev-parse HEAD` and run `knalr check --base HEAD`.
+Note existing edits and leave the user's work alone.
+Before committing, run `knalr check --base <starting-commit>`.
+For each new finding you caused, explain which decision added the most to
+the score. Try one simpler version if it makes the code easier to follow.
+Run the relevant tests and check again. Report remaining findings and errors.
+```
+
+[See a worked review](docs/setup.md#review-an-agents-edits) with the weekday
+example above.
 
 [More R examples](docs/checks.md) · [Setup and command reference](docs/setup.md) · [Scoring rules](docs/scoring.md) · [Research](docs/research/README.md) · [Plan](docs/plan.md)
