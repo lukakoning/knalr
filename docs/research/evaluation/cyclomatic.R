@@ -1,5 +1,10 @@
 # Read parsed function definitions. Never run or install the packages under study.
 options(expressions = 30000)
+# Non-ASCII identifiers such as Δnegloglik require a UTF-8 character locale.
+if (.Platform$OS.type == "windows" && !l10n_info()[["UTF-8"]]) {
+  invisible(Sys.setlocale("LC_CTYPE", "English_United States.utf8"))
+}
+if (!l10n_info()[["UTF-8"]]) stop("Set LC_CTYPE to a UTF-8 locale before scoring.")
 args <- commandArgs(trailingOnly = TRUE)
 root <- args[[1]]
 if (length(args) > 1L) .libPaths(c(args[[2]], .libPaths()))

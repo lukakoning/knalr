@@ -5,7 +5,7 @@ Run from the knalr repository root. The reference build is
 The study used Windows, Python 3.10.11 (standard library), R 4.5.1,
 [cyclocomp 1.1.2](https://cran.r-project.org/package=cyclocomp),
 [Jarl 0.7.1](https://jarl.etiennebacher.com/rules/cyclomatic_complexity)
-and knalr 0.2.0. Use a fresh cache when changing the corpus.
+and knalr 0.2.0. Use a UTF-8 locale for R and a fresh cache when changing the corpus.
 
 Put Jarl, Python and Rscript on PATH. Install cyclocomp in your R library
 and build knalr or use the matching CI binary. To use a separate R library,
