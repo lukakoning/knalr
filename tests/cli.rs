@@ -21,8 +21,8 @@ fn advisory_enforcement_and_equality() {
     fs::write(dir.path().join("test.R"), "f <- function(x) if (x) 1").unwrap();
     let result = run(dir.path(), &["--max-complexity", "0", "--explain"], 0);
     let text = String::from_utf8(result.stdout).unwrap();
-    assert!(text.contains("test.R:1:6  f  score 1"));
-    assert!(text.contains("1:18  +1  if"));
+    assert!(text.contains("test.R:1:6  f\n  Cognitive complexity 1"));
+    assert!(text.contains("^^ +1  if"));
     run(dir.path(), &["--max-complexity", "0", "--fail"], 1);
     run(dir.path(), &["--max-complexity", "1", "--fail"], 0);
 }
@@ -136,11 +136,11 @@ fn default_report_explains_only_findings_and_caps_source_excerpts() {
     let out = run(root, &["--fail"], 1);
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(
-        text.contains("score 21  [above 15]  (9 lines, depth 6)"),
+        text.contains("Cognitive complexity 21 exceeds the limit of 15  (9 lines, depth 6)"),
         "{text}"
     );
-    assert!(text.contains("8:1  +6  ifelse inside ifelse"));
-    assert_eq!(text.matches("  | ").count(), 3);
+    assert!(text.contains("^^^^^^ +6  ifelse inside ifelse at 7:1"));
+    assert_eq!(text.matches("| ifelse(x,").count(), 3);
     assert!(text.contains("3 more (use --explain)"));
     assert!(text.contains("case_when()"));
     assert!(!text.contains("easy"));
@@ -161,7 +161,7 @@ fn default_report_explains_only_findings_and_caps_source_excerpts() {
     let all = run(root, &["--explain"], 0);
     let text = String::from_utf8(all.stdout).unwrap();
     assert!(text.contains("easy"));
-    assert_eq!(text.matches("  | ").count(), 6);
+    assert_eq!(text.matches("| ifelse(x,").count(), 6);
 }
 
 #[test]
@@ -199,4 +199,21 @@ fn tips_require_evidence_and_callbacks_retain_context() {
     assert_eq!(callback["enclosing_name"], "server");
     assert_eq!(callback["callback"], "self$onBookmark");
     assert_eq!(callback["contributions"][0]["parent_at"]["line"], 1);
+}
+
+#[test]
+fn report_groups_same_line_points_and_aligns_unicode() {
+    let dir = tempfile::tempdir().unwrap();
+    let source =
+        "server <- function() {\n  lapply(xs, function(x) {\n\t'界'; if (x && y) z\n  })\n}";
+    fs::write(dir.path().join("f.R"), source).unwrap();
+    let out = run(dir.path(), &["--max-complexity", "0"], 0);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("lapply callback in server (line 1)"),
+        "{text}"
+    );
+    assert_eq!(text.matches("'界'").count(), 1);
+    assert!(text.contains("|       ^^ +1  if"), "{text}");
+    assert!(text.contains("|             ^^ +1  &&"), "{text}");
 }

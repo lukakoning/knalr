@@ -116,6 +116,7 @@ impl Walker<'_> {
         if !matches!(kind, "&&" | "||" | "&" | "|" | "recursion") {
             region.max_depth = region.max_depth.max(ctx.depth + 1);
         }
+        let (excerpt, indent, marker) = self.lines.excerpt(at);
         region.contributions.push(Contribution {
             at,
             kind,
@@ -124,7 +125,10 @@ impl Walker<'_> {
             parent: ctx.parent,
             parent_at: ctx.parent_at,
             guard_candidate: kind == "if" && ctx.parent == Some("if") && terminal_guard(&token),
-            excerpt: self.lines.excerpt(at),
+            excerpt,
+            indent,
+            marker,
+            width: unicode_width::UnicodeWidthStr::width(token.text_trimmed()).clamp(1, 24),
         });
         at
     }

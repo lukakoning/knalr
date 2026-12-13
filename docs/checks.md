@@ -4,13 +4,15 @@ Start with `knalr check R` in a package or `knalr check analysis.R` for a script
 you have to keep in mind to follow one function. A higher score is a reason
 to read that function more closely.
 
-For a finding you see up to three lines and one idea to try. The line count
+For a finding, knalr marks up to three decisions and offers a tip when
+the code suggests a particular improvement. The line count
 includes comments and blank lines. Depth tells you how many decisions or
 loops are nested at the deepest point. Only the score can trigger a finding.
 Use `--explain` to see every point in source order, even below the limit.
 
-In `5:7  +3  if inside if` in the first example, the decision starts on line 5, column 7. It adds
-three points because it sits inside two other decisions or loops.
+In the first example, the carets on line 5 mark an `if`. It adds three
+points because it sits inside another `if` and a loop. The reference
+`at 4:5` points back to the enclosing check at line 4, column 5.
 
 ## What to look for
 
@@ -19,7 +21,7 @@ three points because it sits inside two other decisions or loops.
 | A costly `if` deep inside other checks | You have to remember every condition above it. | Handle an empty input or invalid value early. |
 | A loop with several checks inside | The reader has to follow both the iteration and the branches. | See whether a familiar R function already expresses the calculation. |
 | Several `&&` and `\|\|` entries | Switching between “all” and “any” can obscure the rule. | Name the shared condition or express the rule once. |
-| Nested `ifelse()` or `if_else()` calls | Each fallback opens another choice. | Try indexing a vector or laying out the rules with `case_when()`. Test missing values and types. |
+| Nested `ifelse()`, `if_else()`, `fifelse()` or `fifelse()` calls | Each fallback opens another choice. | Try indexing a vector or laying out the rules with `case_when()`. Test missing values and types. |
 | A `handler` in `tryCatch()` | An error or warning has its own recovery path. | Check for repeated recovery steps. |
 | A high score inside a short function | The work may be inside a callback passed to `lapply()` or `purrr::map()`. | Look at the callback's own line and score. |
 | `<script>` | Decisions occur outside functions. | Check the script's main steps, especially loops that do several jobs. |
@@ -29,6 +31,16 @@ named `tryCatch()` handler costs one point
 plus the number of enclosing control-flow bodies. Each direct `else if` or
 final `else` costs one. Calling a function recursively adds one point once. Braces, early returns, ordinary function calls and
 pipes add nothing on their own. An anonymous function starts a fresh score.
+
+For vector filters, `a & b & c` is free. Mixing conditions as in
+`a & (b | c)` costs two points. Try naming the group in parentheses if
+its meaning takes time to work out. Keep the intended behavior for `NA`.
+
+In Shiny, look for labels such as `<observeEvent>` and `<renderPlot>`.
+Each deferred body gets its own score. The event that triggers it still
+counts in the caller. A purrr mapping formula gets a separate score just
+like a function passed to `map()`. S3, S4 and S7 methods are checked
+individually. [See the scoring rules](scoring.md) for the supported forms.
 
 ## Count late deliveries
 
@@ -50,10 +62,14 @@ count_late <- function(days) {
 The interesting lines from `knalr check late.R --explain` are
 
 ```text
-late.R:1:15  count_late  score 6  (9 lines, depth 3)
-  3:3  +1  for  | for (day in days) {
-  4:5  +2  if inside for  | if (!is.na(day)) {
-  5:7  +3  if inside if  | if (day > 0) n <- n + 1L
+late.R:1:15  count_late
+  Cognitive complexity 6  (9 lines, depth 3)
+  3 | for (day in days) {
+    | ^^^ +1  for
+  4 |   if (!is.na(day)) {
+    |   ^^ +2  if inside for at 3:3
+  5 |     if (day > 0) n <- n + 1L
+    |     ^^ +3  if inside if at 4:5
 ```
 
 In R, `sum()` counts the `TRUE` values in a logical vector. The shorter
@@ -83,11 +99,14 @@ can_edit <- function(owner, admin, active, locked) {
 ```
 
 ```text
-edit.R:1:13  can_edit  score 4  (5 lines, depth 1)
-  2:3  +1  if  | if (active && owner && !locked) return(TRUE)
-  2:14  +1  &&  | if (active && owner && !locked) return(TRUE)
-  3:3  +1  if  | if (active && admin && !locked) return(TRUE)
-  3:14  +1  &&  | if (active && admin && !locked) return(TRUE)
+edit.R:1:13  can_edit
+  Cognitive complexity 4  (5 lines, depth 1)
+  2 | if (active && owner && !locked) return(TRUE)
+    | ^^ +1  if
+    |            ^^ +1  &&
+  3 | if (active && admin && !locked) return(TRUE)
+    | ^^ +1  if
+    |            ^^ +1  &&
 ```
 
 Each uninterrupted run of `&&` or `||` costs one. The report shows where
@@ -106,11 +125,13 @@ R can treat missing values differently in `if` and `&&`.
 
 ## Read a pull request
 
-With a limit of 15, a reviewer might see these first two lines
+A reviewer might see this excerpt from a pull request.
 
 ```text
-R/import.R:12:15  read_batch  13 -> 17  [Increased]  above 15  (30 lines, depth 4)
-  28:9  +4  if inside if  [new]  | if (is.na(row$id)) next
+R/import.R:12:15  read_batch  [Increased]
+  Cognitive complexity 13 -> 17 exceeds the limit of 15  (30 lines, depth 4)
+  28 | if (is.na(row$id)) next
+     | ^^ +4  if inside if at 27:7  [new]
 ```
 
 Start at line 28. Could a bad row be handled before the other checks?

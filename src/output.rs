@@ -1,6 +1,7 @@
 //! Shared presentation for a file scan and a Git comparison.
 use std::cmp::Reverse;
 use std::io::{self, Write};
+use std::path::Path;
 
 use knalr::{Contribution, Region};
 
@@ -71,31 +72,77 @@ fn suggestion(point: &Contribution, region: &Region) -> Option<&'static str> {
     })
 }
 
-/// Finish the header, then show the exact lines from the scored snapshot.
+pub(super) fn header(out: &mut impl Write, path: &Path, region: &Region) -> io::Result<()> {
+    write!(
+        out,
+        "{}:{}:{}  ",
+        path.display(),
+        region.at.line,
+        region.at.column
+    )?;
+    if let Some(call) = &region.callback {
+        write!(out, "{call} callback")?;
+    } else {
+        write!(out, "{}", region.name)?;
+    }
+    if let (Some(name), Some(at)) = (&region.enclosing_name, region.enclosing) {
+        write!(out, " in {name} (line {})", at.line)?;
+    }
+    Ok(())
+}
+
 pub(super) fn details(
     out: &mut impl Write,
     region: &Region,
+    score: &str,
+    exceeded: Option<usize>,
     added: Option<&Contribution>,
 ) -> io::Result<()> {
     let unit = if region.lines == 1 { "line" } else { "lines" };
+    write!(out, "  Cognitive complexity {score}")?;
+    if let Some(limit) = exceeded {
+        write!(out, " exceeds the limit of {limit}")?;
+    }
     writeln!(
         out,
         "  ({} {unit}, depth {})",
         region.lines, region.max_depth
     )?;
-    for point in &region.contributions {
-        write!(
-            out,
-            "  {}:{}  +{}  {}",
-            point.at.line, point.at.column, point.points, point.kind
-        )?;
-        if let Some(parent) = point.parent {
-            write!(out, " inside {parent}")?;
+
+    // Rank highlights before selection, then present the marked source in
+    // reading order. JSON keeps the most important charge first.
+    let mut points: Vec<_> = region.contributions.iter().collect();
+    points.sort_by_key(|p| p.at);
+    let width = points.last().map_or(1, |p| p.at.line.to_string().len());
+    let margin = points.iter().map(|p| p.indent).min().unwrap_or(0);
+    let mut shown: Option<&Contribution> = None;
+    for point in points {
+        let line = point.at.line;
+        let indent = (point.indent - margin).min(32);
+        if shown.is_none_or(|p| p.at.line != line) {
+            if shown.is_some_and(|p| p.at.line + 1 < line) {
+                writeln!(out, "  {:>width$} | …", "")?;
+            }
+            writeln!(out, "  {line:>width$} | {:indent$}{}", "", point.excerpt)?;
+            shown = Some(point);
+        }
+        write!(out, "  {:>width$} | ", "")?;
+        if shown.is_some_and(|p| p.excerpt == point.excerpt) {
+            let offset = indent + point.marker;
+            write!(out, "{:offset$}{} ", "", "^".repeat(point.width))?;
+        } else {
+            // A long line may have multiple clipped windows. Do not draw
+            // a caret against a different window of the same line.
+            write!(out, "column {}  ", point.at.column)?;
+        }
+        write!(out, "+{}  {}", point.points, point.kind)?;
+        if let (Some(parent), Some(at)) = (point.parent, point.parent_at) {
+            write!(out, " inside {parent} at {}:{}", at.line, at.column)?;
         }
         if added.is_some_and(|new| new.at == point.at) {
             write!(out, "  [new]")?;
         }
-        writeln!(out, "  | {}", point.excerpt)?;
+        writeln!(out)?;
     }
     let omitted = region.contribution_count - region.contributions.len();
     if omitted > 0 {
@@ -103,6 +150,9 @@ pub(super) fn details(
     }
     if let Some(tip) = region.suggestion {
         writeln!(out, "  Tip  {tip}")?;
+    }
+    if region.contribution_count > 0 {
+        writeln!(out)?;
     }
     Ok(())
 }

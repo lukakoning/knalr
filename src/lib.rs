@@ -7,6 +7,7 @@ use air_r_syntax::RRoot;
 use biome_diagnostics::{Diagnostic, PrintDescription};
 use biome_rowan::AstNode;
 use serde::Serialize;
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub struct Position {
@@ -28,6 +29,12 @@ pub struct Contribution {
     /// A bounded line from the scored snapshot. Keep source out of JSON artifacts.
     #[serde(skip)]
     pub excerpt: String,
+    #[serde(skip)]
+    pub indent: usize,
+    #[serde(skip)]
+    pub marker: usize,
+    #[serde(skip)]
+    pub width: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -102,7 +109,7 @@ impl<'a> Lines<'a> {
         Self { source, starts }
     }
 
-    fn excerpt(&self, at: Position) -> String {
+    fn excerpt(&self, at: Position) -> (String, usize, usize) {
         let start = self.starts[at.line - 1];
         let end = self
             .starts
@@ -129,7 +136,9 @@ impl<'a> Lines<'a> {
         if chars.next().is_some() {
             text.push('…');
         }
-        text
+        let before = at.column - 1 - indent - offset + usize::from(offset > 0);
+        let prefix: String = text.chars().take(before).collect();
+        (text, indent, prefix.width())
     }
 
     fn position(&self, byte: usize) -> Position {

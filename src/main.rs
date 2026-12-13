@@ -110,23 +110,15 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
             }
             for file in &report.files {
                 for region in &file.regions {
-                    let exceeded = region.score > report.max_complexity;
-                    write!(
-                        out,
-                        "{}:{}:{}  {}  score {}",
-                        file.path.display(),
-                        region.at.line,
-                        region.at.column,
-                        region.name,
-                        region.score
+                    output::header(&mut out, &file.path, region)?;
+                    writeln!(out)?;
+                    output::details(
+                        &mut out,
+                        region,
+                        &region.score.to_string(),
+                        (region.score > report.max_complexity).then_some(report.max_complexity),
+                        None,
                     )?;
-                    if let Some(at) = region.enclosing {
-                        write!(out, "  (inside function at {}:{})", at.line, at.column)?;
-                    }
-                    if exceeded {
-                        write!(out, "  [above {}]", report.max_complexity)?;
-                    }
-                    output::details(&mut out, region, None)?;
                 }
             }
             writeln!(

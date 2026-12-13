@@ -91,7 +91,13 @@ fn staged_analysis_ignores_a_repaired_worktree() {
         .output()
         .unwrap();
     let report = String::from_utf8(output.stdout).unwrap();
-    assert!(report.contains("if inside if  [new]  | check <- function(x) if (x) if (y) 1"));
+    assert!(report.contains("if inside if at 1:22  [new]"), "{report}");
+    assert_eq!(
+        report
+            .matches("| check <- function(x) if (x) if (y) 1")
+            .count(),
+        1
+    );
     assert!(!report.contains("invalid("));
     repo.check(&["--base", "HEAD"], 2);
 }

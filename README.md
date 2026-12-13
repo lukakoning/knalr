@@ -47,10 +47,14 @@ mean_price <- function(prices) {
 small scores. The first number on each line is the line number in your file.
 
 ```text
-price.R:1:15  mean_price  score 6  (9 lines, depth 3)
-  2:3  +1  if  | if (length(prices) > 0) {
-  3:5  +2  if inside if  | if (!all(is.na(prices))) {
-  4:7  +3  if inside if  | if (any(prices < 0, na.rm = TRUE)) stop("Negative price")
+price.R:1:15  mean_price
+  Cognitive complexity 6  (9 lines, depth 3)
+  2 | if (length(prices) > 0) {
+    | ^^ +1  if
+  3 |   if (!all(is.na(prices))) {
+    |   ^^ +2  if inside if at 2:3
+  4 |     if (any(prices < 0, na.rm = TRUE)) stop("Negative price")
+    |     ^^ +3  if inside if at 3:5
 ```
 
 **After** · Remove missing values once, then handle empty input and negative
@@ -93,10 +97,14 @@ day_name <- function(day) {
 1 + 2 + 3 + 4 + 5 + 6. The default report shows the three biggest costs.
 
 ```text
-days.R:1:13  day_name  score 21  [above 15]  (13 lines, depth 6)
-  7:13  +6  ifelse inside ifelse  | ifelse(day == 6, "Sat", "Sun")
-  6:11  +5  ifelse inside ifelse  | ifelse(day == 5, "Fri",
-  5:9  +4  ifelse inside ifelse  | ifelse(day == 4, "Thu",
+days.R:1:13  day_name
+  Cognitive complexity 21 exceeds the limit of 15  (13 lines, depth 6)
+  5 | ifelse(day == 4, "Thu",
+    | ^^^^^^ +4  ifelse inside ifelse at 4:7
+  6 |   ifelse(day == 5, "Fri",
+    |   ^^^^^^ +5  ifelse inside ifelse at 5:9
+  7 |     ifelse(day == 6, "Sat", "Sun")
+    |     ^^^^^^ +6  ifelse inside ifelse at 6:11
   … 3 more (use --explain)
   Tip  Try a flat case_when() or a lookup table. Check missing values and result types.
 ```

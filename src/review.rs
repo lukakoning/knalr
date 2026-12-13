@@ -122,7 +122,6 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
     } else {
         for change in &report.changes {
             let item = change.after.as_ref().or(change.before.as_ref()).unwrap();
-            let at = item.region.at;
             let old = change
                 .before
                 .as_ref()
@@ -131,21 +130,13 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
                 .after
                 .as_ref()
                 .map_or("-".into(), |r| r.region.score.to_string());
-            write!(
-                out,
-                "{}:{}:{}  {}  {old} -> {new}  [{:?}]",
-                item.path.display(),
-                at.line,
-                at.column,
-                item.region.name,
-                change.kind
-            )?;
-            if change.regression {
-                write!(out, "  above {}", report.max_complexity)?;
-            }
+            output::header(&mut out, &item.path, &item.region)?;
+            writeln!(out, "  [{:?}]", change.kind)?;
             output::details(
                 &mut out,
                 &item.region,
+                &format!("{old} -> {new}"),
+                change.regression.then_some(report.max_complexity),
                 change.largest_new_contribution.as_ref(),
             )?;
             if options.explain

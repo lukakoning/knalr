@@ -65,7 +65,7 @@ fn guides_quote_real_output_and_show_the_effect_of_each_rewrite() {
             assert!(before.starts_with(&reports[i]), "{name}: {before}");
             let after = run(name, &sources[2 * i + 1], true);
             assert!(
-                after.contains(&format!("score {score}  (")),
+                after.contains(&format!("Cognitive complexity {score}  (")),
                 "{name}: {after}"
             );
         }
