@@ -75,6 +75,20 @@ curl -fsSL https://raw.githubusercontent.com/lukakoning/knalr/main/install.sh | 
 If your shell can't find `knalr`, run `export PATH="$HOME/.local/bin:$PATH"`.
 Add that line to `~/.bashrc` or `~/.zshrc` to keep it for future sessions.
 
+### uv
+
+If you use [uv](https://docs.astral.sh/uv/guides/tools/), install from GitHub
+with Git on your PATH.
+
+```sh
+uv tool install git+https://github.com/lukakoning/knalr
+```
+
+This installs the same standalone executable in uv's tool directory. You
+don't need Rust. If uv warns that the directory is missing from PATH,
+run `uv tool update-shell` and reopen your terminal. Use `uv tool uninstall
+knalr` to remove it.
+
 ### R console
 
 You can also install knalr directly from R.
@@ -97,6 +111,8 @@ installer on your PATH and restart your terminal or RStudio. Check
 The installer leaves your startup files alone.
 
 ### Installation folders
+
+The R and shell installers use these folders by default.
 
 | System | Installation folder |
 | --- | --- |

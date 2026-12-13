@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling>=1.28,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "knalr"
+version = "0.3.0"
+description = "Explain cognitive complexity in R functions"
+
+[project.urls]
+Repository = "https://github.com/lukakoning/knalr"
+
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
+
+[tool.hatch.build.targets.wheel.hooks.custom.binaries]
+manylinux_2_34_x86_64 = ["knalr-linux-x86_64", "88b34a6361a1ce7107147885d2eff911b1cb9d24bfd00bae402a409a3d891db3"]
+macosx_11_0_arm64 = ["knalr-macos-arm64", "7c97ad30cd4f4088faa3be2209f7876c275ee9ca84fa2a34879bdb45e1c8c387"]
+win_amd64 = ["knalr-windows-x86_64.exe", "aba9288ccf2ff7e680d986ec3e9bb17369cffaca182b71c47e3d73292a2e12df"]

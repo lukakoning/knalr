@@ -81,6 +81,23 @@ jobs:
           try { & ./install.ps1; throw 'Expected a conflict' }
           catch { if ($_ -notlike '*different file exists*') { throw } }
           if ((Get-Content -LiteralPath $exe) -ne 'keep') { throw 'File overwritten' }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Verify that uv installs the native release
+        shell: python
+        env:
+          UV_TOOL_BIN_DIR: ${{ runner.temp }}/uv-bin
+        run: |
+          import hashlib, os, pathlib, runpy, subprocess
+
+          subprocess.run(["uv", "tool", "install", "."], check=True)
+          name = "knalr.exe" if os.name == "nt" else "knalr"
+          exe = pathlib.Path(os.environ["UV_TOOL_BIN_DIR"]) / name
+          runner = os.environ["RUNNER_OS"], os.environ["RUNNER_ARCH"]
+          _, expected = runpy.run_path(".github/review.py")["RELEASES"][runner]
+          assert hashlib.sha256(exe.read_bytes()).hexdigest() == expected
+          subprocess.run([exe, "check", "install.R", "--fail"], check=True)
 
   action:
     runs-on: ubuntu-latest
