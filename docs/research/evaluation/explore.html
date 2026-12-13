@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>knalr · How many functions would you review?</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:2rem 5%;max-width:980px;background:#faf9f5;color:#182f39;font:16px/1.5 system-ui,sans-serif}
+header{color:#11685f;font-weight:700;letter-spacing:.08em}
+h1{font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.12;letter-spacing:-.04em;margin:.6em 0 .4em}
+p{max-width:74ch}
+fieldset{margin:1.5em 0;padding:0;border:0}
+legend{font-weight:600;margin-bottom:.5em}
+label{display:inline-block;margin:.15em 0}
+input{position:absolute;opacity:0}
+span{display:inline-block;min-width:3rem;padding:.45em .7em;border:1px solid #9cadac;text-align:center;border-radius:6px;cursor:pointer}
+input:checked+span{background:#11685f;color:white;border-color:#11685f}
+input:focus-visible+span{outline:3px solid #cb742b;outline-offset:2px}
+output{display:block;font-size:1.2em}
+strong{font-variant-numeric:tabular-nums;color:#11685f}
+aside{padding:.75em 1em;margin:1.2em 0 1.6em;background:#eeeae2;border-left:4px solid #bb6b30}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{text-align:right;font-size:.95em;padding:.35em .4em;border-bottom:1px solid #daded8}
+th:first-child{text-align:left}
+tbody th{font-weight:500}
+td:last-child{width:38%}
+i{display:block;height:.62em;background:#25857c;border-radius:2px}
+footer{margin-top:2em;color:#3b5556;font-size:.9em}
+a{color:#11685f}
+@media(max-width:550px){body{padding:1.2em 4%}td,th{font-size:.82em;padding:.4em .2em}td:last-child,th:last-child{display:none}}
+</style>
+<header>KNALR &nbsp; / &nbsp; R SCORING STUDY</header>
+<h1>How many functions would you review?</h1>
+<p>Choose a score limit to compare 30 CRAN packages. Each row covers the package’s R directory, including existing functions and callbacks. Pull request checks would only flag new or increased scores above the limit.</p>
+<fieldset id="controls"><legend>Flag scores above</legend></fieldset>
+<output id="summary" aria-live="polite"></output>
+<aside id="sample"></aside>
+<table>
+<thead><tr><th>Package</th><th>Functions</th><th>Flagged</th><th>Share</th><th>Share of functions · 0–30%</th></tr></thead>
+<tbody></tbody>
+</table>
+<footer>knalr 0.2.0 · December 2026 · Counts include copied helpers. The sample of 30 reviews has six functions from each of five score ranges. One AI reviewer made these judgments. They cannot establish accuracy. <a href="README.md">Findings</a> · <a href="review.csv">Review notes</a> · <a href="by_package.csv">Package counts</a></footer>
+<script>
+const limits = [10, 12, 15, 18, 20, 25];
+const packages = [
+  ["MASS",286,38,33,24,19,19,14],
+  ["R6",48,4,4,4,4,4,2],
+  ["bslib",460,18,15,6,2,2,1],
+  ["cli",867,32,26,14,9,9,6],
+  ["data.table",548,71,63,56,48,46,40],
+  ["dbplyr",1452,17,10,6,4,3,2],
+  ["dplyr",958,20,14,10,5,5,2],
+  ["ggplot2",1821,67,49,31,20,18,13],
+  ["htmltools",341,9,7,5,3,2,1],
+  ["httr2",617,17,8,5,3,3,2],
+  ["lme4",763,75,62,48,38,33,22],
+  ["promises",165,2,2,0,0,0,0],
+  ["purrr",309,8,7,4,2,2,1],
+  ["readr",293,7,6,2,1,1,1],
+  ["recipes",1132,22,17,10,6,4,2],
+  ["rlang",1407,37,26,17,11,11,7],
+  ["rpart",59,15,14,12,10,9,7],
+  ["sf",1140,65,55,41,35,32,25],
+  ["shiny",1478,42,36,20,16,13,6],
+  ["shinyWidgets",312,20,12,9,5,5,1],
+  ["shinydashboard",48,5,4,2,1,1,1],
+  ["shinyjs",49,1,1,1,1,0,0],
+  ["shinyvalidate",58,1,1,0,0,0,0],
+  ["stringr",193,4,4,3,2,2,1],
+  ["survival",769,166,148,133,123,119,105],
+  ["targets",1978,6,3,1,0,0,0],
+  ["testthat",892,20,15,11,8,5,2],
+  ["tidyr",266,14,11,7,3,1,1],
+  ["usethis",710,26,20,13,10,9,4],
+  ["vctrs",1114,8,7,5,2,1,1]
+];
+const reviews = [[13,"review"],[11,"leave"],[22,"review"],[18,"review"],[25,"review"],[17,"review"],[13,"mixed"],[31,"review"],[9,"leave"],[15,"review"],[13,"review"],[24,"review"],[24,"review"],[19,"mixed"],[25,"review"],[8,"mixed"],[18,"leave"],[12,"leave"],[32,"review"],[13,"leave"],[27,"review"],[8,"leave"],[50,"review"],[15,"mixed"],[37,"mixed"],[19,"mixed"],[36,"review"],[37,"review"],[18,"review"],[9,"mixed"]];
+function update(limit) {
+  const idx = limits.indexOf(limit) + 2;
+  const total = packages.reduce((sum, p) => sum + p[1], 0);
+  const hits = packages.reduce((sum, p) => sum + p[idx], 0);
+  const sorted = [...packages].sort((a,b) => b[idx]/b[1] - a[idx]/a[1]);
+  const pct = n => (100*n).toFixed(2) + "%";
+  const fmt = n => n.toLocaleString("en-US");
+  document.querySelector("#summary").innerHTML =
+    "<strong>" + hits + " of " + fmt(total) + " functions (" + pct(hits/total) + ")</strong> exceed " + limit + ".";
+  const count = label => reviews.filter(([score, judgment]) => score > limit && label === judgment).length;
+  document.querySelector("#sample").textContent =
+    "In the 30 examples inspected, this limit flags " + count("review") + " of the 17 marked for review, " +
+    count("mixed") + " of 7 mixed cases and " + count("leave") + " of 6 the reviewer would leave alone.";
+  document.querySelector("tbody").innerHTML = sorted.map(p => {
+    const share = p[idx]/p[1];
+    return "<tr><th scope='row'>"+p[0]+"</th><td>"+fmt(p[1])+"</td><td>"+p[idx]+
+      "</td><td>"+pct(share)+"</td><td><i style='width:"+pct(share/.30)+"'></i></td></tr>";
+  }).join("");
+}
+for (const limit of limits) {
+  const label = document.createElement("label");
+  label.innerHTML = "<input type='radio' name='limit' value='"+limit+"'><span>"+limit+"</span> ";
+  const radio = label.firstChild;
+  radio.checked = limit === 15;
+  radio.onchange = () => update(limit);
+  document.querySelector("#controls").append(label);
+}
+update(15);
+</script>
+</html>

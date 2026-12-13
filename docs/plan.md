@@ -101,14 +101,14 @@ moves, a copied function and a callback extraction.
 
 ## 5. Validate usefulness
 
-The [v2 pilot](research/README.md#checking-the-v2-report) measures how many
-functions trigger a review and how often the Git matcher is unsure. Human
-judgment is still needed to evaluate whether these findings are useful.
+The [Git pilot](research/README.md#checking-the-v2-report) measures how many
+changes trigger review and how often the Git matcher is unsure. The
+[30-package evaluation](research/evaluation/README.md) compares length,
+depth, Jarl, cyclocomp and knalr at equal alert volume. It identifies two
+priorities for scoring tests, piped conditions and `data.table::fifelse()`.
 
-Sample packages, scripts, tests and Shiny callbacks. Compare length, depth,
-Jarl cyclomatic complexity and knalr at equal alert volume. Ask reviewers blinded
-to scores and authorship which changes they would act on. Record ties, false
-positives, review time and correctness.
+Ask independent R reviewers blinded to scores and authorship which changes
+they would act on. Record ties, false positives, review time and correctness.
 
 Measure whether feedback helps agents simplify changes while preserving
 tests and behavior. Calibrate on additional packages before changing the limit.

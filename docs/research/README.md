@@ -1,5 +1,10 @@
 # Evidence behind knalr
 
+Start with the [scoring evaluation](evaluation/README.md) for knalr 0.2.0.
+It covers 30 CRAN packages, Shiny examples, vignette scripts and 40 R probes.
+The [interactive comparison](evaluation/explore.html) shows how the limit
+changes the number of findings. Download the HTML file and open it locally.
+
 The December 2026 investigation asked which existing tools could solve the
 problem and what feedback would help a reviewer spot an unhelpful refactor.
 These are exploratory measurements. The original reports include draft CLI

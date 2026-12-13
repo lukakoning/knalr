@@ -1,31 +1,31 @@
-path,line,column,judgment,reason
-package/shiny/R/test-server.R,65,15,review,Module and whole-app execution build different evaluation environments and cleanup paths. Check the boundary between setup and execution.
-package/cli/R/prettycode.R,70,19,leave,Most branches apply independent styles to token groups. The raw-string exception is localized.
-package/survival/R/summary.survexp.R,9,20,review,Resampling updates two separate index sequences inside each stratum. Check how singleton and boundary times propagate.
-package/data.table/R/transpose.R,1,13,review,"A naming option changes the input columns, names and return class. Follow both numeric and character selections."
-package/lme4/R/utilities.R,633,21,review,"Error recovery, environment choice and debugging share flags. Isolate the environment choice and test missing data."
-package/sf/R/crs.R,176,12,review,Version compatibility and input coercion interact inside the character path. Give the compatibility test a name.
-package/ggplot2/R/scale-.R,1081,16,mixed,Empty and constant ranges have clear exits. Only the optional break-count support path needs a second look.
-package/dbplyr/R/tidyeval.R,206,22,review,Call rewriting changes which expressions run locally. Check pronoun handling and the fallback evaluation path together.
-package/cli/R/status-bar.R,399,23,leave,The optional status updates and final output modes are independent. Changing their order would be riskier than retaining the guards.
-package/shiny/R/shiny.R,1257,41,review,Directory creation has four nested checks inside a callback that also copies values. Check path creation separately.
-package/usethis/R/git-default-branch.R,399,30,review,Fork and local rename paths reappear in reporting. Check whether each reported change follows its side effects.
-package/ggplot2/R/scale-colour.R,285,33,review,The scale changes from option to string to function to result. Separate selecting the function from adapting the arguments.
-package/survival/R/coxph.detail.R,1,18,review,"Ordering, stratification and risk matrix options affect multiple outputs. Follow whether every result uses the intended order."
-package/testthat/R/snapshot-file.R,105,25,mixed,Early exits are clear. A separate concern is the interplay of deprecated comparison settings and text-specific failure messages.
-package/survival/R/print.pyears.R,304,11,review,Two output formats duplicate nested row and statistic loops. Check whether row construction could be shared.
-package/lme4/R/covariance.R,302,11,mixed,Two parallel naming rules are easy to compare. The diagonal index inside the assignment needs a name.
-package/survival/R/print.survcheck.R,1,20,leave,Five independent reporting sections repeat a pluralization rule. This is duplication with little control-flow interaction.
-package/survival/R/print.summary.survreg.R,1,26,leave,Independent print sections follow the display order. The correlation path is self-contained.
-package/lme4/R/predict.R,194,16,review,"Data filtering, factor levels and random effects must stay aligned. Review missing rows and mapping of unseen levels."
-package/dbplyr/R/import-standalone-obj-type.R,172,22,leave,This copied helper is mostly a type lookup and a short dimension ladder. Changes belong upstream.
-package/MASS/R/negbin.R,76,11,review,"Initial fitting, repeated parameter updates and output assembly each carry state. Trace the stopping condition and warning path."
-package/htmltools/R/staticimports.R,27,17,leave,Copied compatibility code has a single optional version path and a short-circuited comparison.
-package/MASS/R/qda.R,181,16,review,Several prediction methods repeat the distance calculation with different corrections. Check method-specific assumptions and shared normalization.
-package/testthat/R/reporter-progress.R,131,19,mixed,Two status modes and optional padding interact. The separate formatting callback already isolates the layout.
-package/sf/R/sfc.R,201,13,mixed,Most metadata fields print independently. The CRS fallback is the one part worth isolating.
-package/testthat/R/expect-match.R,105,18,mixed,Negation and quantification feed both evaluation and message wording. Test their four combinations before changing the messages.
-package/lme4/R/lmer.R,1934,25,review,"Several layers decide whether and how to print correlations. Check the interaction between defaults, availability and display format."
-package/sf/R/geom-measures.R,159,15,review,"Geometry, backend, pairwise mode and missing inputs determine units and output shape together. Compare paths before changing one."
-package/recipes/R/dummy.R,368,20,review,Sparse compatibility is changed inside the per-column loop. Check the next column as well as the current one.
-package/tidyr/R/unite.R,39,21,mixed,Empty selection affects both generated values and column placement. The existing named flag makes that connection visible.
+path,line,column,name,nested,lines,depth,score,jarl,cyclocomp,judgment,reason
+package/shiny/R/test-server.R,65,15,testServer,0,67,2,13,13,13,review,Module and whole-app execution build different evaluation environments and cleanup paths. Check the boundary between setup and execution.
+package/cli/R/prettycode.R,70,19,code_highlight,0,91,1,11,12,12,leave,Most branches apply independent styles to token groups. The raw-string exception is localized.
+package/survival/R/summary.survexp.R,9,20,summary.survexp,0,142,3,22,11,11,review,Resampling updates two separate index sequences inside each stratum. Check how singleton and boundary times propagate.
+package/data.table/R/transpose.R,1,13,transpose,0,24,3,18,12,15,review,"A naming option changes the input columns, names and return class. Follow both numeric and character selections."
+package/lme4/R/utilities.R,633,21,checkFormulaData,0,63,3,25,15,16,review,"Error recovery, environment choice and debugging share flags. Isolate the environment choice and test missing data."
+package/sf/R/crs.R,176,12,make_crs,0,31,3,17,14,20,review,Version compatibility and input coercion interact inside the character path. Give the compatibility test a name.
+package/ggplot2/R/scale-.R,1081,16,get_breaks,0,42,3,13,13,15,mixed,Empty and constant ranges have clear exits. Only the optional break-count support path needs a second look.
+package/dbplyr/R/tidyeval.R,206,22,partial_eval_call,0,76,4,31,20,21,review,Call rewriting changes which expressions run locally. Check pronoun handling and the fallback evaluation path together.
+package/cli/R/status-bar.R,399,23,clii_status_update,0,49,1,9,11,11,leave,The optional status updates and final output modes are independent. Changing their order would be riskier than retaining the guards.
+package/shiny/R/shiny.R,1257,41,<anonymous>,1,38,4,15,9,9,review,Directory creation has four nested checks inside a callback that also copies values. Check path creation separately.
+package/usethis/R/git-default-branch.R,399,30,rediscover_default_branch,0,136,2,13,10,11,review,Fork and local rename paths reappear in reporting. Check whether each reported change follows its side effects.
+package/ggplot2/R/scale-colour.R,285,33,scale_backward_compatibility,0,65,3,24,22,17,review,The scale changes from option to string to function to result. Separate selecting the function from adapting the arguments.
+package/survival/R/coxph.detail.R,1,18,coxph.detail,0,112,2,24,16,17,review,"Ordering, stratification and risk matrix options affect multiple outputs. Follow whether every result uses the intended order."
+package/testthat/R/snapshot-file.R,105,25,expect_snapshot_file,0,94,2,19,16,17,mixed,Early exits are clear. A separate concern is the interplay of deprecated comparison settings and text-specific failure messages.
+package/survival/R/print.pyears.R,304,11,pyshow,0,48,4,25,14,14,review,Two output formats duplicate nested row and statistic loops. Check whether row construction could be shared.
+package/lme4/R/covariance.R,302,11,getParNames.us,0,21,1,8,7,7,mixed,Two parallel naming rules are easy to compare. The diagonal index inside the assignment needs a name.
+package/survival/R/print.survcheck.R,1,20,print.survcheck,0,61,2,18,9,9,leave,Five independent reporting sections repeat a pluralization rule. This is duplication with little control-flow interaction.
+package/survival/R/print.summary.survreg.R,1,26,print.summary.survreg,0,50,2,12,9,9,leave,Independent print sections follow the display order. The correlation path is self-contained.
+package/lme4/R/predict.R,194,16,mkNewReTrms,0,152,4,32,20,28,review,"Data filtering, factor levels and random effects must stay aligned. Review missing rows and mapping of unseen levels."
+package/dbplyr/R/import-standalone-obj-type.R,172,22,vec_type_friendly,0,54,2,13,20,16,leave,This copied helper is mostly a type lookup and a short dimension ladder. Changes belong upstream.
+package/MASS/R/negbin.R,76,11,glm.nb,0,136,2,27,24,26,review,"Initial fitting, repeated parameter updates and output assembly each carry state. Trace the stopping condition and warning path."
+package/htmltools/R/staticimports.R,27,17,is_installed,0,17,2,8,,9,leave,Copied compatibility code has a single optional version path and a short-circuited comparison.
+package/MASS/R/qda.R,181,16,predict.qda,0,118,3,50,36,40,review,Several prediction methods repeat the distance calculation with different corrections. Check method-specific assumptions and shared normalization.
+package/testthat/R/reporter-progress.R,131,19,show_status,0,70,2,15,11,15,mixed,Two status modes and optional padding interact. The separate formatting callback already isolates the layout.
+package/sf/R/sfc.R,201,13,print.sfc,0,71,3,37,25,30,mixed,Most metadata fields print independently. The CRS fallback is the one part worth isolating.
+package/testthat/R/expect-match.R,105,18,expect_match_,0,40,3,19,8,8,mixed,Negation and quantification feed both evaluation and message wording. Test their four combinations before changing the messages.
+package/lme4/R/lmer.R,1934,25,print.summary.merMod,0,88,4,36,21,27,review,"Several layers decide whether and how to print correlations. Check the interaction between defaults, availability and display format."
+package/sf/R/geom-measures.R,159,15,st_distance,0,63,3,37,18,25,review,"Geometry, backend, pairwise mode and missing inputs determine units and output shape together. Compare paths before changing one."
+package/recipes/R/dummy.R,368,20,bake.step_dummy,0,154,3,18,12,14,review,Sparse compatibility is changed inside the per-column loop. Check the next column as well as the current one.
+package/tidyr/R/unite.R,39,21,unite.data.frame,0,63,1,9,7,7,mixed,Empty selection affects both generated values and column placement. The existing named flag makes that connection visible.

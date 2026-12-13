@@ -1,0 +1,41 @@
+case,line,outer,nested_scores,peak,jarl_outer,cyclocomp_outer
+nested,4,21,,21,7,7
+guards,6,6,,6,13,13
+loop_body,16,28,,28,15,15
+flat_dispatch,22,1,,1,7,1
+flat_ladder,23,6,,6,6,6
+base_ifelse,29,21,,21,,1
+dplyr_if_else,37,21,,21,,1
+dt_fifelse,45,0,,0,,1
+flat_case_when,53,0,,0,,1
+overlap_case_when,59,0,,0,,1
+scalar_mixed,65,5,,5,6,10
+vector_mixed,66,0,,0,,1
+filter_mixed,67,0,,0,,1
+lookup,70,0,,0,,1
+direct_condition,71,3,,3,,1
+piped_condition,72,2,,2,,1
+magrittr_condition,73,2,,2,,1
+inside_mutate,74,21,,21,,1
+closure_map,84,1,6,6,2,5
+shorthand_map,87,1,6,6,2,5
+formula_map,90,10,,10,5,5
+nested_maps,93,0,6 6,6,,7
+per_item,98,0,21,21,,7
+handler_expression,99,7,6,7,4,7
+handler_reference,102,8,,8,4,4
+r6_methods,105,0,6 6,6,,7
+default_value,111,2,,2,,2
+direct_recursive,112,3,,3,2,2
+one_observer,115,21,,21,7,7
+three_observers,118,18,,18,10,10
+three_closures,123,0,6 6 6,6,,10
+module,128,0,21,21,,7
+reactive_guards,133,0,,0,,1
+quoted_data,140,0,,0,7,7
+quoted_then_run,141,0,,0,7,7
+tidy_capture,142,21,,21,7,7
+shadowed_formal,143,0,,0,,1
+shadowed_local,144,1,,1,,1
+direct_boundary,151,16,,16,4,5
+piped_boundary,156,14,,14,4,5

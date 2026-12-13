@@ -125,12 +125,28 @@ def summarize(root):
         labels = list(csv.DictReader(file))
     keys = [(r["path"], int(r["line"]), int(r["column"])) for r in labels]
     assert keys == review_sample(rows)
-    write(root / "review_scores.csv", [dict(rows[k], **label) for k, label in zip(keys, labels)])
+    reviewed = [dict(rows[k], judgment=label["judgment"], reason=label["reason"])
+                for k, label in zip(keys, labels)]
+    write(root / "review_scores.csv", reviewed)
     for t in LIMITS:
         alerts = [r for r in rows.values() if r["score"] > t]
         print(t, len(alerts), "functions,", len({r["path"] for r in alerts}), "files,",
               Counter(label["judgment"] for k, label in zip(keys, labels) if rows[k]["score"] > t))
     print("All judgments", Counter(r["judgment"] for r in labels))
+    print("Short findings", sum(r["score"] > 15 and r["lines"] <= 40 for r in rows.values()))
+    print("Long passes", sum(r["score"] <= 15 and r["lines"] >= 100 for r in rows.values()))
+    print("Over-limit copied files", sum(
+        r["score"] > 15 and Path(r["path"]).name.startswith(("import-standalone-", "staticimports."))
+        for r in rows.values()
+    ))
+    findings = [r for f in json.loads((root / "knalr.json").read_bytes())["files"]
+                if f["path"].startswith("package") for r in f["regions"]
+                if r["name"] != "<script>" and r["score"] > 15]
+    print("Suggestions", Counter(r.get("suggestion") for r in findings))
+    print("Single handler with sharing tip", sum(
+        r.get("suggestion", "").startswith("Check whether handlers share")
+        and sum(p["kind"] == "handler" for p in r["contributions"]) == 1 for r in findings
+    ))
 
 
 if __name__ == "__main__":
