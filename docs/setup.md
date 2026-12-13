@@ -1,0 +1,131 @@
+# Set up knalr
+
+For most projects the GitHub Action is enough. It tells you what got harder
+to read in a pull request. Run the CLI locally for faster feedback while you
+edit. The optional testthat check suits packages that already meet a fixed
+limit and want to keep it that way.
+
+## GitHub pull requests
+
+In the R console at the root of your GitHub project, run
+
+```r
+# If needed, install.packages("usethis")
+usethis::use_github_action(
+  url = "https://github.com/lukakoning/knalr/blob/main/examples/knalr.yaml"
+)
+```
+
+[usethis](https://usethis.r-lib.org/reference/use_github_action.html) writes
+`.github/workflows/knalr.yaml`. Review the changes, commit the workflow and
+push it. You can also copy [the workflow](../examples/knalr.yaml) yourself.
+It works for scripts and packages. No local knalr installation is needed.
+
+Open a pull request and look for **Check R complexity** under **Checks**.
+The summary lists new findings. Annotations point to the source lines.
+The workflow also uploads a `knalr-report` artifact containing the JSON report.
+
+To change the policy, edit the workflow's `with` settings.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `max-complexity` | `'15'` | Flag a new or increased score strictly above this value. |
+| `fail` | `'false'` | Set to `'true'` to make the check fail for these scores. Wrapper suggestions stay advisory. |
+| `working-directory` | `'.'` | Set a subfolder when a repository contains several projects. |
+| `artifact-name` | `knalr-report` | Choose distinct names for multiple checks in one workflow run. |
+
+If knalr cannot parse a changed file or find the revisions to compare, the
+check fails even in advisory mode. Keep `fetch-depth: 0` so Git has the
+history it needs. The workflow pins the checker to a commit and builds it
+on an Ubuntu runner with Rust. Python 3 formats the results. Only read access
+to repository contents is needed.
+
+For other events supply both `base` and `head`. The Action exposes
+`regressions` (the count) and `report` (the JSON file path) as step outputs.
+See [action.yml](../action.yml) for the interface.
+
+## Run locally
+
+1. Open a successful [main branch build](https://github.com/lukakoning/knalr/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+   while signed in to GitHub. Under **Artifacts**, download the archive
+   matching your computer. Builds are available for Windows and Linux on
+   x86-64 and for macOS on Apple silicon.
+2. Extract `knalr` or `knalr.exe`. Each development build includes a
+   SHA-256 checksum. On macOS or Linux, run `chmod +x knalr` in the
+   extracted folder.
+3. Put the executable in a folder on your PATH. In R, `Sys.which("knalr")`
+   should show its location. Restart RStudio if you just changed PATH.
+
+Now run `knalr check` in the RStudio **Terminal**. To use the R **Console** instead, run
+
+```r
+system2("knalr", "check")
+system2("knalr", c("check", "R", "--explain"))
+```
+
+If you have Rust 1.94 or newer and Git, another way to install is
+
+```sh
+cargo install --locked --git https://github.com/lukakoning/knalr.git knalr
+```
+
+## Optional testthat check
+
+Use this only if you want to test the **whole package** against a limit,
+including unchanged functions. A package that already has functions over
+15 can start with the GitHub Action alone.
+
+With knalr on PATH and testthat set up, run this once from the package root.
+
+```r
+usethis::use_github_file(
+  "lukakoning/knalr",
+  "examples/test-knalr.R",
+  save_as = "tests/testthat/test-knalr.R"
+)
+devtools::test(filter = "knalr")
+```
+
+If your package doesn't have `tests/testthat/` yet, run
+`usethis::use_testthat()` first. The [test file](../examples/test-knalr.R)
+runs `knalr check R --max-complexity 15 --fail`. Adjust the limit in the
+file. It skips on CRAN and when the executable or sources are unavailable.
+A skipped test gives no assurance that the code passed. Keep ordinary
+tests for your actual R results.
+
+## Command reference
+
+| Command | What it checks |
+| --- | --- |
+| `knalr check` | All R files under the current folder |
+| `knalr check analysis.R` | One file |
+| `knalr check R tests` | Both folders |
+| `knalr check --base HEAD` | Local changes since the last commit, including new files Git would add |
+| `knalr check --staged` | The Git index compared with HEAD, ignoring later unstaged edits |
+| `knalr check --base origin/main --head HEAD` | Committed changes since the two branches diverged |
+
+Combine a command with `--explain` to see every score, `--max-complexity 10`
+to change the limit, `--fail` to enforce it, or `--format json` for an editor,
+agent or CI job. Default text output shows findings and a summary.
+
+Directory scans include `.R` and `.r`, respect local ignore files and skip
+hidden entries, symlinks, `renv`, `packrat`, `node_modules` and `target`.
+Git comparisons use Git's file selection. No changed R files is a valid
+comparison. A local scan with no R files reports an input error.
+
+Local scans compare calls between selected files in the same folder.
+Git checks also read unchanged neighboring files to resolve calls, plus
+`NAMESPACE` for folders named `R`. Only new forwarding routes are reported.
+Names and argument count identify a route. An unreadable syntax tree in
+an unchanged neighbor can prevent wrapper advice for that folder.
+
+Git matching uses file, enclosing scope and name or callback role. Unique
+bodies can identify moves. Renaming and editing a function at once can
+look like a removal and an addition. Uncertain matches appear for review
+and never block.
+
+Exit status **0** means the selected policy passed, **1** means an enforced
+score exceeded the limit and **2** means incomplete analysis or invalid
+usage. Errors take precedence. JSON schema version 1 includes one-based
+line and column positions, scores, point contributions, forwarding notes
+and errors. Git reports include matched changes and both snapshot identifiers.

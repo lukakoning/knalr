@@ -19,8 +19,10 @@ Milestones below describe intended behavior. The [README](../README.md) lists wo
 
 ## Progress
 
-The local CLI, Git comparisons, advisory forwarding detection, CI binaries
-and composite GitHub Action are implemented. The first 30-commit replay with
+The local CLI, Git comparisons, CI binaries and composite GitHub Action are
+implemented. Wrapper suggestions run automatically alongside complexity
+scores. The [setup guide](setup.md) includes one-command workflow installation
+and an optional testthat check. The first 30-commit replay with
 the Rust CLI is in the [research notes](research/README.md).
 
 The Action currently builds the locked sources at its pinned revision.

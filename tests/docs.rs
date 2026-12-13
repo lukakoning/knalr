@@ -1,0 +1,56 @@
+//! Run the R examples printed in the user guides through the actual CLI.
+//! Only parse the R source. No R installation is needed for these tests.
+use std::{fs, process::Command};
+
+fn examples(page: &str, language: &str) -> Vec<String> {
+    let opening = format!("{}{}\n", "```", language);
+    page.split(&opening)
+        .skip(1)
+        .map(|block| block.split_once("\n```").unwrap().0.to_owned())
+        .collect()
+}
+
+fn run(name: &str, source: &str, explain: bool) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join(name), source).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_knalr"));
+    command.current_dir(dir.path()).args(["check", name]);
+    if explain {
+        command.arg("--explain");
+    }
+    let output = command.output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .replace("\r\n", "\n")
+}
+
+#[test]
+fn guides_quote_real_output_and_show_the_effect_of_each_rewrite() {
+    for (page, files) in [
+        (
+            include_str!("../README.md"),
+            [("price.R", Some(2)), ("orders.R", None)],
+        ),
+        (
+            include_str!("../docs/checks.md"),
+            [("late.R", Some(0)), ("edit.R", Some(2))],
+        ),
+    ] {
+        let sources: Vec<_> = examples(page, "r")
+            .into_iter()
+            .filter(|s| s.contains("<- function("))
+            .collect();
+        let reports = examples(page, "text");
+        for (i, (name, score)) in files.into_iter().enumerate() {
+            let before = run(name, &sources[2 * i], score.is_some());
+            assert!(before.starts_with(&reports[i]), "{name}: {before}");
+            let after = run(name, &sources[2 * i + 1], true);
+            assert!(!after.contains("passed unchanged"));
+            assert!(
+                after.contains(&format!("score {}\n", score.unwrap_or(0))),
+                "{name}: {after}"
+            );
+        }
+    }
+}
