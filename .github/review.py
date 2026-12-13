@@ -47,6 +47,14 @@ def render(report):
         path = escape(item["path"], attribute=True)
         print(f"::warning file={path},line={at['line']},col={at['column']}::{escape(message)}")
         details.append(f"{item['path']}:{at['line']}  {message}")
+    for finding in report["forwarding"] or []:
+        first = finding["chain"][0]
+        path = escape(first["path"], attribute=True)
+        line = first["at"]["line"]
+        chain = " -> ".join(site["name"] for site in finding["chain"])
+        message = f"{finding['rule']}  {chain}  ({finding['arguments']} unchanged arguments)"
+        print(f"::notice file={path},line={line}::{escape(message)}")
+        details.append(f"{first['path']}:{line}  {message}")
     if details:
         # Keep each line inside an indented code block, including unusual filenames.
         for detail in details[:50]:
@@ -60,9 +68,6 @@ def main(executable):
     env = os.environ
     if not env["KNALR_BASE"] or not env["KNALR_HEAD"]:
         sys.exit("knalr requires base and head revisions outside pull_request events")
-    fail = env["KNALR_FAIL"].lower()
-    if fail not in ("true", "false"):
-        sys.exit("knalr fail must be true or false")
     limit = env["KNALR_LIMIT"]
     if not limit.isascii() or not limit.isdecimal():
         sys.exit("max-complexity must be a nonnegative integer")
@@ -70,8 +75,12 @@ def main(executable):
         executable, "check", "--format=json", f"--max-complexity={limit}",
         f"--base={env['KNALR_BASE']}", f"--head={env['KNALR_HEAD']}",
     ]
-    if fail == "true":
-        args.append("--fail")
+    for option in ("fail", "forwarders"):
+        value = env[f"KNALR_{option.upper()}"].lower()
+        if value not in ("true", "false"):
+            sys.exit(f"knalr {option} must be true or false")
+        if value == "true":
+            args.append(f"--{option}")
     result = subprocess.run(args, cwd=env["KNALR_DIRECTORY"], capture_output=True)
     if result.returncode not in (0, 1, 2) or not result.stdout:
         sys.exit(f"knalr failed to produce JSON (exit {result.returncode})")

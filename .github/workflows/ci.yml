@@ -67,12 +67,15 @@ jobs:
           git init -q
           git config user.name Fixture
           git config user.email fixture@example.invalid
-          echo 'f <- function(x) if (x) 1' > example.R
-          git add example.R
+          mkdir R
+          echo 'export(f)' > NAMESPACE
+          echo 'f <- function(x) if (x) 1' > R/example.R
+          git add R/example.R NAMESPACE
           git commit -qm base
-          echo 'f <- function(x) if (x) if (y) 1' > example.R
+          echo 'f <- function(x) if (x) if (y) 1' > R/example.R
+          echo 'wrapper <- function(x) f(x)' >> R/example.R
           git commit -qam head
-          echo 'invalid(' > example.R
+          echo 'invalid(' > R/example.R
       - name: Exercise the composite action in advisory mode
         uses: ./
         id: review
@@ -81,6 +84,7 @@ jobs:
           base: HEAD^
           head: HEAD
           max-complexity: '1'
+          forwarders: 'true'
       - name: Verify the exact commits were compared
         env:
           REGRESSIONS: ${{ steps.review.outputs.regressions }}
@@ -88,3 +92,4 @@ jobs:
         run: |
           test "$REGRESSIONS" = 1
           jq -e '.changes[0].before.score == 1 and .changes[0].after.score == 3' "$REPORT"
+          jq -e '.forwarding[0].chain[0].name == "wrapper"' "$REPORT"
