@@ -88,4 +88,12 @@ jobs:
           REPORT: ${{ steps.review.outputs.report }}
         run: |
           test "$REGRESSIONS" = 1
-          jq -e '.changes[0].before.score == 1 and .changes[0].after.score == 3' "$REPORT"
+          jq -e '
+            .schema_version == 2 and
+            .changes[0].before.score == 1 and
+            .changes[0].after.score == 3 and
+            .changes[0].after.max_depth == 2 and
+            .changes[0].largest_new_contribution.parent == "if" and
+            (.changes[0].after.suggestion | contains("early return")) and
+            (.changes[0].after.contributions[0] | has("excerpt") | not)
+          ' "$REPORT"

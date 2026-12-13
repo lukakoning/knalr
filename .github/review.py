@@ -41,9 +41,17 @@ def render(report):
         old = change["before"]["score"] if change["before"] else "new"
         point = change["largest_new_contribution"]
         at = point["at"] if point else item["at"]
-        message = f"{item['name']}  {old} -> {item['score']}  (limit {report['max_complexity']})"
+        unit = "line" if item["lines"] == 1 else "lines"
+        message = (
+            f"{item['name']}  {old} -> {item['score']}  (limit {report['max_complexity']}, "
+            f"{item['lines']} {unit}, depth {item['max_depth']})"
+        )
         if point:
             message += f"  +{point['points']} for {point['kind']}"
+            if point["parent"]:
+                message += f" inside {point['parent']}"
+        if item.get("suggestion"):
+            message += f"  {item['suggestion']}"
         path = escape(item["path"], attribute=True)
         print(f"::warning file={path},line={at['line']},col={at['column']}::{escape(message)}")
         details.append(f"{item['path']}:{at['line']}  {message}")
