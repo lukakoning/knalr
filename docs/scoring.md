@@ -65,16 +65,25 @@ The `size` and `ptype` options of `if_else()` also keep the current depth.
 
 Skip quoted syntax in `quote()`, `expression()`, `alist()` and the expression
 argument of `substitute()`. Inspect the environment argument of `substitute()`.
-Follow other expressions, including formulas and Shiny expressions such as
-`observeEvent()`, in the containing scope. An explicit handler function or
-R6 method starts its own score.
+Explicit handler functions and R6 methods start their own scores.
+
+A one-sided formula supplied as `.f` to a known purrr mapper starts a
+separate score. This includes `map()`, `map2()`, `imap()`, `pmap()`, their
+typed variants and the corresponding walk functions. Ordinary model
+formulas keep their context.
+
+Give Shiny's deferred body its own score in `reactive()`, `observe()`,
+`observeEvent()`, `eventReactive()`, `renderPlot()`, `renderCachedPlot()`,
+`renderUI()`, `renderText()`, `renderPrint()`, `renderImage()`, `renderTable()`
+and `renderDataTable()`. The event expression and other options stay in
+the caller. Report the Shiny call location and span. This measures each
+body independently. Interactions between observers are outside the score.
 
 Recognize direct names, including `base::` for base calls and the package names shown above.
 A same-named parameter of the current function can mask a bare call. Named
 arguments such as `error = function(e) ...` do not establish recursive bindings.
 knalr reads syntax. It cannot reliably resolve aliases, other masked names,
 mutual recursion or which arguments get evaluated at runtime.
-
 
 ## Methods and classes
 

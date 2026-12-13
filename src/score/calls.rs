@@ -1,3 +1,4 @@
+mod callbacks;
 mod methods;
 pub(super) use methods::{binding_name, registered_method};
 
@@ -36,18 +37,20 @@ impl Walker<'_> {
         };
         let bare = package.is_empty();
         let same_name = self.regions[ctx.region].name.trim_matches('`') == name;
-        let special = matches!(
-            name.as_str(),
-            "quote"
-                | "expression"
-                | "alist"
-                | "substitute"
-                | "ifelse"
-                | "fifelse"
-                | "if_else"
-                | "switch"
-                | "tryCatch"
-        );
+        let callback = callbacks::mapping(&package, &name);
+        let special = callback.is_some()
+            || matches!(
+                name.as_str(),
+                "quote"
+                    | "expression"
+                    | "alist"
+                    | "substitute"
+                    | "ifelse"
+                    | "fifelse"
+                    | "if_else"
+                    | "switch"
+                    | "tryCatch"
+            );
         let local = (bare && (same_name || special))
             .then(|| {
                 call.syntax()
@@ -67,6 +70,10 @@ impl Walker<'_> {
             });
         if recursive {
             self.add(ctx, token, "recursion", 1);
+        } else if let Some(callback) = callback
+            && !shadowed
+        {
+            return self.callback(call, ctx, pipe, &name, callback);
         } else {
             match name.as_str() {
                 "quote" | "expression" | "alist" if base => return Ok(()),
@@ -79,7 +86,6 @@ impl Walker<'_> {
                     return self.conditional(call, ctx, pipe, "if_else", "condition");
                 }
                 "switch" if base => return self.conditional(call, ctx, pipe, "switch", "EXPR"),
-
                 _ => {}
             }
         }
@@ -235,4 +241,29 @@ fn has_parameter(function: &RFunctionDefinition, name: &str) -> bool {
         arg.name()
             .is_ok_and(|n| n.syntax().text_trimmed().to_string().trim_matches('`') == name)
     })
+}
+
+// Reuse argument matching when Git needs a stable event identity.
+pub(crate) fn event_input(call: &RCall) -> Option<Expr> {
+    let (_, name) = callee(&call.function().ok()?).ok()??;
+    if !matches!(name.as_str(), "observeEvent" | "eventReactive") {
+        return None;
+    }
+    let pipe = call
+        .syntax()
+        .parent()
+        .and_then(RBinaryExpression::cast)
+        .and_then(|b| {
+            if b.right().ok()?.syntax() != call.syntax() {
+                return None;
+            }
+            let marker = match b.operator().ok()?.text_trimmed() {
+                "|>" => "_",
+                "%>%" => ".",
+                _ => return None,
+            };
+            Some((b.left().ok()?, marker))
+        });
+    let args = arguments(call, pipe).ok()?;
+    args[parameter(&args, &["eventExpr"], 0)?].value.clone()
 }

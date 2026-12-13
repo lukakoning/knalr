@@ -135,3 +135,30 @@ fn dispatch_signatures_match_even_if_all_methods_change_and_move() {
         assert!(!changes[0].regression);
     }
 }
+
+#[test]
+fn map_formula_uses_the_same_git_role_as_an_anonymous_function() {
+    let old = "f <- function() if (a) purrr::map(xs, function(x) if(x) 1)";
+    let new = "f <- function() if (a) purrr::map(xs, ~ if(.x) if(y) 1)";
+    let changes = diff(old, new, 2);
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[1].kind, Kind::Increased);
+    assert!(changes[1].regression);
+}
+
+#[test]
+fn reordered_shiny_observers_are_matched_by_input() {
+    let old = "server <- function() {
+      observeEvent(input$a, 1)
+      observeEvent(input$b, 1)
+    }";
+    let new = "server <- function() {
+      observeEvent(input$b, if (b) 1)
+      observeEvent(input$a, if (x) if(y) 1)
+    }";
+    let changes = diff(old, new, 1);
+    assert_eq!(changes.len(), 3);
+    assert_eq!(changes[2].before.as_ref().unwrap().region.at.line, 2);
+    assert!(changes[2].regression);
+    assert!(!changes[1].regression);
+}

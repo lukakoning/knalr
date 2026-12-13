@@ -176,7 +176,15 @@ fn shiny_expressions_versus_explicit_callbacks_and_r6_methods() {
     )
     .unwrap();
     let actual: Vec<_> = regions.iter().map(|r| (r.name.as_str(), r.score)).collect();
-    assert_eq!(actual, [("server", 1), ("<anonymous>", 1), ("get", 1)]);
+    assert_eq!(
+        actual,
+        [
+            ("server", 0),
+            ("<observeEvent>", 1),
+            ("<anonymous>", 1),
+            ("get", 1)
+        ]
+    );
 }
 
 #[test]
@@ -281,4 +289,68 @@ fn s7_property_hooks_are_scored_independently() {
     assert_eq!(regions[0].name, "a getter");
     assert_eq!(regions[1].name, "b validator");
     assert!(regions.iter().all(|r| r.score == 1));
+}
+
+#[test]
+fn map_formulas_reset_depth_only_in_known_callback_slots() {
+    for source in [
+        "purrr::map(xs, ~ if (x) if(y) 1)",
+        "map_int(.f=~ if(x) if(y) 1, .x=xs)",
+        "xs |> purrr::map(~ if(x) if(y) 1)",
+        "xs %>% map2(ys, ~ if(x) if(y) 1)",
+        "pmap(.l=xs, .f=~ if(x) if(y) 1)",
+        "map(xs, function(x) if(x) if(y) 1)",
+        r"map(xs, \(x) if(x) if(y) 1)",
+    ] {
+        assert_eq!(
+            scores(&format!("f <- function() if (a) {source}")),
+            [1, 3],
+            "{source}"
+        );
+    }
+    for source in [
+        "other::map(xs, ~ if(x) 1)",
+        "lm(y ~ if(x) 1)",
+        "map(~ if(x) 1, foo)",
+        "map(xs, y ~ if(x) 1)",
+    ] {
+        assert_eq!(
+            scores(&format!("f <- function() if (a) {source}")),
+            [3],
+            "{source}"
+        );
+    }
+    assert_eq!(scores("function(map) if (a) map(xs, ~ if(x) 1)"), [3]);
+}
+
+#[test]
+fn shiny_splits_only_deferred_arguments_and_keeps_each_gate() {
+    let source = "server <- function(input) {
+        observeEvent(input$a, if (x) if(y) if(z) save())
+        observeEvent(handlerExpr = if (x) if(y) if(z) load(), eventExpr = input$b)
+        shiny::observeEvent(input$c, if (x) if(y) if(z) reset())
+    }";
+    assert_eq!(scores(source), [0, 6, 6, 6]);
+    assert_eq!(
+        scores("f <- function() if (a) shiny::eventReactive(if (e) x, if(x) y)"),
+        [3, 1]
+    );
+    assert_eq!(
+        scores("f <- function() if (a) renderPlot(width=if(x) 1, expr=if(y) z)"),
+        [3, 1]
+    );
+    assert_eq!(
+        scores("f <- function() reactive({ if (x) observe(if(y) z) })"),
+        [0, 1, 1]
+    );
+    assert_eq!(scores("f <- function() other::reactive(if(x) y)"), [1]);
+    assert_eq!(scores("f <- function(observe) observe(if(x) y)"), [1]);
+    assert_eq!(
+        scores(
+            "moduleServer(id,function(input,output,session) {
+        output$x <- renderUI({ if(a) if(b) if(c) if(d) if(e) if(f) 1 })
+    })"
+        ),
+        [0, 21]
+    );
 }

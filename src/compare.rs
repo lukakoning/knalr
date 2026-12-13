@@ -2,7 +2,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use air_r_syntax::{RArgument, RBinaryExpression, RCall, RFunctionDefinition, RSyntaxNode};
+use air_r_syntax::{
+    RArgument, RBinaryExpression, RCall, RFunctionDefinition, RSyntaxNode, RUnaryExpression,
+};
 use biome_rowan::{AstNode, AstSeparatedList, Direction};
 use serde::Serialize;
 
@@ -56,7 +58,11 @@ impl Snapshot {
         let definitions: BTreeMap<_, _> = tree
             .syntax()
             .descendants()
-            .filter(|node| RFunctionDefinition::can_cast(node.kind()))
+            .filter(|node| {
+                RFunctionDefinition::can_cast(node.kind())
+                    || RUnaryExpression::can_cast(node.kind())
+                    || RCall::can_cast(node.kind())
+            })
             .map(|node| {
                 (
                     lines.position(node.text_trimmed_range().start().into()),
@@ -66,7 +72,7 @@ impl Snapshot {
             .collect();
         let mut scopes = BTreeMap::new();
         let mut sites = BTreeMap::new();
-        // Scores are ordered by source position, with each parent before its children.
+        // Traversal creates a parent before its children, even in a piped callback.
         for region in regions {
             let mut scope: Vec<String> = region
                 .enclosing
@@ -116,6 +122,23 @@ fn role(node: &RSyntaxNode, name: &str) -> String {
 // anchors. Ignore sibling function bodies so editing one doesn't rename another.
 fn call_site(node: &RSyntaxNode) -> Vec<String> {
     let mut keys = Vec::new();
+    // Do not match the body of an event handler as if it were the trigger.
+    if let Some(call) = RCall::cast(node.clone())
+        && let Ok(args) = call.arguments()
+    {
+        if let Some(event) = crate::score::event_input(&call) {
+            keys.push(normalized(event.syntax()));
+        }
+        for arg in args.items().iter().flatten() {
+            if let Some(label) = arg.name_clause()
+                && label
+                    .name()
+                    .is_ok_and(|n| n.syntax().text_trimmed() == "label")
+            {
+                keys.push(normalized(arg.syntax()));
+            }
+        }
+    }
     for parent in node.ancestors().skip(1) {
         if RFunctionDefinition::can_cast(parent.kind()) {
             break;

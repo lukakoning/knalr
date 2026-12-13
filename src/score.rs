@@ -1,4 +1,5 @@
 mod calls;
+pub(crate) use calls::event_input;
 
 use air_r_syntax::{
     AnyRExpression as Expr, RArgument, RBinaryExpression, RElseClause, RParameter,
@@ -69,11 +70,32 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
         region.contribution_count = region.contributions.len();
         region.score = region.contributions.iter().map(|point| point.points).sum();
     }
-    walker.regions.sort_by_key(|region| region.at);
     Ok(walker.regions)
 }
 
 impl Walker<'_> {
+    fn begin_region(&mut self, node: &Node, name: String, ctx: Context) -> Context {
+        let span = node.text_trimmed_range();
+        let at = self.lines.position(span.start().into());
+        let enclosing = (ctx.region != 0).then(|| self.regions[ctx.region].at);
+        let child = Context {
+            region: self.regions.len(),
+            ..Default::default()
+        };
+        self.regions.push(Region {
+            name,
+            at,
+            enclosing,
+            lines: self.lines.position(span.end().into()).line - at.line + 1,
+            max_depth: 0,
+            score: 0,
+            contribution_count: 0,
+            contributions: Vec::new(),
+            suggestion: None,
+        });
+        child
+    }
+
     fn add(&mut self, ctx: Context, token: Token, kind: &'static str, points: usize) {
         let at = self
             .lines
@@ -105,30 +127,8 @@ impl Walker<'_> {
         let cost = 1 + ctx.depth;
         match Expr::cast(node.clone()) {
             Some(Expr::RFunctionDefinition(function)) => {
-                let at = self
-                    .lines
-                    .position(node.text_trimmed_range().start().into());
-                let enclosing = (ctx.region != 0).then(|| self.regions[ctx.region].at);
-                let child = Context {
-                    region: self.regions.len(),
-                    ..Default::default()
-                };
-                self.regions.push(Region {
-                    name: binding(&node).unwrap_or_else(|| "<anonymous>".into()),
-                    at,
-                    enclosing,
-                    lines: self
-                        .lines
-                        .position(node.text_trimmed_range().end().into())
-                        .line
-                        - at.line
-                        + 1,
-                    max_depth: 0,
-                    score: 0,
-                    contribution_count: 0,
-                    contributions: Vec::new(),
-                    suggestion: None,
-                });
+                let name = binding(&node).unwrap_or_else(|| "<anonymous>".into());
+                let child = self.begin_region(&node, name, ctx);
                 self.work
                     .push((function.parameters()?.into_syntax(), child));
                 self.push(function.body()?, child);

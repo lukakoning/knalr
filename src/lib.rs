@@ -53,7 +53,9 @@ pub struct AnalysisError {
 /// invalid source from looking like a successful reduction in complexity.
 pub fn analyze(source: &str) -> Result<Vec<Region>, AnalysisError> {
     let (tree, lines) = parse(source)?;
-    score_file(&tree, &lines)
+    let mut regions = score_file(&tree, &lines)?;
+    regions.sort_by_key(|region| region.at);
+    Ok(regions)
 }
 
 fn parse(source: &str) -> Result<(RRoot, Lines<'_>), AnalysisError> {
