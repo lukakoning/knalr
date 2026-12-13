@@ -1,0 +1,57 @@
+name: knalr
+description: Review cognitive complexity regressions in R pull requests
+inputs:
+  base:
+    description: Base revision (defaults to the pull request base SHA)
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Head revision (defaults to the pull request head SHA)
+    default: ${{ github.event.pull_request.head.sha }}
+  max-complexity:
+    description: Only new or increased scores above this threshold are findings
+    default: '15'
+  fail:
+    description: Fail on regressions. Incomplete analysis always fails.
+    default: 'false'
+  working-directory:
+    description: Path to the checked-out Git repository
+    default: '.'
+  artifact-name:
+    description: Name of the uploaded JSON report
+    default: knalr-report
+outputs:
+  regressions:
+    description: Number of complexity regressions
+    value: ${{ steps.review.outputs.regressions }}
+  report:
+    description: Absolute path to the comparison JSON on this runner
+    value: ${{ steps.review.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - name: Build the checker from the action revision
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        cargo +stable build --release --locked --target-dir "$RUNNER_TEMP/knalr-build"
+    - name: Compare Git snapshots
+      id: review
+      shell: bash
+      env:
+        KNALR_BASE: ${{ inputs.base }}
+        KNALR_HEAD: ${{ inputs.head }}
+        KNALR_LIMIT: ${{ inputs.max-complexity }}
+        KNALR_FAIL: ${{ inputs.fail }}
+        KNALR_DIRECTORY: ${{ inputs.working-directory }}
+      run: python3 -I "$GITHUB_ACTION_PATH/.github/review.py" "$RUNNER_TEMP/knalr-build/release/knalr"
+    - name: Upload the JSON review
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.review.outputs.report }}
+        if-no-files-found: error
+    - name: Apply the review policy
+      shell: bash
+      env:
+        STATUS: ${{ steps.review.outputs.status }}
+      run: exit "$STATUS"

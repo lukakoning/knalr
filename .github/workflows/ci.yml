@@ -53,3 +53,38 @@ jobs:
           name: ${{ steps.package.outputs.name }}
           path: target/dist/
           if-no-files-found: error
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create a regression in a separate repository
+        run: |
+          mkdir "$RUNNER_TEMP/fixture"
+          cd "$RUNNER_TEMP/fixture"
+          git init -q
+          git config user.name Fixture
+          git config user.email fixture@example.invalid
+          echo 'f <- function(x) if (x) 1' > example.R
+          git add example.R
+          git commit -qm base
+          echo 'f <- function(x) if (x) if (y) 1' > example.R
+          git commit -qam head
+          echo 'invalid(' > example.R
+      - name: Exercise the composite action in advisory mode
+        uses: ./
+        id: review
+        with:
+          working-directory: ${{ runner.temp }}/fixture
+          base: HEAD^
+          head: HEAD
+          max-complexity: '1'
+      - name: Verify the exact commits were compared
+        env:
+          REGRESSIONS: ${{ steps.review.outputs.regressions }}
+          REPORT: ${{ steps.review.outputs.report }}
+        run: |
+          test "$REGRESSIONS" = 1
+          jq -e '.changes[0].before.score == 1 and .changes[0].after.score == 3' "$REPORT"
