@@ -20,6 +20,8 @@ usethis::use_github_action(
 `.github/workflows/knalr.yaml`. Review the changes, commit the workflow and
 push it. You can also copy [the workflow](../examples/knalr.yaml) yourself.
 It works for scripts and packages. No local knalr installation is needed.
+If you installed an earlier version, copy the new `uses: lukakoning/knalr@…`
+line from the workflow into yours.
 
 Open a pull request and look for **Check R complexity** under **Checks**.
 The summary lists new findings. Annotations point to the source lines.
