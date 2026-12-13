@@ -1,5 +1,6 @@
 mod callbacks;
 mod methods;
+mod quotation;
 pub(super) use methods::{binding_name, registered_method};
 
 // Control flow expressed through calls in R. Only special-case known
@@ -22,6 +23,7 @@ impl Walker<'_> {
         call: RCall,
         ctx: Context,
         pipe: Option<Pipe>,
+        evaluated: bool,
     ) -> SyntaxResult<()> {
         let function = call.function()?;
         let Some((package, name)) = callee(&function)? else {
@@ -38,18 +40,12 @@ impl Walker<'_> {
         let bare = package.is_empty();
         let same_name = self.regions[ctx.region].name.trim_matches('`') == name;
         let callback = callbacks::mapping(&package, &name);
+        let quotation = quotation::classify(&package, &name);
         let special = callback.is_some()
+            || quotation.is_some()
             || matches!(
                 name.as_str(),
-                "quote"
-                    | "expression"
-                    | "alist"
-                    | "substitute"
-                    | "ifelse"
-                    | "fifelse"
-                    | "if_else"
-                    | "switch"
-                    | "tryCatch"
+                "ifelse" | "fifelse" | "if_else" | "switch" | "tryCatch"
             );
         let local = (bare && (same_name || special))
             .then(|| {
@@ -70,14 +66,16 @@ impl Walker<'_> {
             });
         if recursive {
             self.add(ctx, token, "recursion", 1);
+        } else if let Some(mode) = quotation
+            && !shadowed
+        {
+            return self.quotation(call, ctx, pipe, mode, evaluated);
         } else if let Some(callback) = callback
             && !shadowed
         {
             return self.callback(call, ctx, pipe, &name, callback);
         } else {
             match name.as_str() {
-                "quote" | "expression" | "alist" if base => return Ok(()),
-                "substitute" if base => return self.substitute(call, ctx, pipe),
                 "ifelse" if base => return self.conditional(call, ctx, pipe, "ifelse", "test"),
                 "fifelse" if (bare && !shadowed) || package == "data.table" => {
                     return self.conditional(call, ctx, pipe, "fifelse", "test");
@@ -124,20 +122,6 @@ impl Walker<'_> {
                         ctx.nested(kind)
                     },
                 );
-            }
-        }
-        Ok(())
-    }
-
-    // Only the expression is captured. substitute() can still evaluate env.
-    fn substitute(&mut self, call: RCall, ctx: Context, pipe: Option<Pipe>) -> SyntaxResult<()> {
-        let args = arguments(&call, pipe)?;
-        let quoted = parameter(&args, &["expr"], 0);
-        for (i, arg) in args.into_iter().enumerate() {
-            if Some(i) != quoted
-                && let Some(value) = arg.value
-            {
-                self.push(value, ctx);
             }
         }
         Ok(())

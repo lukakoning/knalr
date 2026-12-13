@@ -12,6 +12,8 @@ use crate::{Contribution, Lines, Position, Region};
 #[derive(Clone, Copy, Default)]
 struct Context {
     region: usize,
+    // Only the immediate argument of a known evaluator can unwrap a capture.
+    evaluated: bool,
     depth: usize,
     parent: Option<&'static str>,
     // Group index and whether the operators are vectorized.
@@ -123,6 +125,7 @@ impl Walker<'_> {
         // Parentheses connect runs within one operator family.
         let ctx = Context {
             logic: None,
+            evaluated: false,
             ..incoming
         };
         let cost = 1 + ctx.depth;
@@ -172,7 +175,7 @@ impl Walker<'_> {
                 self.add(ctx, loop_.repeat_token()?, "repeat", cost);
                 self.push(loop_.body()?, ctx.nested("repeat"));
             }
-            Some(Expr::RCall(call)) => self.call(call, ctx, None)?,
+            Some(Expr::RCall(call)) => self.call(call, ctx, None, incoming.evaluated)?,
             Some(Expr::RParenthesizedExpression(group)) => self.push(group.body()?, incoming),
             Some(Expr::RBinaryExpression(binary)) => {
                 let token = binary.operator()?;
@@ -180,7 +183,12 @@ impl Walker<'_> {
                     && let Expr::RCall(call) = binary.right()?
                 {
                     let placeholder = if marker == "|>" { "_" } else { "." };
-                    return self.call(call, ctx, Some((binary.left()?, placeholder)));
+                    return self.call(
+                        call,
+                        ctx,
+                        Some((binary.left()?, placeholder)),
+                        incoming.evaluated,
+                    );
                 }
                 let mut child = ctx;
                 if matches!(token.text_trimmed(), "&&" | "||" | "&" | "|") {

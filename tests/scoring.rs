@@ -376,3 +376,38 @@ fn vector_masks_only_cost_points_when_they_mix_operators() {
         );
     }
 }
+
+#[test]
+fn captures_skip_stored_syntax_but_immediate_evaluation_counts_once() {
+    for call in [
+        "rlang::expr(if (a) x)",
+        "quo(if (a) x)",
+        "exprs(if(a) x, if(b) y)",
+        "rlang::quos(if (a) x)",
+        "eval(quote(quote(if (a) x)))",
+        "eval(expr = x, envir = quote(if (a) y))",
+        "eval(alist(a = if (a) 1))",
+    ] {
+        assert_eq!(scores(&format!("f <- function() {call}")), [0], "{call}");
+    }
+    for call in [
+        "eval(quote(if (a) x))",
+        "eval.parent((base::quote(if (a) x)))",
+        "quote(if (a) x) |> eval()",
+        "base::eval(expression(if(a) x))",
+        "rlang::eval_tidy(rlang::expr(if (a) x))",
+        "eval_tidy(quo(if (a) x))",
+        "eval(envir = e, expr = substitute(if(a) x))",
+        "other::expr(if(a) x)",
+        "rlang::expr(if(a) !!(if(b) z))",
+        "rlang::expr(f(!!!(if(b) z)))",
+    ] {
+        assert_eq!(scores(&format!("f <- function() {call}")), [1], "{call}");
+    }
+    assert_eq!(
+        scores("f <- function() eval(substitute(function() if(x) 1))"),
+        [0, 1]
+    );
+    assert_eq!(scores("f <- function(eval) eval(quote(if(x) 1))"), [0]);
+    assert_eq!(scores("f <- function(expr) expr(if(x) 1)"), [1]);
+}

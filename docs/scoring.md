@@ -68,6 +68,12 @@ The `size` and `ptype` options of `if_else()` also keep the current depth.
 
 Skip quoted syntax in `quote()`, `expression()`, `alist()` and the expression
 argument of `substitute()`. Inspect the environment argument of `substitute()`.
+Treat `rlang::expr()`, `quo()`, `exprs()` and `quos()` as stored syntax.
+Walk the operands of `!!` and `!!!` injections. A direct `eval()`, `eval.parent()`,
+`rlang::eval_bare()` or `rlang::eval_tidy()` around a single capture restores
+one layer of scoring. For example, `eval(quote(if (ok) x))` scores 1.
+This syntax rule cannot follow a stored expression through a variable.
+
 Explicit handler functions and R6 methods start their own scores.
 
 A one-sided formula supplied as `.f` to a known purrr mapper starts a
