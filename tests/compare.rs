@@ -105,3 +105,33 @@ fn pipe_rewrite_does_not_change_the_gate() {
     assert_eq!(change.after.unwrap().region.score, 16);
     assert!(!change.regression);
 }
+
+#[test]
+fn dispatch_signatures_match_even_if_all_methods_change_and_move() {
+    for (a, b, suffix) in [
+        ("draw.red <- ", "draw.blue <- ", ""),
+        (
+            "method(draw, list(red, big)) <- ",
+            "method(draw, list(blue, big)) <- ",
+            "",
+        ),
+        (
+            "setMethod('draw', signature(x='red'), ",
+            "setMethod('draw', signature(x='blue'), ",
+            ")",
+        ),
+        (
+            "setMethod(f='draw', signature=c('red'), definition=",
+            "setMethod(f='draw', signature=c('blue'), definition=",
+            ")",
+        ),
+    ] {
+        let old = format!("{a}function(x) 1{suffix}\n{b}function(x) 1{suffix}");
+        let new = format!("{b}function(x) if(x) 1{suffix}\n{a}function(x) if(x) if(y) 1{suffix}");
+        let changes = diff(&old, &new, 1);
+        assert_eq!(changes.len(), 2);
+        assert_eq!(changes[1].before.as_ref().unwrap().region.at.line, 1);
+        assert!(changes[1].regression);
+        assert!(!changes[0].regression);
+    }
+}

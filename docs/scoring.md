@@ -74,3 +74,17 @@ A same-named parameter of the current function can mask a bare call. Named
 arguments such as `error = function(e) ...` do not establish recursive bindings.
 knalr reads syntax. It cannot reliably resolve aliases, other masked names,
 mutual recursion or which arguments get evaluated at runtime.
+
+
+## Methods and classes
+
+Score the function implementing a method, including shorthand functions.
+S3 assignments retain their binding, such as `print.record`. Direct
+`registerS3method()` and S4 `setMethod()` calls include the generic and
+signature in their labels. S7 `method(generic, class) <- function(...)`
+retains the assignment target, including multi-dispatch lists. Validators,
+constructors and property hooks defined as functions have separate scores.
+
+These are syntax labels. The checker does not load classes, follow inheritance,
+resolve dynamically registered implementations or run dispatch. The
+[example definitions](../tests/fixtures/methods.R) exercise S3, S4 and S7.

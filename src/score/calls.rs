@@ -1,5 +1,8 @@
-//! Control flow expressed through calls in R. Only special-case known
-//! direct spellings. Do not evaluate the callee or load a package.
+mod methods;
+pub(super) use methods::{binding_name, registered_method};
+
+// Control flow expressed through calls in R. Only special-case known
+// direct spellings. Do not evaluate the callee or load a package.
 use air_r_syntax::{RCall, RFunctionDefinition};
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 

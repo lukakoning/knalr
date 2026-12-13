@@ -225,9 +225,12 @@ fn binding(node: &Node) -> Option<String> {
             "->" | "->>" => binary.right().ok()?,
             _ => return None,
         };
-        return Some(target.syntax().text_trimmed().to_string());
+        return Some(calls::binding_name(&target));
     }
     if let Some(argument) = RArgument::cast(parent.clone()) {
+        if let Some(method) = calls::registered_method(&argument) {
+            return Some(method);
+        }
         let name = argument.name_clause()?.name().ok()?;
         return Some(name.syntax().text_trimmed().to_string());
     }

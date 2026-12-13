@@ -250,3 +250,35 @@ fn data_table_vector_choices_have_the_same_branch_cost_as_base_r() {
     assert_eq!(scores("function(fifelse) fifelse(x,1,2)"), [0]);
     assert_eq!(scores("function() other::fifelse(x,1,2)"), [0]);
 }
+
+#[test]
+fn s3_s4_and_s7_methods_and_validators_get_distinct_names() {
+    let regions = analyze(include_str!("fixtures/methods.R")).unwrap();
+    let actual: Vec<_> = regions.iter().map(|r| (r.name.as_str(), r.score)).collect();
+    assert_eq!(
+        actual,
+        [
+            ("describe3", 0),
+            ("describe3.record", 2),
+            (r#"setGeneric("describe4")"#, 0),
+            (r#"setMethod("describe4", signature(x = "Record4"))"#, 2),
+            (r#""Record7" validator"#, 1),
+            ("S7::method(describe7, Record7)", 2),
+            ("S7::method(combine7, list(Record7, S7::class_double))", 2)
+        ]
+    );
+    let s3 = analyze("registerS3method('plot', 'obj', function(x) if(x) 1)").unwrap();
+    assert_eq!(s3[0].name, "registerS3method('plot', 'obj')");
+}
+
+#[test]
+fn s7_property_hooks_are_scored_independently() {
+    let regions = analyze(
+        "list(a = S7::new_property(getter = function(self) if (x) 1),
+        b = new_property(validator = function(value) if (!ok) 'invalid'))",
+    )
+    .unwrap();
+    assert_eq!(regions[0].name, "a getter");
+    assert_eq!(regions[1].name, "b validator");
+    assert!(regions.iter().all(|r| r.score == 1));
+}
