@@ -1,0 +1,16 @@
+[package]
+name = "knalr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+description = "Explain cognitive complexity in R functions"
+repository = "https://github.com/lukakoning/knalr"
+publish = false
+
+[dependencies]
+air_r_parser = { git = "https://github.com/posit-dev/air", rev = "b0f95d3b6782d0bf50b0240a3d947a8973c0ab36" }
+air_r_syntax = { git = "https://github.com/posit-dev/air", rev = "b0f95d3b6782d0bf50b0240a3d947a8973c0ab36" }
+# Keep these two revisions in sync with Air's workspace.
+biome_rowan = { git = "https://github.com/lionel-/biome", rev = "a1296ea6ba363d8b8d8f02181b2a4ce9315c5ef9" }
+biome_diagnostics = { git = "https://github.com/lionel-/biome", rev = "a1296ea6ba363d8b8d8f02181b2a4ce9315c5ef9" }
+serde = { version = "1", features = ["derive"] }

@@ -1,0 +1,79 @@
+//! Source-level complexity analysis of R code.
+
+mod score;
+
+use biome_diagnostics::{Diagnostic, PrintDescription};
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+pub struct Position {
+    pub line: usize,
+    pub column: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Contribution {
+    pub at: Position,
+    pub kind: &'static str,
+    pub points: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Region {
+    pub name: String,
+    pub at: Position,
+    pub enclosing: Option<Position>,
+    pub score: usize,
+    pub contributions: Vec<Contribution>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AnalysisError {
+    pub at: Option<Position>,
+    pub message: String,
+}
+
+/// Score one UTF-8 source file. Reject recovered syntax trees to prevent
+/// invalid source from looking like a successful reduction in complexity.
+pub fn analyze(source: &str) -> Result<Vec<Region>, AnalysisError> {
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let lines = Lines::new(source);
+    let parsed = air_r_parser::parse(source, Default::default());
+    if parsed.has_errors() {
+        let diagnostic = &parsed.diagnostics()[0];
+        return Err(AnalysisError {
+            at: diagnostic
+                .location()
+                .span
+                .map(|s| lines.position(s.start().into())),
+            message: PrintDescription(diagnostic).to_string(),
+        });
+    }
+    score::regions(parsed.syntax(), &lines).map_err(|error| AnalysisError {
+        at: None,
+        message: format!("Incomplete R syntax tree: {error:?}"),
+    })
+}
+
+// Air uses UTF-8 byte offsets. Report one-based Unicode scalar columns.
+struct Lines<'a> {
+    source: &'a str,
+    starts: Vec<usize>,
+}
+
+impl<'a> Lines<'a> {
+    fn new(source: &'a str) -> Self {
+        let mut starts = vec![0];
+        starts.extend(source.match_indices('\n').map(|(i, _)| i + 1));
+        Self { source, starts }
+    }
+
+    fn position(&self, byte: usize) -> Position {
+        let line = self.starts.partition_point(|&start| start <= byte);
+        let prefix = &self.source[self.starts[line - 1]..byte];
+        Position {
+            line,
+            column: prefix.chars().count() + 1,
+        }
+    }
+}

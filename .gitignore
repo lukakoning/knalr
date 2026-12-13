@@ -1,0 +1,5 @@
+/target/
+.Rhistory
+.RData
+.Rproj.user/
+__pycache__/
