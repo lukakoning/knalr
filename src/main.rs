@@ -1,0 +1,130 @@
+mod scan;
+
+use std::io::{self, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use scan::Report;
+
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Score R files without executing them
+    Check(Options),
+}
+
+#[derive(Args)]
+struct Options {
+    /// Files or directories to scan recursively
+    #[arg(default_value = ".")]
+    paths: Vec<PathBuf>,
+
+    /// Scores strictly above this value are findings
+    #[arg(long, default_value_t = 15)]
+    max_complexity: usize,
+
+    /// Show every region and its individual contributions in text mode
+    #[arg(long)]
+    explain: bool,
+
+    /// Exit with status 1 for over-limit scores
+    #[arg(long)]
+    fail: bool,
+
+    /// JSON always includes all regions and their contributions
+    #[arg(long, value_enum, default_value_t = Format::Text)]
+    format: Format,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Format {
+    Text,
+    Json,
+}
+
+fn main() -> ExitCode {
+    let Command::Check(options) = Cli::parse().command;
+    let report = scan::check(&options.paths, options.max_complexity);
+    let status = if !report.errors.is_empty() {
+        2
+    } else if options.fail && report.above_limit > 0 {
+        1
+    } else {
+        0
+    };
+    if let Err(error) = display(&report, &options)
+        && error.kind() != io::ErrorKind::BrokenPipe
+    {
+        eprintln!("knalr: {error}");
+        return ExitCode::from(2);
+    }
+    ExitCode::from(status)
+}
+
+fn display(report: &Report, options: &Options) -> io::Result<()> {
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    match options.format {
+        Format::Json => {
+            serde_json::to_writer(&mut out, report)?;
+            writeln!(out)?;
+        }
+        Format::Text => {
+            for error in &report.errors {
+                eprint!("{}", error.path.display());
+                if let Some(at) = error.issue.at {
+                    eprint!(":{}:{}", at.line, at.column);
+                }
+                eprintln!(": error: {}", error.issue.message);
+            }
+            for file in &report.files {
+                for region in &file.regions {
+                    let exceeded = region.score > report.max_complexity;
+                    if !exceeded && !options.explain {
+                        continue;
+                    }
+                    write!(
+                        out,
+                        "{}:{}:{}  {}  score {}",
+                        file.path.display(),
+                        region.at.line,
+                        region.at.column,
+                        region.name,
+                        region.score
+                    )?;
+                    if let Some(at) = region.enclosing {
+                        write!(out, "  (inside function at {}:{})", at.line, at.column)?;
+                    }
+                    if exceeded {
+                        write!(out, "  [above {}]", report.max_complexity)?;
+                    }
+                    writeln!(out)?;
+                    if options.explain {
+                        for point in &region.contributions {
+                            writeln!(
+                                out,
+                                "  {}:{}  +{}  {}",
+                                point.at.line, point.at.column, point.points, point.kind
+                            )?;
+                        }
+                    }
+                }
+            }
+            writeln!(
+                out,
+                "Files scored: {}   Above {}: {}   Errors: {}",
+                report.files.len(),
+                report.max_complexity,
+                report.above_limit,
+                report.errors.len()
+            )?;
+        }
+    }
+    out.flush()
+}
