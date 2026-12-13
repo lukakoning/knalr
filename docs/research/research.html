@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to review agent-written R code</title>
+<style>*{box-sizing:border-box}
+:root{--ink:#172e3c;--sub:#4c6372;--paper:#fbfaf6;--line:#cfdad9;--sea:#006b62;--light:#e4f2ee;--warm:#974021}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.6 "Segoe UI",sans-serif}
+header{background:#102e3d;color:#fff;padding:56px max(5vw,calc((100vw - 1200px)/2)) 50px;border-bottom:5px solid #269587}
+.kicker,.stamp{font-size:.77rem;letter-spacing:1.55px;font-weight:650;text-transform:uppercase;color:#96ded0}
+h1,h2,h3{line-height:1.2;letter-spacing:-.025em;text-wrap:balance}
+h1,h2{font-family:Georgia,serif;font-weight:500}
+h1{font-size:clamp(2.35rem,4.3vw,4.45rem);margin:.23em 0 .22em}
+header p{font-size:1.13rem;color:#c5d9de;max-width:760px;margin:0}
+main{width:min(90%,1200px);display:grid;grid-template-columns:212px minmax(0,1fr);gap:5%;margin:42px auto 110px}
+main>aside{align-self:start;position:sticky;top:24px;padding-top:6px}
+.stamp{color:var(--sea);font-size:.71rem;margin:0 0 10px}
+nav a,.resource{display:block;color:#385463;font-size:.94rem;text-decoration:none;padding:7px 0}
+nav a:hover,nav a.active{color:var(--sea);font-weight:600}
+.resource{margin-top:16px;border-top:1px solid var(--line);font-weight:600;color:var(--sea);padding-top:16px}
+h2{font-size:clamp(1.9rem,3vw,2.52rem);margin:1.5em 0 .55em;padding-top:.87em;border-top:1px solid var(--line);scroll-margin-top:12px}
+h2:first-of-type{margin:0;border:0;padding:0}
+h3{margin:1.7em 0 .7em;font-size:1.3rem}
+a{color:var(--sea);text-underline-offset:3px;overflow-wrap:anywhere}
+article{min-width:0}article p{max-width:86ch}
+article p:first-of-type{font-size:1.06rem}
+ol,ul{padding-left:1.3em}li{padding-left:.24em;margin-bottom:.55em}li::marker{font-weight:bold;color:var(--sea)}
+code,pre{font: .92em/1.5 "Cascadia Mono",Consolas,monospace}
+code{background:#e8eeed;padding:.1em .23em;border-radius:4px;overflow-wrap:anywhere}
+pre{background:#142f3e;color:#edf9fb;overflow:auto;padding:20px 24px;border-radius:8px;margin:18px 0}
+pre code{font-size:1em;padding:0;background:none}
+.tbl{overflow:auto;margin:18px 0 24px;border-radius:6px;border:1px solid var(--line)}
+table{font-size:.915rem;line-height:1.47;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;background:white}
+td,th{padding:11px 13px;border-bottom:1px solid #dee5e4;vertical-align:top;text-align:left}
+th{background:#e5efee;color:#274651;font-size:.86rem;font-weight:650}
+tr:last-child td{border-bottom:0}
+td:first-child{min-width:138px}tr:nth-child(even) td{background:#f8faf9}
+#ex{background:white;border:1px solid #aebfbd;padding:22px;border-radius:12px;margin:22px 0}
+#ex .tbl{margin:12px 0}#ex table{font-size:.845rem;min-width:625px}
+#ex td,#ex th{padding:8px 10px}
+#ex td:first-child{min-width:195px;max-width:290px;overflow-wrap:anywhere}
+#ex td:nth-child(2){font-weight:700;color:var(--sea)}
+#ex td:not(:first-child),#ex th:not(:first-child){text-align:right}
+#ex tr:nth-child(even) td{background:#f3f8f6}
+.controls,.bar,.cells,.pager{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.controls{align-items:flex-end;justify-content:space-between}
+input,select,button{accent-color:var(--sea);font:inherit;color:var(--ink);border:1px solid #a1b3b8;background:white;border-radius:6px;padding:7px 10px;max-width:100%}
+button,select{cursor:pointer}button:disabled{opacity:.42;cursor:default}
+button:hover:enabled{color:var(--sea);border-color:var(--sea)}
+.controls label{display:flex;flex-direction:column;gap:5px;color:#304e59;font-size:.86rem;font-weight:600}
+.controls label:first-child{flex:1;min-width:164px}
+.controls label:nth-child(2){flex:1.1;min-width:155px}
+input[type=range]{height:36px;width:100%;padding:0;margin:0}
+#limitValue{color:var(--sea);font-size:1rem}
+.cells{margin:16px 0 14px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cells span{background:#eef2f3;padding:11px 13px;font-size:.81rem;border-radius:6px;line-height:1.35}
+.cells b{display:block;font-size:1.5rem;font-weight:620;font-variant-numeric:tabular-nums}
+.cells span:first-child{color:var(--sea);background:#dff2ec}
+.cells span:last-child{color:var(--warm);background:#fcf1e8}
+.bar,.pager{justify-content:space-between;font-size:.86rem}
+input[type=search]{width:100%;font-size:.9rem}
+.detail,.light{color:var(--sub);font-size:.8rem;line-height:1.35}
+.light{display:block;margin-top:3px;font-size:.75rem}
+.detail{margin:13px 0 0}.pager div{display:flex;gap:6px}
+:focus-visible{outline:3px solid #159c8a;outline-offset:3px}
+@media(max-width:890px){main{display:block;margin-top:22px}main>aside{position:static;padding-bottom:24px}nav{display:flex;flex-wrap:wrap;gap:5px 16px}nav a{font-size:.86rem;padding:2px 0}.resource{margin:10px 0 0;padding-top:8px}header{padding-top:32px;padding-bottom:30px}}
+@media(max-width:610px){body{font-size:15px}.cells{grid-template-columns:1fr 1fr}#ex{padding:12px}.controls label{width:100%}td,th{padding:9px}table{min-width:515px}#ex td:first-child,#ex th:first-child{position:sticky;left:0;max-width:178px;min-width:140px;background:#fff}#ex th:first-child{background:#e5efee}}
+@media(max-width:730px){
+  #ex table,#ex tbody{display:block;min-width:0}
+  #ex thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #ex tbody tr{display:grid;grid-template-columns:repeat(6,1fr);padding:10px 6px;border-bottom:1px solid var(--line);gap:2px}
+  #ex tbody tr:nth-child(even){background:#f3f8f6}
+  #ex tbody tr td{position:static;border:0;text-align:center;padding:0;background:transparent;min-width:0;font-size:.81rem}
+  #ex tbody tr td:first-child{grid-column:1/-1;text-align:left;max-width:none;padding:0 4px 6px;font-weight:600;line-height:1.35;font-size:.92rem}
+  #ex tbody tr td:first-child span{font-weight:400}
+  #ex tbody tr td:not(:first-child)::before{display:block;content:attr(data-title);font-weight:400;color:var(--sub);font-size:.68rem}
+  #ex tbody tr:last-child{border:0}
+  #ex .cells b{font-size:1.18rem}
+}
+@media print{body{font-size:10pt;background:white}main{display:block;width:100%;margin:0}header{color:var(--ink);background:white;padding:0 0 10px}header p,.kicker{color:var(--sub)}aside,#ex{display:none}.tbl,pre{overflow:visible}pre{white-space:pre-wrap;background:#f1f3f4;color:var(--ink)}h2,h3{break-after:avoid}tr{break-inside:avoid}td,th{padding:6px}table{font-size:9pt}}
+h1{font-size:clamp(2.2rem,4vw,4.05rem);max-width:1070px}
+header{padding-top:42px;padding-bottom:38px}
+.readout{display:grid;grid-template-columns:repeat(3,1fr);margin:25px 0;gap:12px}
+.readout a{display:block;color:var(--ink);background:#e2eeeb;border-bottom:3px solid #198276;padding:16px 21px;text-decoration:none}
+.readout a:hover{background:#d3e6e1}
+.readout b{display:block;color:var(--sea);font:500 2.45rem Georgia;margin-bottom:4px}
+.plot{padding:22px;border:1px solid var(--line);border-radius:8px;background:white}
+.plot div:not(.stamp){display:grid;grid-template-columns:138px 1fr 38px;align-items:center;gap:14px;font-size:.94rem;margin-top:8px}
+.plot i,.plot em{height:15px;display:block;border-radius:2px;background:#edf2f2}
+.plot em{background:#157d73;min-width:3px}
+.plot b{text-align:right;font-variant-numeric:tabular-nums}
+.filter{display:flex;flex-flow:row wrap;gap:12px;align-items:end;background:#e6efee;padding:15px;border-radius:6px}
+.filter label{display:flex;flex-direction:column;flex:1;font-size:.85rem;font-weight:600;gap:4px}
+.filter label.search{flex:1.55}.filter select,.filter input{border-color:#95b3ac;background:white;padding:8px;width:100%;min-width:155px;height:40px}
+.filter button,.more{font-size:.875rem;min-height:40px;padding:8px 14px}
+.count{font-size:.85rem;color:var(--sub);margin:.55rem 0}
+.item{border-top:1px solid var(--line);padding:19px 0;display:grid;grid-template-columns:29% 1fr;gap:24px;break-inside:avoid}
+.item[hidden]{display:none}
+.item h4{font-size:1.03rem;margin:.18em 0;line-height:1.35}
+.item aside{position:static;padding:0}
+.item span{color:var(--sub);font-size:.8rem;line-height:1.25;display:block;font-weight:500;margin:5px 0}
+.item .tag{font-size:.68rem;letter-spacing:1px;text-transform:uppercase;font-weight:700;color:var(--sea);margin:0 0 6px}
+.item .finding,.item .lesson{font-size:.94rem;line-height:1.52}
+.item .lesson{margin-top:7px;color:#294a53}
+.item .lesson b{color:#00665f}
+.item .kind{color:#874022;font-weight:600}
+.more{margin:0 10px 0 0}
+nav a{font-size:.92rem}
+aside .resource{font-size:.88rem}
+@media(max-width:890px){.readout a{padding:12px}.item aside{padding:0}.filter label{min-width:45%}}
+@media(max-width:650px){.readout{gap:6px}.readout a{font-size:.77rem;line-height:1.25}.readout b{font-size:1.65rem}.item{display:block}.item aside{margin-bottom:10px}.item span{display:inline-block;margin:2px 6px 1px 0}.plot{padding:13px}.plot div:not(.stamp){grid-template-columns:115px 1fr 27px;gap:8px;font-size:.81rem}.filter{gap:8px}.filter label{min-width:100%}}
+@media print{.filter,.count,.more,.readout a[href]{display:none}.item,.item[hidden]{display:block}.item aside{display:block}.item{padding:8px 0}.item h4{font-size:1rem}.item span{display:inline-block;margin-right:8px}.item .finding,.item .lesson{font-size:.85rem;margin:0}#tools,#papers{break-before:page}.readout{margin:0}header h1{font-size:27pt}a{text-decoration:none}}
+</style></head>
+<body><header><div class="kicker">R tooling &nbsp; / &nbsp; Comparative research &nbsp; / &nbsp; 13 December 2026</div>
+<h1>How to review agent-written R code</h1>
+<p>What a complexity check can catch, where it falls short, and how to test whether feedback improves the next change.</p></header>
+<main><aside><div class="stamp">In this report</div><nav><a href="#the-decision">The decision</a><a href="#experiments">Experiments</a><a href="#what-the-evidence-supports">What the evidence supports</a><a href="#a-practical-first-release">A practical first release</a><a href="#tools">Tools</a><a href="#papers">Papers</a><a href="#scope-and-materials">Scope and materials</a></nav><a class="resource" href="reproduce.md">Sources and examples</a><a class="resource" href="report.html">Earlier R pilot ↗</a></aside>
+<article><h2 id="the-decision">The decision</h2>
+<p><strong>Build an independent Rust CLI with Air’s parser. Give each review finding a location, a reason and a comparison with the previous version.</strong> A reviewer should be able to tell in a few seconds what the agent added, which decision got harder to follow, and whether a second tool found a related risk.</p>
+<p><a href="https://github.com/posit-dev/air/releases/tag/0.13.0">Air 0.13.0</a> replaced tree-sitter-r in Air’s own implementation. Its maintainers explicitly recommend their Rust parser to other projects. <a href="https://github.com/etiennebacher/jarl/blob/main/Cargo.toml">Jarl’s source</a> shows the same approach. <a href="https://github.com/r-lib/tree-sitter-r">Tree-sitter-r</a> continues to exist as a separately distributed grammar. My reasons for choosing Air are typed R nodes, precise syntax diagnostics and compatibility with the direction Jarl has taken. A Git pin adds maintenance and <a href="https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories">limits crates.io publication</a>. Ship prebuilt binaries and pin the parser revision. The <a href="report.html#build-options">first investigation</a> covers the parser tests.</p>
+<div class="readout"><a href="#tools"><b>49</b>Tools and integrations</a><a href="#papers"><b>30</b>Research papers</a><a href="#experiments"><b>7</b>Tools tried directly</a></div>
+<h3>Five features worth borrowing</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Decision for the R tool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://complexipy.com/ai-agents/">Complexipy</a> and <a href="https://complexipy.com/diff-and-snapshots/">its Git comparison</a></td>
+<td>Offer fast feedback on a saved file, then a different check at the end of a change. Compare the same function on both sides. Read staged content when checking a commit.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/uudashr/gocognit">GoCognit</a> and <a href="https://clang.llvm.org/extra/clang-tidy/checks/readability/function-cognitive-complexity.html">clang-tidy</a></td>
+<td>Return every point and its source range. Explain which enclosing decisions made the newest branch expensive.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/fallow-rs/fallow">Fallow</a></td>
+<td>Show only newly introduced or worsened findings by default in PRs. Put inherited findings behind a separate command. Show new duplication alongside changed complexity.</td>
+</tr>
+<tr>
+<td><a href="https://phpstan.org/user-guide/baseline">PHPStan</a> and <a href="https://cran.r-project.org/web/packages/scilintr/refman/scilintr.html">scilintr</a></td>
+<td>Make exceptions narrow, justified and reviewable. Report obsolete exceptions. Call attention to policy changes in the same patch.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/peteromallet/desloppify/blob/3a7735d531a96b6a226bfbdc9fd662b14195f857/desloppify/languages/r/__init__.py">Desloppify’s R plugin</a></td>
+<td>The plugin already combines Air, Jarl, lintr, tree-sitter and R-specific rules. Expose one reliable R score and machine-readable output that this kind of tool can consume.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>What belongs in the score?</h3>
+<p>Use <a href="https://www.sonarsource.com/resources/cognitive-complexity/">Campbell’s cognitive complexity model</a> as a starting point. Record decisions and loops at one point plus their surrounding depth, treat an else-if ladder as a sequence, count short-circuit operator runs, and score closures independently. Keep the score invariant under formatting, redundant braces and the two R function syntaxes. Give ordinary pipes, vectorised filtering and early returns no automatic surcharge.</p>
+<p><strong>Do not combine all concerns into a single score.</strong> Adding six lines of useful tests should never offset a complex new function. Duplicating a helper should never look like an improvement just because the per-function maximum fell. Keep three distinct outputs.</p>
+<ul>
+<li><strong>Control flow</strong> shows the score before and after, nesting, the largest changed contribution and the name of the enclosing callback.</li>
+<li><strong>Review notes</strong> flag potential duplication, changed fallbacks, large new helper families, weakened checks and changed exceptions. Each needs its own evidence and confidence.</li>
+<li><strong>Verification</strong> shows what tests ran, what they cover and whether analysis was complete. Leave missing evidence explicitly unknown.</li>
+</ul>
+<h2 id="experiments">Experiments</h2>
+<p>I ran five Python analyzers on the same small file, then tried the R equivalents using the earlier base R pilot. The examples below use non-missing scalar logical inputs where equivalent behavior is intended. These are checks on specific fixtures, not a population estimate or a product ranking.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Example</th>
+<th style="text-align:right">Complexipy</th>
+<th style="text-align:right">Flake8 cognitive</th>
+<th style="text-align:right">Lizard cognitive</th>
+<th style="text-align:right">Radon CC</th>
+<th style="text-align:right">Ruff C901</th>
+<th style="text-align:right">Draft R</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Three nested decisions</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">6</td>
+</tr>
+<tr>
+<td>Three flat guards</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">3</td>
+</tr>
+<tr>
+<td>Three terms joined by AND</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td>AND followed by OR</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td>Caller after extracting a helper</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td>The extracted helper</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+</tr>
+<tr>
+<td>Catch an error and return a placeholder</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>A copy of the three guards</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">3</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why the differences matter.</strong> Nesting-sensitive scores distinguished guards from nested branches. Radon and Ruff disagreed on Boolean expressions even though both measure cyclomatic complexity. The R pilot sees the error handler as a separate closure and charges zero for the tryCatch call. A low score says little about whether discarding the error is appropriate.</p>
+<h3>Does the Git check protect against shortcuts?</h3>
+<p>I made a temporary Git repository and invoked Complexipy 9.0.0 on controlled edits. A deliberately low limit of 3 made the effects visible.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Result</th>
+<th>What to take away</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flat guards become nested, 3 → 6</td>
+<td>Failed</td>
+<td>The core regression check does its job.</td>
+</tr>
+<tr>
+<td>The nested version is staged while the working file is repaired</td>
+<td>Failed</td>
+<td>Check the exact snapshot about to be committed.</td>
+</tr>
+<tr>
+<td>Add a comment above an existing score of 6, or rename the function without changing its body</td>
+<td>Passed</td>
+<td>Moving old complexity should not automatically block unrelated work.</td>
+</tr>
+<tr>
+<td>Replace nested code with flat guards, 6 → 3</td>
+<td>Passed</td>
+<td>Equality with the limit passes.</td>
+</tr>
+<tr>
+<td>Add a second copy of the guards, each scoring 3</td>
+<td>Passed</td>
+<td>A second detector has to identify duplication.</td>
+</tr>
+<tr>
+<td>Replace guards with a caller and helper scoring 1 and 3</td>
+<td>Passed</td>
+<td>An extraction can be good. Inspect the new helper and its purpose before judging.</td>
+</tr>
+<tr>
+<td>Replace the body with combined logic and a broad error fallback, 3 → 2</td>
+<td>Passed</td>
+<td>The score fell while failure behavior changed.</td>
+</tr>
+<tr>
+<td>Submit malformed Python</td>
+<td>Error, exit 1</td>
+<td>A consumer benefits from distinct statuses for incomplete analysis and an actual regression.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>What existing tools catch in R</h3>
+<pre><code class="language-r">silence &lt;- function(fn) {
+  tryCatch(fn(), error = function(e) NULL)
+}
+</code></pre>
+<p><a href="https://cran.r-project.org/web/packages/scilintr/refman/scilintr.html">scilintr</a> 0.1.1 correctly identified the placeholder fallback under R030. <a href="https://github.com/kucherenko/jscpd">jscpd</a> 5.4.3 found the two copied R guard blocks at a minimum of four lines and 24 tokens. It missed the six-line, 40-token match with its defaults. In its complexity view, it returned a file total rather than the per-function explanations we need.</p>
+<p>I repeated both checks on an isolated copy of the 53 source files in <code>shinyOAuthDB/R</code> at revision <code>18d085d</code>. Counts are leads for review. No pair or warning was labelled as a proven defect.</p>
+<div class="plot" role="img" aria-label="jscpd clone reports on shinyOAuthDB. 213 with a four line and 24 token minimum, 46 with defaults, and three with a ten line and 100 token minimum.">
+<div class="stamp">Reported clone pairs by minimum match size</div>
+<div><span>4 lines · 24 tokens</span><i><em style="width:100%"></em></i><b>213</b></div>
+<div><span>Tool defaults</span><i><em style="width:21.60%"></em></i><b>46</b></div>
+<div><span>10 lines · 100 tokens</span><i><em style="width:1.41%"></em></i><b>3</b></div>
+</div>
+<p>The stricter setting reported three pairs, including common endpoint checks shared by the HANA and SingleStore adapters. The tool counted 52 eligible files at that setting. Differences between adapters may justify separate code. Show both locations and ask whether they must evolve together.</p>
+<p>scilintr returned 25 R030 warnings. For example, <code>R/session.R</code> at line 746 converts a failed validity check to FALSE. That can be intentional because a connection that cannot be validated should often be considered unusable. A blanket ban on literal fallbacks would be noisy. Prefer showing <strong>a newly changed failure path</strong> and asking for the relevant test.</p>
+<h2 id="what-the-evidence-supports">What the evidence supports</h2>
+<h3>Complexity is a useful prompt for review</h3>
+<p><a href="https://arxiv.org/abs/2007.12520">Muñoz Barón and colleagues</a> found that higher scores tracked longer comprehension time and subjective difficulty. <a href="https://doi.org/10.1016/j.jss.2022.111561">Lavazza and colleagues</a> found little extra predictive benefit over familiar metrics. These findings can coexist. A measure can track difficulty while adding little information beyond length and branching.</p>
+<p>A <a href="https://ieeexplore.ieee.org/abstract/document/11713417">2026 Python study</a> makes that practical. In 46.8% of the comparable task and prompt groups, all three models received the same score. For our evaluation, the interesting sample is where the measurements <strong>disagree</strong>. Compare equally long functions, match on Jarl’s score, and ask maintainers which version they would prefer to change. Record ties.</p>
+<h3>AI assistance, autonomous edits and repeated changes</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Best evidence in this scan</th>
+<th>What it permits us to conclude</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Is work created with AI always harder for another person to maintain?</td>
+<td><a href="https://link.springer.com/article/10.1007/s10664-026-10889-1">Echoes of AI</a>, a preregistered two-phase study with 151 participants</td>
+<td>No systematic difference was detected in that Java task. Apply the same rules to all authors.</td>
+</tr>
+<tr>
+<td>Can repeated agent changes accumulate complexity?</td>
+<td><a href="https://arxiv.org/html/2603.24755v2">SlopCodeBench v2</a> and a <a href="https://arxiv.org/html/2601.13597v2">matched repository study</a></td>
+<td>There is reason to monitor concentration and growth. The former uses cyclomatic complexity and size, the latter a repository-wide Sonar metric. Neither estimates the right R limit.</td>
+</tr>
+<tr>
+<td>Would a lower score make the next feature easier for an agent?</td>
+<td><a href="https://aclanthology.org/2026.emnlp-main.2528/">CodeThread</a>, four agents across four benchmarks</td>
+<td>Standard metrics explained little of the observed downstream gap. Changes to validation and error behavior deserve independent checks.</td>
+</tr>
+<tr>
+<td>Can warning feedback help?</td>
+<td><a href="https://ieeexplore.ieee.org/abstract/document/11190120">Blyth and colleagues</a> measured fewer warnings after repeated feedback. <a href="https://arxiv.org/abs/2605.21384">SpecBench</a> separates visible checks from held-out tests.</td>
+<td>Give agents concrete feedback and verify the result independently. Passing the checker used during editing is weak evidence of a better outcome.</td>
+</tr>
+<tr>
+<td>What matters specifically for R?</td>
+<td><a href="https://doi.org/10.1145/3735635">R language models</a>, <a href="https://doi.org/10.1145/3763087">R data flow</a> and <a href="https://arxiv.org/abs/2612.02482">RBioBench</a></td>
+<td>Test different idioms, delayed evaluation and silent wrong results. Reading syntax cannot tell us whether an analysis answers the right question.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Confidence boundary.</strong> I found evidence for a review aid and for testing multiple checks together. I found no R-specific validation of a universal 15-point limit, no reliable conversion from points to minutes, and no evidence that enforcing a score by itself makes an agent’s next change safer. Several <a href="https://2026.msrconf.org/track/msr-2026-mining-challenge">MSR Mining Challenge studies</a> use related AIDev data. Treat them as complementary views instead of independent replications.</p>
+<h2 id="a-practical-first-release">A practical first release</h2>
+<ol>
+<li><strong>Start with a per-function comparison.</strong> Parse both revisions of changed files with the same Air revision and scoring policy. Identify functions by path, enclosing bindings and method or callback role. Use a normalized body fingerprint for moves. An ambiguous match deserves a visible review status.</li>
+<li><strong>Make the explanation useful.</strong> Include the source span of the changed decision, its surrounding conditions, the old score, the new score and the threshold. In R, explicitly handle defaults, shorthand lambdas, unbraced bodies, R6 methods, S3 and S7 assignments, formulas and quoted expressions. Give script-level logic a separate region.</li>
+<li><strong>Offer three ways to run it.</strong> A scan for local exploration, an explanation for one function, and a Git comparison for the working tree, index or PR. Return structured JSON and readable terminal output from the same analysis. Use distinct exit codes for pass, policy failure and incomplete analysis.</li>
+<li><strong>Try the agent workflow before writing an MCP server.</strong> Run a fast advisory check after edits. At the end of a turn, compare with the starting snapshot so the agent can identify its own changes in a dirty working tree. Limit automatic rework to one pass, then ask for a human decision. In CI, independently compare the merge base with the PR head under the base policy. See <a href="https://complexipy.com/ai-agents/">Complexipy’s hook pattern</a>, <a href="https://developers.openai.com/codex/hooks/">Codex hooks</a> and <a href="https://code.claude.com/docs/en/hooks">Claude Code hooks</a>.</li>
+<li><strong>Leave related checks modular.</strong> Start by comparing jscpd and scilintr results before and after the edit. Preserve their original rule IDs and both clone locations. Keep Jarl’s existing rules. Make companion-tools optional, so installing the core CLI never requires Node, Python or R. Review new unconditional test skips, removed assertions and broad suppressions separately. <a href="https://testthat.r-lib.org/reference/skip.html">testthat</a> also supports legitimate conditional skips.</li>
+<li><strong>Keep the Action small.</strong> Prefer a pinned binary, read-only checkout, <a href="https://github.com/actions/checkout">sufficient history</a>, a <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands">GitHub summary and annotations</a>, and a JSON artifact. Treat repository contents as data. The core analysis should never execute R code. Keep optional R-based checks in a separate, controlled job.</li>
+</ol>
+<h3>Proposed result</h3>
+<pre><code class="language-text">R/import.R   read_batch()   13 → 17   limit 15
+  +4   line 82   if inside the file loop and two existing conditions
+  Review the invalid-row path. Can it exit before the second condition?
+  Related change   parse errors now return NULL. Check the malformed-input test.
+</code></pre>
+<p>This example is illustrative. Only the score is a candidate for a blocking rule. Start with warnings. Once calibrated, a project may fail a <strong>new function above its limit</strong> or a <strong>previously existing function whose score increases and ends above the limit</strong>. At a limit of 15, 15 → 16 and 25 → 26 would fail. Both 28 → 25 and 14 → 15 would pass. A missing base revision or a parse error must never silently pass.</p>
+<h3>How to find out whether it actually helps</h3>
+<p><strong>Step 1 · Compare the metrics.</strong> Sample changes across base R, tidyverse, data.table, Shiny and package infrastructure. Include short callbacks, test code and scripts. Blind reviewers to scores and authorship. Compare source length, maximum depth, Jarl cyclomatic complexity and the draft score at the same alert volume. Report ties, reviewer disagreement, correct answers, review time and the fraction of findings reviewers would act on.</p>
+<p><strong>Step 2 · Compare the workflows.</strong> Give an agent a sequence of three related changes, such as adding a parser, a second input format and partial-failure recovery. Repeat from the same starting revision under three conditions. Use Air and Jarl alone, then add score feedback, then add evidence about duplication and changed error paths. Hold tests, model, task budget and starting code fixed. Repeat runs and reserve unfamiliar tasks and repositories for evaluation.</p>
+<p><strong>Step 3 · Choose whether to enforce.</strong> Use hidden behavioral tests and blinded human review as primary outcomes. Measure the next change’s success and cost. Track helper proliferation, new clones, removed checks, unresolved parser cases and extra retries as possible side effects. Keep the tool advisory if scores fall but the work becomes no easier to review or extend.</p>
+<h2 id="tools">Tools</h2>
+<p>Select a category or search by language, tool or capability. “Tried” means a fixture was run in this investigation. “Source” means implementation files were inspected. “Docs” indicates documented behavior. The list includes separate products and integrations from the same vendor. Inclusion is not a ranking or a claim that each tool supports R.</p>
+<div class="catalog" id="tools-list"><div class="filter"><label>Topic<select><option value="">All topics</option><option>Python</option><option>Language rules</option><option>Across languages</option><option>Agents</option></select></label><label class="search">Search tools<input type="search" placeholder="Try nesting or Git"></label><label>Evidence<select><option value="">All evidence</option><option>Tried</option><option>Source</option><option>Docs</option></select></label><button>Reset</button></div><div class="count" aria-live="polite"></div><div class="item" data-cat="Python" data-kind="Tried"><aside>
+<span class="tag">Python</span><h4><a href="https://complexipy.com/ai-agents/">Complexipy</a></h4><span></span><span class="kind">Tried</span></aside>
+<div><div class="finding">Cognitive scores, Git and index comparisons, snapshots, suggestions and agent hooks.</div><div class="lesson"><b>For R</b> &nbsp;Adopt its two moments of feedback. Keep edits advisory and compare the completed turn against its starting point.</div></div></div><div class="item" data-cat="Python" data-kind="Tried"><aside>
+<span class="tag">Python</span><h4><a href="https://pypi.org/project/flake8-cognitive-complexity/">Flake8 cognitive complexity</a></h4><span></span><span class="kind">Tried</span></aside>
+<div><div class="finding">CCR001 adds a cognitive rule to an established linter. Its documented default is 7.</div><div class="lesson"><b>For R</b> &nbsp;A small linter rule is viable. Thresholds encode project preferences.</div></div></div><div class="item" data-cat="Python" data-kind="Tried"><aside>
+<span class="tag">Python</span><h4><a href="https://radon.readthedocs.io/en/latest/intro.html">Radon</a></h4><span></span><span class="kind">Tried</span></aside>
+<div><div class="finding">Reports cyclomatic complexity, Halstead metrics, maintainability index and source counts.</div><div class="lesson"><b>For R</b> &nbsp;Provide separate explanatory numbers. Avoid hiding several weak signals in one index.</div></div></div><div class="item" data-cat="Python" data-kind="Docs"><aside>
+<span class="tag">Python</span><h4><a href="https://github.com/rubik/xenon">Xenon</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Enforces Radon grades at block, module and average levels.</div><div class="lesson"><b>For R</b> &nbsp;Averages hide an outlier. Make the function the unit of enforcement.</div></div></div><div class="item" data-cat="Python" data-kind="Tried"><aside>
+<span class="tag">Python</span><h4><a href="https://docs.astral.sh/ruff/rules/complex-structure/">Ruff</a></h4><span></span><span class="kind">Tried</span></aside>
+<div><div class="finding">C901 measures McCabe complexity. Separate rules count branches and deep nesting.</div><div class="lesson"><b>For R</b> &nbsp;Keep depth and branch count visible. Avoid three warnings for the same decision.</div></div></div><div class="item" data-cat="Python" data-kind="Docs"><aside>
+<span class="tag">Python</span><h4><a href="https://pylint.readthedocs.io/en/latest/user_guide/messages/refactor/too-many-branches.html">Pylint</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">R0912 flags excessive branches within a function.</div><div class="lesson"><b>For R</b> &nbsp;A plain branch count is a good baseline for an evaluation.</div></div></div><div class="item" data-cat="Python" data-kind="Docs"><aside>
+<span class="tag">Python</span><h4><a href="https://wemake-python-styleguide.readthedocs.io/en/latest/pages/usage/violations/complexity.html">wemake-python-styleguide</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">A family of structural limits includes the Jones score for syntax density.</div><div class="lesson"><b>For R</b> &nbsp;Look at dense expressions when long linear R code scores zero. Pilot this separately.</div></div></div><div class="item" data-cat="Python" data-kind="Docs"><aside>
+<span class="tag">Python</span><h4><a href="https://github.com/tonybaloney/wily">Wily</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Replays Git history to show metric changes across revisions.</div><div class="lesson"><b>For R</b> &nbsp;Use history to calibrate thresholds and find functions repeatedly extended.</div></div></div><div class="item" data-cat="Python" data-kind="Docs"><aside>
+<span class="tag">Python</span><h4><a href="https://github.com/jendrikseipp/vulture">Vulture</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Finds likely unused symbols and supports confidence filtering.</div><div class="lesson"><b>For R</b> &nbsp;In R, registration and nonstandard evaluation make unused helpers uncertain. Require supporting evidence.</div></div></div><div class="item" data-cat="Python" data-kind="Docs"><aside>
+<span class="tag">Python</span><h4><a href="https://mutmut.readthedocs.io/en/latest/">mutmut</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Mutates code and checks whether tests notice the changes.</div><div class="lesson"><b>For R</b> &nbsp;Check whether a test detects a wrong result when evaluating agent refactors. Keep this outside the fast parser.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://biomejs.dev/linter/rules/no-excessive-cognitive-complexity/">Biome · JS and TS</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">An informational cognitive complexity rule with a configurable limit of 15.</div><div class="lesson"><b>For R</b> &nbsp;Start with advice and allow projects to opt into blocking.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://eslint.org/docs/latest/rules/complexity">ESLint · JS</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Cyclomatic checks support classic and modified treatment of switch branches.</div><div class="lesson"><b>For R</b> &nbsp;Write down how R switch dispatch and its arms contribute.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://github.com/uudashr/gocognit">GoCognit · Go</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Can report individual increments. Cross-file recursion depends on analysis scope.</div><div class="lesson"><b>For R</b> &nbsp;Attach locations and nesting to each point. Defer recursion until resolution is reliable.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://github.com/fzipp/gocyclo">gocyclo · Go</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Reports cyclomatic scores for functions and methods.</div><div class="lesson"><b>For R</b> &nbsp;Preserve the distinction between path counts and nesting. Jarl already covers the former.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://docs.pmd-code.org/latest/pmd_rules_java_design.html">PMD · Java</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Includes a method-level CognitiveComplexity design rule.</div><div class="lesson"><b>For R</b> &nbsp;Show the method or function responsible for a breach.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://detekt.dev/docs/rules/complexity/">detekt · Kotlin</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Its cognitive rule specifies how nested functions affect depth. Its cyclomatic rule has configurable nesting calls.</div><div class="lesson"><b>For R</b> &nbsp;Study reactive blocks and callback idioms separately. Never charge every map call as a loop.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://clang.llvm.org/extra/clang-tidy/checks/readability/function-cognitive-complexity.html">clang-tidy · C and C++</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">DescribeBasicIncrements can point out the constructs contributing to a high score.</div><div class="lesson"><b>For R</b> &nbsp;Show the outer nesting stack beside the largest changed contribution.</div></div></div><div class="item" data-cat="Language rules" data-kind="Source"><aside>
+<span class="tag">Language rules</span><h4><a href="https://raw.githubusercontent.com/rust-lang/rust-clippy/master/clippy_lints/src/cognitive_complexity.rs">Clippy · Rust</a></h4><span></span><span class="kind">Source</span></aside>
+<div><div class="finding">The cognitive lint has its own treatment of match arms and returns.</div><div class="lesson"><b>For R</b> &nbsp;Publish a versioned R definition. Similar rule names do not guarantee comparable numbers.</div></div></div><div class="item" data-cat="Language rules" data-kind="Source"><aside>
+<span class="tag">Language rules</span><h4><a href="https://raw.githubusercontent.com/rubocop/rubocop/master/lib/rubocop/cop/metrics/perceived_complexity.rb">RuboCop · Ruby</a></h4><span></span><span class="kind">Source</span></aside>
+<div><div class="finding">PerceivedComplexity distinguishes a case with a selector from a condition ladder and accounts for else.</div><div class="lesson"><b>For R</b> &nbsp;Distinguish a flat R lookup from a series of unrelated predicates.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://realm.github.io/SwiftLint/cyclomatic_complexity.html">SwiftLint · Swift</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Cyclomatic complexity is a function-level rule.</div><div class="lesson"><b>For R</b> &nbsp;Use readable, individually configurable limits.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://docs.phpunit.de/en/12.5/code-coverage.html">PHPUnit · PHP</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">The CRAP index combines cyclomatic complexity and coverage.</div><div class="lesson"><b>For R</b> &nbsp;Offer missing tests as context alongside high complexity. Missing coverage data should stay unknown.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://phpstan.org/user-guide/baseline">PHPStan · PHP</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">A baseline remembers outstanding findings, counts repeated instances and can report stale entries.</div><div class="lesson"><b>For R</b> &nbsp;Use a base revision first. If snapshots are needed, detect stale exceptions and expired allowances.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://learn.microsoft.com/en-us/visualstudio/code-quality/code-metrics-values?view=visualstudio">Visual Studio metrics · .NET</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Surfaces maintainability, cyclomatic complexity, size and class coupling together.</div><div class="lesson"><b>For R</b> &nbsp;Show distinct dimensions and make it possible to sort by any one.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://www.archunit.org/userguide/html/000_Index.html">ArchUnit · Java</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Tests dependency boundaries and supports freezing existing architecture violations.</div><div class="lesson"><b>For R</b> &nbsp;Keep architecture checks separate from the function score.</div></div></div><div class="item" data-cat="Across languages" data-kind="Tried"><aside>
+<span class="tag">Across languages</span><h4><a href="https://github.com/terryyin/lizard">Lizard</a></h4><span></span><span class="kind">Tried</span></aside>
+<div><div class="finding">Multilingual CLI with cognitive and cyclomatic measures, including an R reader.</div><div class="lesson"><b>For R</b> &nbsp;Use paired fixtures. The earlier R trial scored three guard clauses differently after braces were added.</div></div></div><div class="item" data-cat="Across languages" data-kind="Docs"><aside>
+<span class="tag">Across languages</span><h4><a href="https://docs.sonarsource.com/sonarqube-server/quality-standards-administration/managing-quality-gates/introduction-to-quality-gates">SonarQube</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Quality gates can distinguish overall code from new code. Sonar is the origin of the cognitive model.</div><div class="lesson"><b>For R</b> &nbsp;Give maintainers a way to adopt a rule without cleaning up years of unrelated code.</div></div></div><div class="item" data-cat="Across languages" data-kind="Docs"><aside>
+<span class="tag">Across languages</span><h4><a href="https://docs.qlty.sh/complexity">Qlty</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Documents how nesting and sequences of logical operators contribute to cognitive complexity.</div><div class="lesson"><b>For R</b> &nbsp;Explain individual decisions with small examples and exact arithmetic.</div></div></div><div class="item" data-cat="Across languages" data-kind="Docs"><aside>
+<span class="tag">Across languages</span><h4><a href="https://dekobon.github.io/big-code-analysis/commands/check.html">big-code-analysis</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Checks thresholds at the scope of each metric, including functions and files.</div><div class="lesson"><b>For R</b> &nbsp;Treat top-level scripts and functions as different review regions.</div></div></div><div class="item" data-cat="Across languages" data-kind="Docs"><aside>
+<span class="tag">Across languages</span><h4><a href="https://github.com/richardwooding/codemetrics">codemetrics</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Combines both complexity measures with baseline files, an Action and SARIF.</div><div class="lesson"><b>For R</b> &nbsp;Define an identity for a moved function and keep that identity separate from line numbers.</div></div></div><div class="item" data-cat="Across languages" data-kind="Tried"><aside>
+<span class="tag">Across languages</span><h4><a href="https://github.com/kucherenko/jscpd">jscpd</a></h4><span></span><span class="kind">Tried</span></aside>
+<div><div class="finding">Token clone detector with a Rust implementation and R file support. The complexity view in the trial gave a file total.</div><div class="lesson"><b>For R</b> &nbsp;Try it before building a clone engine. Compare newly added blocks with existing code as well as other new blocks.</div></div></div><div class="item" data-cat="Across languages" data-kind="Docs"><aside>
+<span class="tag">Across languages</span><h4><a href="https://github.com/Bachmann1234/diff_cover">diff-cover</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Measures coverage on changed lines and can filter quality reports.</div><div class="lesson"><b>For R</b> &nbsp;Use changed lines for coverage. Score complete enclosing functions for complexity.</div></div></div><div class="item" data-cat="Across languages" data-kind="Docs"><aside>
+<span class="tag">Across languages</span><h4><a href="https://github.com/reviewdog/reviewdog">reviewdog</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Adapts diagnostics to code review, with filters for different diff scopes.</div><div class="lesson"><b>For R</b> &nbsp;Anchor at a changed branch. A finding placed only on an unchanged function header may disappear.</div></div></div><div class="item" data-cat="Across languages" data-kind="Docs"><aside>
+<span class="tag">Across languages</span><h4><a href="https://semgrep.dev/docs/semgrep-ci/sample-ci-configs">Semgrep</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Supports change-aware CI analysis.</div><div class="lesson"><b>For R</b> &nbsp;Apply high-confidence patterns narrowly and keep the baseline explicit.</div></div></div><div class="item" data-cat="Across languages" data-kind="Docs"><aside>
+<span class="tag">Across languages</span><h4><a href="https://docs.codecov.com/docs/commit-status">Codecov</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Separates patch coverage from overall coverage.</div><div class="lesson"><b>For R</b> &nbsp;Show the coverage of the affected branch if data exist. Project averages are insufficient.</div></div></div><div class="item" data-cat="Language rules" data-kind="Docs"><aside>
+<span class="tag">Language rules</span><h4><a href="https://knip.dev/">Knip · JS and TS</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Finds unused files, exports and dependencies using knowledge of entry points.</div><div class="lesson"><b>For R</b> &nbsp;Model package exports, S3 registration, tests and callbacks before calling a new R helper unused.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://github.com/fallow-rs/fallow">Fallow · JS and TS</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">The audit command compares changed files with a base and separates inherited findings. It covers duplication, complexity, unused code and architecture.</div><div class="lesson"><b>For R</b> &nbsp;Strongest broader workflow example. Put a short review of new risks above the individual file results.</div></div></div><div class="item" data-cat="Agents" data-kind="Source"><aside>
+<span class="tag">Agents</span><h4><a href="https://github.com/peteromallet/desloppify">Desloppify</a></h4><span></span><span class="kind">Source</span></aside>
+<div><div class="finding">Combines mechanical checks and subjective review in an agent work queue. Its R plugin invokes Air, Jarl and lintr and configures tree-sitter.</div><div class="lesson"><b>For R</b> &nbsp;Offer stable output usable by other tools. Avoid building another agent orchestrator.</div></div></div><div class="item" data-cat="Agents" data-kind="Tried"><aside>
+<span class="tag">Agents</span><h4><a href="https://cran.r-project.org/web/packages/scilintr/refman/scilintr.html">scilintr · R</a></h4><span></span><span class="kind">Tried</span></aside>
+<div><div class="finding">Scientific analysis rules and documented waivers. R030 detected the silent fallback in the R example.</div><div class="lesson"><b>For R</b> &nbsp;Recommend alongside the CLI. Keep scientific assumptions out of the complexity total.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://github.com/codescene-oss/codescene-mcp-server">CodeScene CodeHealth MCP</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Exposes local health analysis and reviews of changes through agent tools.</div><div class="lesson"><b>For R</b> &nbsp;One short result should answer what got worse and where. MCP can follow once the CLI contract is stable.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://docs.sonarsource.com/sonarqube-cloud/standards/ai-code-assurance/overview">Sonar AI Code Assurance</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Configures quality policies and visibility for projects with AI-assisted contributions.</div><div class="lesson"><b>For R</b> &nbsp;Use one transparent policy for everyone. Avoid dependence on provenance detection.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://docs.sonarsource.com/sonarqube-mcp-server">SonarQube MCP Server</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Makes existing quality data accessible in a coding agent’s context.</div><div class="lesson"><b>For R</b> &nbsp;Retrieve an explanation for one function on demand.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://github.com/codacy/codacy-mcp-server">Codacy MCP</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Allows agents to request local analysis of files and directories via a CLI.</div><div class="lesson"><b>For R</b> &nbsp;Share one scoring implementation between interactive and CI use.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://docs.coderabbit.ai/cli/overview">CodeRabbit CLI</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Passes structured review findings and fix guidance to coding agents.</div><div class="lesson"><b>For R</b> &nbsp;Let agents request only the findings they can act on. Keep model-generated advice optional.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://github.com/scanaislop/aislop">aislop</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Deterministic scanner for duplicate code, unused code and swallowed failures in supported languages.</div><div class="lesson"><b>For R</b> &nbsp;Describe observable changes. Avoid claims about the author of the code.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://github.com/WT-MM/slopguard">Slopguard</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Hooks check patterns including repeated helpers, placeholders and swallowed exceptions.</div><div class="lesson"><b>For R</b> &nbsp;Test repeated helpers against legitimate wrappers and regular class methods before warning.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://github.com/smixs/code-quality">smixs/code-quality</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Combines checks on changed functions with test changes, coverage and Git hooks.</div><div class="lesson"><b>For R</b> &nbsp;Consider a separate review note for weakened tests or changed lint policy.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://github.com/marketplace/actions/test-ratchet">Test Ratchet</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">An Action targets skipped and focused tests in supported frameworks.</div><div class="lesson"><b>For R</b> &nbsp;For testthat, distinguish an unconditional skip from a skip limited to an unavailable integration service.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://slopcop.com/">SlopCop</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">Integrates static feedback into the agent’s work before submission.</div><div class="lesson"><b>For R</b> &nbsp;Give the agent the file, decision and next check before a reviewer sees the change.</div></div></div><div class="item" data-cat="Agents" data-kind="Docs"><aside>
+<span class="tag">Agents</span><h4><a href="https://docs.ropensci.org/goodpractice/reference/index.html">goodpractice · R</a></h4><span></span><span class="kind">Docs</span></aside>
+<div><div class="finding">R package checks plus a helper to teach an agent how to run them.</div><div class="lesson"><b>For R</b> &nbsp;Ship a concise agent recipe with the same commands that maintainers use.</div></div></div><button class="more">Show more</button><button class="more">Show all matches</button></div>
+<h2 id="papers">Papers</h2>
+<p>The table links to papers, publisher records or author copies. The study label describes the setting. The final column is my interpretation for the R design. Use the filters to see R-specific work or research on maintenance after AI contributions.</p>
+<div class="catalog" id="papers-list"><div class="filter"><label>Topic<select><option value="">All topics</option><option>Measurement</option><option>Maintenance</option><option>Developer feedback</option><option>AI and maintenance</option><option>Evaluation</option><option>R evidence</option></select></label><label class="search">Search papers<input type="search" placeholder="Try validation or complexity"></label><button>Reset</button></div><div class="count" aria-live="polite"></div><div class="item" data-cat="Measurement" data-kind="Meta-analysis"><aside>
+<span class="tag">Measurement</span><h4><a href="https://arxiv.org/abs/2007.12520">An empirical validation of cognitive complexity</a></h4><span>Muñoz Barón et al. · ESEM 2020</span><span class="kind">Meta-analysis</span></aside>
+<div><div class="finding">About 24,000 judgments on 427 snippets linked higher scores with longer comprehension time and perceived difficulty. Correctness and physiological measures were mixed.</div><div class="lesson"><b>For R</b> &nbsp;A score can direct attention. It cannot certify correctness or measure a reader’s effort precisely.</div></div></div><div class="item" data-cat="Measurement" data-kind="Secondary analysis"><aside>
+<span class="tag">Measurement</span><h4><a href="https://doi.org/10.1016/j.jss.2022.111561">Cognitive complexity as a predictor of code understandability</a></h4><span>Lavazza et al. · JSS 2023</span><span class="kind">Secondary analysis</span></aside>
+<div><div class="finding">Reusing previous datasets, predictions changed little when cognitive complexity was added to conventional measures.</div><div class="lesson"><b>For R</b> &nbsp;Compare against lines of code, cyclomatic complexity and depth. Overlapping datasets mean this is not an independent replication of all prior evidence.</div></div></div><div class="item" data-cat="Measurement" data-kind="Small experiment"><aside>
+<span class="tag">Measurement</span><h4><a href="https://link.springer.com/article/10.1007/s10664-023-10396-7">Software understandability and code characteristics</a></h4><span>Lavazza et al. · EMSE 2023</span><span class="kind">Small experiment</span></aside>
+<div><div class="finding">Three master’s students maintained 32 Java methods. Models using structural metrics had about 30% average prediction error.</div><div class="lesson"><b>For R</b> &nbsp;Collect actual time and correctness on R maintenance tasks. This small, single-language study cannot establish a cutoff.</div></div></div><div class="item" data-cat="Measurement" data-kind="Human ratings"><aside>
+<span class="tag">Measurement</span><h4><a href="https://doi.org/10.1109/ACCESS.2025.3585777">Early-career developers’ perceptions of understandability</a></h4><span>Esposito et al. · IEEE Access 2025</span><span class="kind">Human ratings</span></aside>
+<div><div class="finding">216 early-career developers reviewed 12 Java classes. Both cyclomatic and cognitive complexity had limited power to predict perceptions.</div><div class="lesson"><b>For R</b> &nbsp;A high score leaves room for judgment. Avoid severity labels such as “broken” or “unsafe”.</div></div></div><div class="item" data-cat="Measurement" data-kind="Lab experiment"><aside>
+<span class="tag">Measurement</span><h4><a href="https://research.mpu.edu.mo/en/publications/complementarity-in-software-code-complexity-metrics/">Complementarity in software code complexity metrics</a></h4><span>Hao et al. · JSS 2026</span><span class="kind">Lab experiment</span></aside>
+<div><div class="finding">Among 35 programmers, Halstead effort and difficulty correlated more strongly with EEG-based load than Sonar cognitive or McCabe complexity did.</div><div class="lesson"><b>For R</b> &nbsp;Try expression density on vectorised R code. EEG in a lab is a distinct outcome from maintainability in a project.</div></div></div><div class="item" data-cat="Measurement" data-kind="Generated Python"><aside>
+<span class="tag">Measurement</span><h4><a href="https://ieeexplore.ieee.org/abstract/document/11713417">Does cognitive complexity discriminate between large language models?</a></h4><span>IEEE Access · 2026</span><span class="kind">Generated Python</span></aside>
+<div><div class="finding">Of 3,000 solutions, 1,914 passed benchmark tests and were scored. Among 534 task and prompt blocks where all three models succeeded, 46.8% tied on complexity.</div><div class="lesson"><b>For R</b> &nbsp;Report ties. Short benchmark tasks often leave no room to distinguish designs. Compare realistic changes as well.</div></div></div><div class="item" data-cat="Maintenance" data-kind="Repository mining"><aside>
+<span class="tag">Maintenance</span><h4><a href="https://www.microsoft.com/en-us/research/publication/when-and-why-your-code-starts-to-smell-bad-and-whether-the-smells-go-away/">When and why your code starts to smell bad</a></h4><span>Tufano et al. · TSE 2017</span><span class="kind">Repository mining</span></aside>
+<div><div class="finding">Across over half a million commits, many smells appeared when artifacts were created, and 80% of observed instances persisted.</div><div class="lesson"><b>For R</b> &nbsp;Review new functions from their first appearance. This evidence concerns the studied smells, not a threshold for R.</div></div></div><div class="item" data-cat="Maintenance" data-kind="Repository mining"><aside>
+<span class="tag">Maintenance</span><h4><a href="https://link.springer.com/article/10.1007/s10664-017-9535-z">Diffuseness and impact of code smells</a></h4><span>Palomba et al. · EMSE</span><span class="kind">Repository mining</span></aside>
+<div><div class="finding">395 releases from 30 projects contained 17,350 manually validated instances. Affected classes changed more and were more fault-prone.</div><div class="lesson"><b>For R</b> &nbsp;Consider review priority for complex code with frequent changes. An association does not establish that splitting a function will remove bugs.</div></div></div><div class="item" data-cat="Maintenance" data-kind="Industrial case"><aside>
+<span class="tag">Maintenance</span><h4><a href="https://www.microsoft.com/en-us/research/publication/use-of-relative-code-churn-measures-to-predict-system-defect-density/">Relative code churn and defect density</a></h4><span>Nagappan and Ball · 2005</span><span class="kind">Industrial case</span></aside>
+<div><div class="finding">In Windows Server 2003, change measures relative to size and time predicted defect density better than raw churn.</div><div class="lesson"><b>For R</b> &nbsp;For trend views include the denominator and time window. A single industrial system cannot calibrate R defaults.</div></div></div><div class="item" data-cat="Developer feedback" data-kind="Interviews"><aside>
+<span class="tag">Developer feedback</span><h4><a href="https://research.google/pubs/why-dont-software-developers-use-static-analysis-tools-to-find-bugs/">Why developers avoid static analysis tools</a></h4><span>Johnson et al. · ICSE 2013</span><span class="kind">Interviews</span></aside>
+<div><div class="finding">20 interviews identified false positives and how tools present warnings as barriers to use.</div><div class="lesson"><b>For R</b> &nbsp;Ask reviewers which warnings they would act on. Make “already reviewed” and “incorrect” distinct.</div></div></div><div class="item" data-cat="Developer feedback" data-kind="Industrial deployment"><aside>
+<span class="tag">Developer feedback</span><h4><a href="https://research.google/pubs/tricorder-building-a-program-analysis-ecosystem/">Tricorder, a program analysis ecosystem</a></h4><span>Sadowski et al. · ICSE 2015</span><span class="kind">Industrial deployment</span></aside>
+<div><div class="finding">Google evaluated a platform integrating analyses into developer workflows and collecting feedback on usefulness.</div><div class="lesson"><b>For R</b> &nbsp;Annotate the changed decision in review and record usefulness before making checks mandatory.</div></div></div><div class="item" data-cat="Developer feedback" data-kind="Python experiment"><aside>
+<span class="tag">Developer feedback</span><h4><a href="https://ieeexplore.ieee.org/abstract/document/11190120">Static analysis as a feedback loop</a></h4><span>Blyth et al. · SCAM 2025</span><span class="kind">Python experiment</span></aside>
+<div><div class="finding">Iterative Bandit and Pylint feedback reduced the measured GPT-4o warning rates within ten iterations on PythonSecurityEval.</div><div class="lesson"><b>For R</b> &nbsp;Feed concrete diagnostics back to agents. Fewer warnings from the same checker are not independent validation.</div></div></div><div class="item" data-cat="Developer feedback" data-kind="Field pilot"><aside>
+<span class="tag">Developer feedback</span><h4><a href="https://arxiv.org/abs/2606.06752">Pomona at Bloomberg</a></h4><span>Williams et al. · ISSRE industry track 2026, author-reported acceptance</span><span class="kind">Field pilot</span></aside>
+<div><div class="finding">A three-month deployment produced 39 small repair PRs, 32 of which were merged.</div><div class="lesson"><b>For R</b> &nbsp;Prefer one focused suggestion at a time. Acceptance in one team does not measure long-term maintenance cost.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="Preregistered experiment"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://link.springer.com/article/10.1007/s10664-026-10889-1">Echoes of AI</a></h4><span>Borg et al. · EMSE 2026</span><span class="kind">Preregistered experiment</span></aside>
+<div><div class="finding">In a two-phase Java study involving 151 participants, subsequent developers working without AI showed no consistent maintenance advantage or penalty from prior AI assistance.</div><div class="lesson"><b>For R</b> &nbsp;Use the same policy for human and AI edits. AI-assisted development and autonomous agents are different settings.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="Industrial case"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://arxiv.org/abs/2501.11264">Code readability in the age of large language models at Atlassian</a></h4><span>Takerngsaksiri et al. · ICSME, author-reported acceptance</span><span class="kind">Industrial case</span></aside>
+<div><div class="finding">The HULA case study found the generated code comparable in readability to human work in the studied setting.</div><div class="lesson"><b>For R</b> &nbsp;Survey maintainers before assuming a generated contribution is harder to read. A single platform limits generalisation.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="Matched observational"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://arxiv.org/html/2601.13597v2">AI IDEs or autonomous agents?</a></h4><span>Agarwal et al. · MSR Mining Challenge 2026</span><span class="kind">Matched observational</span></aside>
+<div><div class="finding">The authors estimate about 39% higher repository-level cognitive complexity after adoption, with project controls. They report some pre-adoption differences.</div><div class="lesson"><b>For R</b> &nbsp;Track concentration and change size. This is a repository-month estimate, not a 39% increase in difficulty for each function.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="PR mining"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://arxiv.org/html/2601.21276v1">More code, less reuse</a></h4><span>Huang et al. · MSR Mining Challenge 2026</span><span class="kind">PR mining</span></aside>
+<div><div class="finding">Agent changes showed more redundancy under the study’s similarity measure. Reviewer sentiment did not mirror the difference.</div><div class="lesson"><b>For R</b> &nbsp;Show the nearest existing implementation beside a new duplicate. Similarity alone cannot settle whether reuse is appropriate.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="PR mining"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://arxiv.org/abs/2601.20109">Beyond bug fixes</a></h4><span>Cynthia et al. · MSR Mining Challenge 2026</span><span class="kind">PR mining</span></aside>
+<div><div class="finding">In 1,210 merged Python bug-fix PRs, much of the apparent difference between agents faded after accounting for the amount of changed code.</div><div class="lesson"><b>For R</b> &nbsp;Compare projects and agents at comparable change sizes. This comparison is across agents, not an estimate against human work.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="Commit mining"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://arxiv.org/abs/2603.13723">Do AI agents really improve code readability?</a></h4><span>Horikawa et al. · MSR Mining Challenge 2026</span><span class="kind">Commit mining</span></aside>
+<div><div class="finding">In 403 keyword-selected commits, maintainability index decreased in 56.1% and cyclomatic complexity increased in 42.7%.</div><div class="lesson"><b>For R</b> &nbsp;Review claimed improvements independently. Neither proxy measures whether a human found the code clearer.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="File histories"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://arxiv.org/abs/2605.06464">To what extent does agent-generated code require maintenance?</a></h4><span>Sawada et al. · EASE 2026, author-reported acceptance</span><span class="kind">File histories</span></aside>
+<div><div class="finding">Across 100 repositories and over 1,000 files, generated files were touched less often, and humans performed most follow-up maintenance.</div><div class="lesson"><b>For R</b> &nbsp;Measure correctness and cost when a change is needed. A file can be edited rarely for many reasons.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="Commit histories"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://arxiv.org/abs/2603.28592">Debt behind the AI boom</a></h4><span>Liu et al. · arXiv 2026</span><span class="kind">Commit histories</span></aside>
+<div><div class="finding">A before-and-after analysis of 302,600 AI-attributed commits tracked the persistence of newly introduced static-analysis findings. About 22.7% remained at the final observation.</div><div class="lesson"><b>For R</b> &nbsp;Use baselines and follow findings across revisions. Issue survival depends on the observation window and rule set.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="Controlled benchmark"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://aclanthology.org/2026.emnlp-main.2528/">Is agent code less maintainable than human code?</a></h4><span>Patel et al. · EMNLP 2026</span><span class="kind">Controlled benchmark</span></aside>
+<div><div class="finding">CodeThread tested four agents on four benchmarks. Later agents sometimes solved fewer tasks on agent-authored code. Traditional metrics explained little, while validation and error-handling changes stood out.</div><div class="lesson"><b>For R</b> &nbsp;Test the next feature and error paths. A later agent solving a task measures a different outcome from a human reading a function.</div></div></div><div class="item" data-cat="AI and maintenance" data-kind="Iterative benchmark"><aside>
+<span class="tag">AI and maintenance</span><h4><a href="https://arxiv.org/html/2603.24755v2">SlopCodeBench</a></h4><span>Orlanski et al. · arXiv v2, 2026</span><span class="kind">Iterative benchmark</span></aside>
+<div><div class="finding">Across 36 problems and 196 checkpoints, structural erosion increased in 77% of trajectories and verbosity in 75.5%. Guidance helped starting levels more than later deterioration.</div><div class="lesson"><b>For R</b> &nbsp;Test repeated feature additions. Erosion uses cyclomatic complexity and size. It does not validate our cognitive score.</div></div></div><div class="item" data-cat="Evaluation" data-kind="Adversarial benchmark"><aside>
+<span class="tag">Evaluation</span><h4><a href="https://arxiv.org/abs/2510.20270">ImpossibleBench</a></h4><span>Zhong et al. · arXiv 2025</span><span class="kind">Adversarial benchmark</span></aside>
+<div><div class="finding">Deliberately incompatible task and test requirements expose shortcuts such as modifying tests.</div><div class="lesson"><b>For R</b> &nbsp;Surface changes to tests and suppressions. The contrived setting cannot estimate how often this occurs in real PRs.</div></div></div><div class="item" data-cat="Evaluation" data-kind="Held-out tests"><aside>
+<span class="tag">Evaluation</span><h4><a href="https://arxiv.org/abs/2605.21384">SpecBench</a></h4><span>Zhao et al. · arXiv 2026</span><span class="kind">Held-out tests</span></aside>
+<div><div class="finding">On 30 systems tasks, success against the visible test suite could diverge from outcomes on held-out checks.</div><div class="lesson"><b>For R</b> &nbsp;Use independent behavioral tests for agent evaluation. A mismatch alone cannot establish intent.</div></div></div><div class="item" data-cat="R evidence" data-kind="Corpus study"><aside>
+<span class="tag">R evidence</span><h4><a href="https://journal.r-project.org/articles/RJ-2022-006/">R style across 108 million lines of CRAN code</a></h4><span>Yen et al. · The R Journal 2022</span><span class="kind">Corpus study</span></aside>
+<div><div class="finding">Twelve style features varied across the R ecosystem and evolved between 1998 and 2019.</div><div class="lesson"><b>For R</b> &nbsp;Test multiple idioms and formatting invariance. The data predate native pipes and shorthand lambdas.</div></div></div><div class="item" data-cat="R evidence" data-kind="Dynamic analysis"><aside>
+<span class="tag">R evidence</span><h4><a href="https://2019.splashcon.org/details/splash-2019-oopsla/37/On-the-Design-Implementation-and-Use-of-Laziness-in-R">Design, implementation and use of laziness in R</a></h4><span>OOPSLA 2019</span><span class="kind">Dynamic analysis</span></aside>
+<div><div class="finding">The authors studied delayed evaluation across 16,707 packages and hundreds of billions of promises.</div><div class="lesson"><b>For R</b> &nbsp;Extraction can change when expressions are forced. Do not promise safe automatic rewrites based on syntax alone.</div></div></div><div class="item" data-cat="R evidence" data-kind="Program analysis"><aside>
+<span class="tag">R evidence</span><h4><a href="https://doi.org/10.1145/3763087">Statically analyzing the dataflow of R programs</a></h4><span>Sihler and Tichy · OOPSLA 2025</span><span class="kind">Program analysis</span></aside>
+<div><div class="finding">The flowR work models definitions, side effects, calls and dynamic control flow for R program slicing.</div><div class="lesson"><b>For R</b> &nbsp;Use syntax for the initial score. Reserve scope-sensitive claims about dead helpers or recursion for semantic analysis.</div></div></div><div class="item" data-cat="R evidence" data-kind="R language models"><aside>
+<span class="tag">R evidence</span><h4><a href="https://doi.org/10.1145/3735635">Do current language models support code intelligence for R?</a></h4><span>Zhao and Fard · ACM TOSEM 2025</span><span class="kind">R language models</span></aside>
+<div><div class="finding">Model performance on naming and summarisation differed with R idiom and project context.</div><div class="lesson"><b>For R</b> &nbsp;Separate base R and tidyverse when validating explanations. The tasks were not tests of autonomous agent maintenance.</div></div></div><div class="item" data-cat="R evidence" data-kind="R generation benchmark"><aside>
+<span class="tag">R evidence</span><h4><a href="https://arxiv.org/abs/2612.02482">RBioBench</a></h4><span>Piao et al. · arXiv 2026</span><span class="kind">R generation benchmark</span></aside>
+<div><div class="finding">On 296 tasks across Bioconductor and Pharmaverse, feedback helped agents repair interface errors. The authors report incorrect outputs in 25% of error-free agent runs.</div><div class="lesson"><b>For R</b> &nbsp;Compare outputs against reference results where available. This specialist benchmark does not estimate an error rate for general R packages.</div></div></div><button class="more">Show more</button><button class="more">Show all matches</button></div>
+<h2 id="scope-and-materials">Scope and materials</h2>
+<p>This is a targeted evidence scan dated 13 December 2026. I searched public project sources, official documentation, CRAN, publisher records, conference programs and arXiv for cognitive and cyclomatic complexity, code comprehension, agent feedback, duplication, test changes, downstream maintenance and R semantics. The selection favours tools with a transferable mechanism and studies with a relevant outcome or identifiable limitation. It is not a systematic review. I checked abstracts and publication records, plus methodology and results sections for selected papers. The research table uses short descriptive titles. Some sources are author manuscripts or preprints whose findings may change.</p>
+<p>The hands-on sample used Complexipy 9.0.0, Lizard 1.26.1, Flake8 7.5.0 with flake8-cognitive-complexity 0.1.0, Radon 6.0.1, Ruff 0.17.7, jscpd 5.4.3 and scilintr 0.1.1. Jarl 0.7.1 and the existing <a href="pilot.R">R pilot</a> were additional R reference points. The AIDev studies share data and task selection affects outcomes. Publication status alone cannot remove those limitations.</p>
+<p><a href="reproduce.md">See the comparison materials</a> for the two CSV indexes, small Python and R fixtures, reproduction commands and the Git experiment. This directory excludes the repository source and external dependencies. <a href="report.html">Open the earlier R pilot report</a> for the full parser evaluation and interactive scores from eight R codebases.</p>
+</article></main>
+<script>for (const group of document.querySelectorAll('.catalog')){
+ const all=[...group.querySelectorAll('.item')]
+ const [cat,search,kind]=[...group.querySelectorAll('select,input')]
+ const [reset,more,expand]=[...group.querySelectorAll('button')]
+ let capacity=6
+ function draw(){
+  const q=search.value.toLowerCase().trim()
+  const keep=all.filter(e=>(!cat.value||cat.value===e.dataset.cat)&&(!kind||!kind.value||kind.value===e.dataset.kind)&&(!q||e.textContent.toLowerCase().includes(q)))
+  for(const item of all)item.hidden=true
+  for(const item of keep.slice(0,capacity))item.hidden=false
+  group.querySelector('.count').textContent=keep.length?'Showing '+Math.min(capacity,keep.length)+' of '+keep.length+' matches':'No matches. Try another term or reset the filters.'
+  more.hidden=capacity>=keep.length
+  expand.hidden=capacity>=keep.length
+ }
+ for(const input of group.querySelectorAll('select,input'))input.addEventListener('input',()=>{capacity=6;draw()})
+ reset.onclick=()=>{cat.value='';search.value='';if(kind)kind.value='';capacity=6;draw()}
+ more.onclick=()=>{capacity+=8;draw()}
+ expand.onclick=()=>{capacity=all.length;draw()}
+ draw()
+}
+const sections=[...document.querySelectorAll('h2')]
+function sync(){
+ const current=sections.filter(s=>s.getBoundingClientRect().top<110).pop()||sections[0]
+ document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("active",a.hash==="#"+current.id))
+}
+window.addEventListener("scroll",sync,{passive:true});sync()
+</script></body></html>

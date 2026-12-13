@@ -1,0 +1,4 @@
+[lint]
+select=["cyclomatic_complexity"]
+[lint.cyclomatic_complexity]
+max-complexity=1
