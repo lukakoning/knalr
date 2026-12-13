@@ -1,4 +1,5 @@
 //! Read changed R blobs without checking out another revision or modifying the index.
+pub mod package;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;

@@ -45,11 +45,11 @@ struct Options {
     forwarders: bool,
 
     /// Compare HEAD with the exact staged contents, ignoring unstaged edits
-    #[arg(long, conflicts_with_all = ["base", "head", "forwarders"])]
+    #[arg(long, conflicts_with_all = ["base", "head"])]
     staged: bool,
 
     /// Compare this revision with the working tree, including untracked R files
-    #[arg(long, value_name = "REV", conflicts_with = "forwarders")]
+    #[arg(long, value_name = "REV")]
     base: Option<String>,
 
     /// Compare the merge base with this exact commit, ignoring local edits

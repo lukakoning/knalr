@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use air_r_syntax::{AnyRExpression as Expr, RCall, RFunctionDefinition, RStatementList};
+use air_r_syntax::{AnyRExpression as Expr, RCall, RFunctionDefinition, RRoot, RStatementList};
 use biome_rowan::{AstNode, AstNodeList, AstSeparatedList};
 use serde::Serialize;
 
@@ -95,6 +95,18 @@ impl PackageIndex {
     ) -> Result<Vec<Region>, AnalysisError> {
         let (tree, lines) = parse(source)?;
         let regions = score_file(&tree, &lines)?;
+        self.add_definitions(path, tree, lines);
+        Ok(regions)
+    }
+
+    /// Index unchanged files in a Git comparison without recomputing scores.
+    pub fn index_file(&mut self, path: &Path, source: &str) -> Result<(), AnalysisError> {
+        let (tree, lines) = parse(source)?;
+        self.add_definitions(path, tree, lines);
+        Ok(())
+    }
+
+    fn add_definitions(&mut self, path: &Path, tree: RRoot, lines: Lines<'_>) {
         for statement in tree.statements().iter() {
             let Some(Expr::RBinaryExpression(binary)) = statement
                 .as_r_expression_statement()
@@ -120,7 +132,6 @@ impl PackageIndex {
                 .and_modify(|d| *d = None)
                 .or_insert(definition);
         }
-        Ok(regions)
     }
 
     /// Return one finding per chain head, skipping ambiguous or cyclic paths.

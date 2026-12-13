@@ -81,7 +81,7 @@ Use `--explain` for all regions in changed files. JSON provides the baseline
 SHA, head SHA or snapshot type, changes with both sides and their contributions,
 regression flags and errors. Missing commits, unavailable history, unsupported
 file types and malformed R on either side give exit 2. Comparisons require
-Git and an existing base commit. The first version runs `--forwarders` separately.
+Git and an existing base commit.
 
 ## Review argument forwarding
 
@@ -90,7 +90,16 @@ extra layers of calls. From an R package root, run
 
 ```sh
 knalr check R --forwarders
+knalr check R --staged --forwarders
+knalr check --base HEAD --forwarders --format json
 ```
+
+In Git mode run from the package root with the default path or `R`.
+knalr indexes direct package sources and `NAMESPACE` on both sides, so
+an untouched helper can be the target of a new wrapper. It reports only
+new routes, identified by the sequence of function names and argument
+count. Existing routes stay quiet when a definition moves. Both snapshots
+must have a readable `NAMESPACE`. This extra scan is opt-in.
 
 For example, consider three internal functions in `R/callback.R`.
 

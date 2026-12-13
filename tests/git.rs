@@ -141,3 +141,27 @@ fn legacy_complexity_and_no_r_changes_are_quiet() {
     let report = repo.check(&["--base", "HEAD", "--fail"], 0);
     assert_eq!(report["changes"][0]["kind"], "unchanged");
 }
+
+#[test]
+fn newly_introduced_wrappers_resolve_unchanged_files_and_snapshot_exports() {
+    let repo = Repo::new("target <- function(x) x+1\nold <- function(x) target(x)");
+    repo.write("NAMESPACE", "export(target)");
+    repo.commit();
+    repo.write("R/new.R", "wrapper <- function(x) target(x)");
+    let local = repo.check(&["--base", "HEAD", "--forwarders", "--fail"], 0);
+    assert_eq!(local["forwarding"].as_array().unwrap().len(), 1);
+    repo.git(&["add", "R/new.R"]);
+    repo.write("NAMESPACE", "export(target,wrapper)");
+    let report = repo.check(&["R", "--staged", "--forwarders", "--fail"], 0);
+    assert_eq!(report["forwarding"][0]["chain"][0]["name"], "wrapper");
+    let local = repo.check(&["--base", "HEAD", "--forwarders"], 0);
+    assert_eq!(local["forwarding"], serde_json::json!([]));
+    repo.commit();
+    repo.write("NAMESPACE", "export(target)");
+    repo.commit();
+    repo.write("NAMESPACE", "broken(");
+    let report = repo.check(&["--base", "HEAD^", "--head", "HEAD", "--forwarders"], 0);
+    assert_eq!(report["files_changed"], 0);
+    assert_eq!(report["forwarding"][0]["chain"][0]["name"], "wrapper");
+    repo.check(&["--base", "HEAD", "--forwarders"], 2);
+}
