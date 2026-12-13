@@ -2,17 +2,18 @@
 
 [![CI](https://github.com/lukakoning/knalr/actions/workflows/ci.yml/badge.svg)](https://github.com/lukakoning/knalr/actions/workflows/ci.yml)
 
-knalr is a command line tool for assessing the cognitive complexity of R
-code, i.e. how difficult it is to follow the logic of a function.
+knalr is a command-line tool for assessing the cognitive complexity of R
+code. It was inspired by [complexipy](https://github.com/rohaquinlop/complexipy),
+a similar tool for Python.
 
-AI coding agents are increasingly popular for writing R code. One thing
-I've noticed when using them is how quickly a fairly simple function can
-become difficult to understand. Ask an agent to handle a few additional
-cases and you may end up with several nested `if` statements.
+AI coding agents are increasingly popular for writing R code, but the code
+they generate can be difficult to follow. For example, an agent may add
+another nested `if` statement each time you ask it to handle an additional
+case in a function.
 
-I developed knalr to help keep these agents in check. You can have an
-agent run knalr after making changes to an R package or script to see
-which functions have become more complex and why.
+To keep these agents in check, you can have them run knalr after editing
+an R package or script. knalr shows which functions have become more
+complex and which lines contributed most to the increase.
 
 ## Installation
 
@@ -99,7 +100,7 @@ The additional `ifelse()` brings the score from 15 to 21. It adds 6
 points because you have to keep track of the five preceding conditions
 to understand when it applies.
 
-In R we can use the day numbers to index a vector of weekday names.
+In R you can use the day numbers to index a vector of weekday names.
 
 ```r
 day_name <- function(day) {
