@@ -235,3 +235,18 @@ fn pipes_supply_the_test_or_the_explicitly_selected_arm() {
     assert_eq!(scores("x |> ifelse(ifelse(y,1,2),0) |> print()"), [3]);
     assert!(scores("ifelse(x,1,2) |> quote()").is_empty());
 }
+
+#[test]
+fn data_table_vector_choices_have_the_same_branch_cost_as_base_r() {
+    let source = "f <- function(x) ifelse(x,1,ifelse(x,2,ifelse(x,3,ifelse(x,4,ifelse(x,5,ifelse(x,6,7))))))";
+    for call in ["fifelse", "data.table::fifelse"] {
+        assert_eq!(scores(&source.replace("ifelse", call)), [21]);
+    }
+    assert_eq!(
+        scores("fifelse(na=if(x) 1, test=if(y) z, yes=1, no=2)"),
+        [4]
+    );
+    assert_eq!(scores("x |> data.table::fifelse(ifelse(y,1,0), 2)"), [3]);
+    assert_eq!(scores("function(fifelse) fifelse(x,1,2)"), [0]);
+    assert_eq!(scores("function() other::fifelse(x,1,2)"), [0]);
+}

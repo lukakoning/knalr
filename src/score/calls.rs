@@ -40,6 +40,7 @@ impl Walker<'_> {
                 | "alist"
                 | "substitute"
                 | "ifelse"
+                | "fifelse"
                 | "if_else"
                 | "switch"
                 | "tryCatch"
@@ -68,6 +69,9 @@ impl Walker<'_> {
                 "quote" | "expression" | "alist" if base => return Ok(()),
                 "substitute" if base => return self.substitute(call, ctx, pipe),
                 "ifelse" if base => return self.conditional(call, ctx, pipe, "ifelse", "test"),
+                "fifelse" if (bare && !shadowed) || package == "data.table" => {
+                    return self.conditional(call, ctx, pipe, "fifelse", "test");
+                }
                 "if_else" if dplyr => {
                     return self.conditional(call, ctx, pipe, "if_else", "condition");
                 }

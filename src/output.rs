@@ -40,10 +40,10 @@ pub(super) fn prepare(
 
 fn suggestion(point: &Contribution) -> &'static str {
     match (point.kind, point.parent) {
-        ("ifelse" | "if_else", Some("ifelse" | "if_else")) => {
+        ("ifelse" | "if_else" | "fifelse", Some("ifelse" | "if_else" | "fifelse")) => {
             "Try a flat case_when() or a lookup table. Check missing values and result types."
         }
-        ("ifelse" | "if_else", _) => {
+        ("ifelse" | "if_else" | "fifelse", _) => {
             "Name the condition and check what should happen for NA inputs."
         }
         ("&&" | "||", _) => {

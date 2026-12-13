@@ -15,7 +15,7 @@ when comparing results across implementations.
 | `if`, `for`, `while`, `repeat` | 1 + depth | Increase depth only in bodies. Conditions and loop sequences keep the surrounding depth. |
 | Direct `else if` | 1 | Each arm has the depth of the first arm. |
 | Final `else` | 1 | The arm has the depth of the first arm. |
-| `switch()`, `ifelse()`, `dplyr::if_else()` | 1 + depth | Keep the selector at current depth. Nest the arms. |
+| `switch()`, `ifelse()`, `dplyr::if_else()`, `data.table::fifelse()` | 1 + depth | Keep the selector at current depth. Nest the arms. |
 | Named `tryCatch()` handler | 1 + depth | `expr` and `finally` add no handler cost. Explicit callbacks get their own scores. |
 | Direct recursion | 1 per function | Count the first call by the assigned name. |
 | `&&`, `\|\|` | 1 per run | Count consecutive equal operators in source order in one connected logical expression, including parentheses. |
@@ -59,7 +59,7 @@ elsewhere. Match explicit argument names first. Count a piped expression
 once. This covers simple argument placement, without simulating arbitrary
 magrittr expressions.
 
-Six nested `ifelse()` calls in successive alternatives score 21. A single
+Count the `na` argument of `fifelse()` as an alternative. Six nested `ifelse()` calls in successive alternatives score 21. A single
 `ifelse()` scores 1. An `if` in the test adds a point at the current depth.
 The `size` and `ptype` options of `if_else()` also keep the current depth.
 
@@ -69,7 +69,7 @@ Follow other expressions, including formulas and Shiny expressions such as
 `observeEvent()`, in the containing scope. An explicit handler function or
 R6 method starts its own score.
 
-Recognize direct names, including `base::` for base calls and `dplyr::if_else`.
+Recognize direct names, including `base::` for base calls and the package names shown above.
 A same-named parameter of the current function can mask a bare call. Named
 arguments such as `error = function(e) ...` do not establish recursive bindings.
 knalr reads syntax. It cannot reliably resolve aliases, other masked names,
