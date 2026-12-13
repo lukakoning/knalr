@@ -8,9 +8,9 @@ Use the same scoring policy locally and in CI.
 
 ## Progress
 
-The CLI and GitHub Action use [R scoring v2](scoring.md). The default
-report highlights up to three decisions per finding, with the largest new
-cost first in Git. `--explain` expands the same check. Length and depth
+The CLI and GitHub Action use [R scoring v3](scoring.md). The default
+report highlights up to three decisions per finding. Git marks the largest
+added cost. `--explain` expands the same check. Length and depth
 provide context. Only cognitive complexity has a limit. See the [setup guide](setup.md), [scoring rules](scoring.md)
 and [research notes](research/README.md).
 
@@ -104,8 +104,9 @@ moves, a copied function and a callback extraction.
 The [Git pilot](research/README.md#checking-the-v2-report) measures how many
 changes trigger review and how often the Git matcher is unsure. The
 [30-package evaluation](research/evaluation/README.md) compares length,
-depth, Jarl, cyclocomp and knalr at equal alert volume. It identifies two
-priorities for scoring tests, piped conditions and `data.table::fifelse()`.
+depth, Jarl, cyclocomp and knalr at equal alert volume. The
+[0.3.0 follow-up](research/evaluation/recheck.md) checks those results
+after the scoring changes.
 
 Ask independent R reviewers blinded to scores and authorship which changes
 they would act on. Record ties, false positives, review time and correctness.

@@ -1,7 +1,11 @@
 # Does knalr flag the right R code?
 
-**Keep 15 as an advisory starting point. Fix two scoring inconsistencies before
-asking agents to enforce it.** A native pipe can turn a passing function into a
+**Update for knalr 0.3.0.** We reran the [same sources and probes](recheck.md)
+after changing the scoring rules. The pipe and `fifelse()` discrepancies
+reported below are fixed. The rest of this page records the 0.2.0 baseline.
+
+**Original recommendation** · Keep 15 as an advisory starting point. Fix two scoring inconsistencies before
+asking agents to enforce it. A native pipe can turn a passing function into a
 finding when removed. Six nested choices cost 21 with `ifelse()` and zero with
 `data.table::fifelse()`. Both differences give agents a way to lower a score
 while leaving the decisions intact.

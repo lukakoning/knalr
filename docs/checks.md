@@ -21,12 +21,12 @@ points because it sits inside another `if` and a loop. The reference
 | A costly `if` deep inside other checks | You have to remember every condition above it. | Handle an empty input or invalid value early. |
 | A loop with several checks inside | The reader has to follow both the iteration and the branches. | See whether a familiar R function already expresses the calculation. |
 | Several `&&` and `\|\|` entries | Switching between “all” and “any” can obscure the rule. | Name the shared condition or express the rule once. |
-| Nested `ifelse()`, `if_else()`, `fifelse()` or `fifelse()` calls | Each fallback opens another choice. | Try indexing a vector or laying out the rules with `case_when()`. Test missing values and types. |
+| Nested `ifelse()`, `if_else()` or `fifelse()` calls | Each fallback opens another choice. | Try indexing a vector or laying out the rules with `case_when()`. Test missing values and types. |
 | A `handler` in `tryCatch()` | An error or warning has its own recovery path. | Check for repeated recovery steps. |
 | A high score inside a short function | The work may be inside a callback passed to `lapply()` or `purrr::map()`. | Look at the callback's own line and score. |
 | `<script>` | Decisions occur outside functions. | Check the script's main steps, especially loops that do several jobs. |
 
-The score starts at zero. An `if`, loop, `switch()`, `ifelse()`, `if_else()` or
+The score starts at zero. An `if`, loop, `switch()`, `ifelse()`, `if_else()`, `fifelse()` or
 named `tryCatch()` handler costs one point
 plus the number of enclosing control-flow bodies. Each direct `else if` or
 final `else` costs one. Calling a function recursively adds one point once. Braces, early returns, ordinary function calls and
