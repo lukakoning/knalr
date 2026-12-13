@@ -101,12 +101,22 @@ impl<'a> Lines<'a> {
             .copied()
             .unwrap_or(self.source.len());
         let line = self.source[start..end].trim_end();
-        let mut chars = line
+        let content = line.trim_start();
+        let indent = line[..line.len() - content.len()].chars().count();
+        let offset = if content.chars().nth(100).is_some() {
+            at.column.saturating_sub(indent + 51)
+        } else {
+            0
+        };
+        let mut chars = content
             .chars()
-            .skip(at.column.saturating_sub(51))
-            .skip_while(|c| c.is_whitespace())
+            .skip(offset)
             .map(|c| if c.is_control() { ' ' } else { c });
-        let mut text: String = chars.by_ref().take(100).collect();
+        let mut text = String::new();
+        if offset > 0 {
+            text.push('…');
+        }
+        text.extend(chars.by_ref().take(100));
         if chars.next().is_some() {
             text.push('…');
         }

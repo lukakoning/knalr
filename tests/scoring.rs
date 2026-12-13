@@ -202,6 +202,16 @@ fn long_unicode_lines_still_show_the_scored_token() {
     let source = format!("f <- function(x) {{ '{}'; if (x) 1 }}", "é".repeat(180));
     let regions = analyze(&source).unwrap();
     let line = &regions[0].contributions[0].excerpt;
+    assert!(line.starts_with('…'));
     assert!(line.contains("if (x)"));
     assert!(line.chars().count() <= 100);
+}
+
+#[test]
+fn short_lines_keep_the_call_name_even_when_the_decision_is_near_the_end() {
+    let source = "lapply(x1, function(x) if (x) if (x) if (x) if (x) if (x) if (x) 1)";
+    let regions = analyze(source).unwrap();
+    let points = &regions[0].contributions;
+    assert_eq!(points.len(), 6);
+    assert!(points.iter().all(|p| p.excerpt == source));
 }
