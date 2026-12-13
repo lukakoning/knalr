@@ -1,5 +1,6 @@
 //! Source-level complexity analysis of R code.
 
+pub mod compare;
 mod forwarding;
 mod score;
 
@@ -15,7 +16,7 @@ pub struct Position {
     pub column: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Contribution {
     pub at: Position,
     pub kind: &'static str,

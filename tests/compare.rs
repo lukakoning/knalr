@@ -1,0 +1,64 @@
+use knalr::compare::{Change, Kind, Snapshot, compare};
+use std::path::Path;
+
+fn snapshot(path: &str, source: &str) -> Snapshot {
+    let mut snapshot = Snapshot::default();
+    snapshot.add(Path::new(path), source).unwrap();
+    snapshot
+}
+
+fn diff(old: &str, new: &str, limit: usize) -> Vec<Change> {
+    compare(snapshot("a.R", old), snapshot("a.R", new), limit)
+}
+
+#[test]
+fn enforce_only_increases_strictly_over_limit() {
+    let low = "f <- function(x) if (x) 1";
+    let high = "f <- function(x) if (x) if (y) 1";
+    let change = diff(low, high, 1).pop().unwrap();
+    assert!(change.regression);
+    let point = change.largest_new_contribution.unwrap();
+    assert_eq!((point.kind, point.points, point.at.column), ("if", 2, 25));
+    assert!(!diff(low, high, 3)[0].regression);
+    assert!(!diff(high, low, 0)[0].regression);
+    assert!(!diff(high, &format!("# comment\n{high}"), 1)[0].regression);
+    assert!(diff("", high, 1)[0].regression);
+    assert_eq!(diff(high, "", 1)[0].kind, Kind::Removed);
+}
+
+#[test]
+fn moves_require_identical_tokens_and_copies_remain_new() {
+    let old = "f <- function() if (x) 'a b'";
+    let other = "g <- function() { if (x) 'ab' }";
+    let renamed = "g <- function() if(x) # note\n'a b'";
+    let moved = compare(snapshot("a.R", old), snapshot("b.R", renamed), 0);
+    assert_eq!(moved[0].kind, Kind::Moved);
+    assert!(!moved[0].regression);
+    let changes = diff(old, &format!("{old}\n{renamed}"), 0);
+    assert_eq!(changes[0].kind, Kind::Unchanged);
+    assert!(changes[1].regression);
+    assert!(diff(old, other, 0).iter().any(|c| c.regression));
+}
+
+#[test]
+fn enclosing_bindings_and_callback_roles_disambiguate() {
+    let before = "a <- function() lapply(xs, function(x) if(x) 1)\nb <- function() lapply(xs, function(x) 0)";
+    let after = "b <- function() lapply(xs, function(x) if(x) 1)\na <- function() lapply(xs, function(x) 0)";
+    let changes = diff(before, after, 0);
+    assert_eq!(changes[1].kind, Kind::Increased);
+    assert!(changes[1].regression);
+    assert_eq!(changes[3].kind, Kind::Decreased);
+}
+
+#[test]
+fn duplicate_names_are_reviewed_without_guessing_by_line() {
+    let old = "f <- function() 1\nf <- function() 2";
+    let new = "f <- function() if(a) 3\nf <- function() if(b) 4";
+    let changes = diff(old, new, 0);
+    assert_eq!(changes.len(), 4);
+    assert!(
+        changes
+            .iter()
+            .all(|c| c.kind == Kind::Ambiguous && !c.regression)
+    );
+}
