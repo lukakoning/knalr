@@ -22,6 +22,9 @@ pub struct Contribution {
     /// Number of enclosing decision and loop bodies.
     pub depth: usize,
     pub parent: Option<&'static str>,
+    /// A bounded line from the scored snapshot. Keep source out of JSON artifacts.
+    #[serde(skip)]
+    pub excerpt: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -84,6 +87,20 @@ impl<'a> Lines<'a> {
         let mut starts = vec![0];
         starts.extend(source.match_indices('\n').map(|(i, _)| i + 1));
         Self { source, starts }
+    }
+
+    fn excerpt(&self, line: usize) -> String {
+        let start = self.starts[line - 1];
+        let end = self.starts.get(line).copied().unwrap_or(self.source.len());
+        let mut chars = self.source[start..end]
+            .trim()
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c });
+        let mut text: String = chars.by_ref().take(100).collect();
+        if chars.next().is_some() {
+            text.push('…');
+        }
+        text
     }
 
     fn position(&self, byte: usize) -> Position {

@@ -276,26 +276,38 @@ fn change(kind: Kind, before: Option<Located>, after: Option<Located>, limit: us
     }
 }
 
-// Compare counts, not locations. Inserting a comment moves every later line.
+// Prefer matching unchanged lines before comparing remaining counts. Otherwise
+// inserting an equally costly branch at the top points to an old one at the end.
 fn largest_extra(before: Option<&Located>, after: &Located) -> Option<Contribution> {
-    let mut counts = BTreeMap::<_, usize>::new();
+    let mut previous = BTreeMap::<_, usize>::new();
+    let mut exact = BTreeMap::<_, usize>::new();
     if let Some(base) = before {
         for p in &base.region.contributions {
-            *counts.entry((p.kind, p.points)).or_default() += 1;
+            *previous.entry((p.kind, p.points)).or_default() += 1;
+            *exact.entry((p.kind, p.points, &p.excerpt)).or_default() += 1;
         }
     }
-    after
-        .region
-        .contributions
-        .iter()
-        .filter(|point| {
-            let count = counts.entry((point.kind, point.points)).or_default();
-            if *count > 0 {
+    let mut remaining = Vec::new();
+    for p in &after.region.contributions {
+        let count = exact.entry((p.kind, p.points, &p.excerpt)).or_default();
+        if *count > 0 {
+            *count -= 1;
+            *previous.get_mut(&(p.kind, p.points)).unwrap() -= 1;
+        } else {
+            remaining.push(p);
+        }
+    }
+    remaining
+        .into_iter()
+        .filter(|p| {
+            let count = previous.entry((p.kind, p.points)).or_default();
+            if *count == 0 {
+                true
+            } else {
                 *count -= 1;
-                return false;
+                false
             }
-            true
         })
-        .max_by_key(|p| p.points)
+        .min_by_key(|p| (std::cmp::Reverse(p.points), p.at))
         .cloned()
 }

@@ -85,6 +85,7 @@ impl Walker<'_> {
             points,
             depth: ctx.depth,
             parent: ctx.parent,
+            excerpt: self.lines.excerpt(at.line),
         });
     }
 
