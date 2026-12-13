@@ -22,3 +22,10 @@ Release the same executables that passed CI.
    and `SHA256SUMS`. Publish it with `gh release edit v0.3.0 --draft=false`.
    Download the assets again and check them against the local hashes.
    Never replace published binaries in place. Use a new version for fixes.
+5. Update the CLI version and hashes in `install.R` and `.github/review.py`
+   from the verified release. Update the version in `.github/test-install.R`.
+   Push and check that the R installer and Action smoke tests pass.
+6. Pin the installer URL in README.md and docs/setup.md and the Action in
+   examples/knalr.yaml to the tested commits. Check the version in the
+   download and Cargo instructions too. These commits come **after** the
+   CLI tag because they include hashes of the published binaries.

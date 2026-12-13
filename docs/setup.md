@@ -49,27 +49,43 @@ See [action.yml](../action.yml) for the interface.
 
 ## Run locally
 
-1. Open a successful [main branch build](https://github.com/lukakoning/knalr/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
-   while signed in to GitHub. Under **Artifacts**, download the archive
-   matching your computer. Builds are available for Windows and Linux on
-   x86-64 and for macOS on Apple silicon.
-2. Extract `knalr` or `knalr.exe`. Each development build includes a
-   SHA-256 checksum. On macOS or Linux, run `chmod +x knalr` in the
-   extracted folder.
-3. Put the executable in a folder on your PATH. In R, `Sys.which("knalr")`
-   should show its location. Restart RStudio if you just changed PATH.
+Run this in the R console to install the standalone CLI for your user account.
 
-Now run `knalr check` in the RStudio **Terminal**. To use the R **Console** instead, run
+```r
+source("https://raw.githubusercontent.com/lukakoning/knalr/ac34a8859d11837393dfe8f75370b1386ef4817b/install.R")
+```
+
+The [installer](../install.R) downloads knalr 0.3.0 and verifies its SHA-256
+checksum. It uses base R on R 4.5 or newer. On older versions, run
+`install.packages("digest")` first. Try it in the same R session.
 
 ```r
 system2("knalr", "check")
 system2("knalr", c("check", "R", "--explain"))
 ```
 
-If you have Rust 1.94 or newer and Git, another way to install is
+For a terminal or future R sessions, put the folder printed by the
+installer on your PATH and restart your terminal or RStudio. Check
+`knalr --version` in the terminal or `Sys.which("knalr")` in R.
+The installer leaves your startup files alone.
+
+| System | Installation folder |
+| --- | --- |
+| Windows x86-64 | `%LOCALAPPDATA%\knalr\bin` |
+| macOS on Apple silicon | `~/.local/bin` |
+| Linux x86-64 with glibc | `~/.local/bin` |
+
+To choose a different folder already on PATH, set
+`Sys.setenv(KNALR_INSTALL_DIR = "path/to/bin")` before running the installer.
+If a different executable is already there, move it first. You can also
+[download a binary and checksums](https://github.com/lukakoning/knalr/releases/tag/v0.3.0)
+without R. Rename it to `knalr.exe` on Windows or `knalr` elsewhere and run
+`chmod +x knalr` on macOS or Linux.
+
+For other systems, build from source with Git and Rust 1.94 or newer.
 
 ```sh
-cargo install --locked --git https://github.com/lukakoning/knalr.git knalr
+cargo install --locked --git https://github.com/lukakoning/knalr.git --tag v0.3.0 knalr
 ```
 
 ## Optional testthat check

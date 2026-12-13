@@ -30,9 +30,24 @@ scores **21** in knalr. Jarl reported no cyclomatic finding even with its limit 
 new or increased scores above the limit and marks the biggest added cost.
 Keep Jarl for linting and identifying paths that deserve tests.
 
-## Add it to your project
+## Try it in R
 
-Run this once in the R console at the root of your GitHub project.
+Run these lines in the R console from your package folder. For a script,
+replace `"R"` with its filename.
+
+```r
+source("https://raw.githubusercontent.com/lukakoning/knalr/ac34a8859d11837393dfe8f75370b1386ef4817b/install.R")
+system2("knalr", c("check", "R"))
+```
+
+The [installer](install.R) verifies the download and makes knalr available
+in this R session. [Setup](docs/setup.md#run-locally) covers supported
+systems and how to use `knalr` in a terminal.
+
+## Check pull requests
+
+You can use the GitHub Action without installing knalr locally. Run this
+once in the R console at the root of your GitHub project.
 
 ```r
 usethis::use_github_action(
