@@ -91,6 +91,32 @@ An R package or lintr rule remains attractive for interactive experimentation.
   [unnecessary lambda rule](https://lintr.r-lib.org/reference/unnecessary_lambda_linter.html)
   and R's [argument evaluation rules](https://cran.r-project.org/doc/manuals/r-release/R-lang.html#Argument-evaluation).
 
+## Checking the v2 report
+
+A follow-up check used the `R/` directories of two Shiny packages. We ran
+`knalr check R --explain --format json` and counted each explicit function
+once, including callbacks. Script-level scores are excluded. The short JSON
+report returned the same set of functions over 15 as the full report.
+
+| Observation | Result |
+| --- | ---: |
+| Functions scored | 2,459 |
+| Functions above 15 | 161 |
+| Of those above 15, functions spanning at most 40 lines | 7 |
+| Functions spanning at least 100 lines that passed | 36 |
+
+The two length cutoffs illustrate why a line limit would flag a different
+set of functions. They are descriptive. Neither is used by knalr.
+
+For each package we also took the latest 30 non-merge commits affecting
+`R/` in the local snapshot. For each commit we ran
+`knalr check R --base <parent> --head <commit> --fail --format json`.
+Across 60 comparisons, 14 commits triggered review for a total of 19
+regressions. All comparisons completed. Of the functions in the newer
+snapshots, 18 were ambiguous matches, all within the limit. Counts include
+repeat appearances across commits. These checks cover two related packages
+and measure alert volume. They cannot establish accuracy or a universal limit.
+
 ## How much weight to give the research
 
 [Muñoz Barón et al.](https://arxiv.org/abs/2007.12520) found associations with

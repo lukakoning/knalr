@@ -8,8 +8,10 @@ Use the same scoring policy locally and in CI.
 
 ## Progress
 
-The local CLI, Git comparisons, CI binaries and composite GitHub Action are
-implemented. See the [setup guide](setup.md), [scoring rules](scoring.md)
+The CLI and GitHub Action use [R scoring v2](scoring.md). The default
+report highlights up to three decisions per finding, with the largest new
+cost first in Git. `--explain` expands the same check. Length and depth
+provide context. Only cognitive complexity has a limit. See the [setup guide](setup.md), [scoring rules](scoring.md)
 and [research notes](research/README.md).
 
 The original pilot explored wrapper detection. It produced one candidate
@@ -37,7 +39,7 @@ Users of a binary should need neither an R runtime nor an Air or Jarl install.
   path, location, function, score, threshold, contributions and analysis errors.
   Keep machine output free of progress messages and terminal colors.
 
-Proposed commands, in implementation order
+Common commands
 
 ```sh
 knalr check R
@@ -71,6 +73,8 @@ policy. A missing base, shallow history that prevents a comparison or an
 unparseable file must surface as incomplete analysis.
 
 1. Match by path, enclosing bindings and local name or method role.
+   Use call context to distinguish callbacks. Match unchanged siblings
+   before retrying a broader match.
 2. Match unique moves or renames by normalized syntax. Keep literal values and
    operators. Avoid matching a newly added copy to an unchanged original.
 3. Mark ambiguous callbacks and duplicate bindings for review. Avoid matching
@@ -88,7 +92,7 @@ moves, a copied function and a callback extraction.
 
 - Test on Linux, macOS and Windows. Package versioned binaries with checksums.
   The Git-only parser dependency affects crates.io publication.
-- Build a reusable GitHub Action around a pinned binary. Use read-only permissions,
+- Build the Action from a pinned source revision. Use read-only permissions,
   sufficient history and the base branch policy. Read pull request content as data.
   Publish annotations, a short job summary and the same JSON as the CLI.
 - Start advisory. Give agents a local check after edits and compare a finished
@@ -96,6 +100,10 @@ moves, a copied function and a callback extraction.
   Limit retries. Require behavioral tests independently.
 
 ## 5. Validate usefulness
+
+The [v2 pilot](research/README.md#checking-the-v2-report) measures how many
+functions trigger a review and how often the Git matcher is unsure. Human
+judgment is still needed to evaluate whether these findings are useful.
 
 Sample packages, scripts, tests and Shiny callbacks. Compare length, depth,
 Jarl cyclomatic complexity and knalr at equal alert volume. Ask reviewers blinded
