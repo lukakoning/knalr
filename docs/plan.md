@@ -15,7 +15,20 @@ Keep three kinds of evidence separate.
 3. **Verification.** State what was analysed, which comparisons were possible and what remains unknown. Passing the checker says nothing about whether tests passed.
 
 See the [research notes](research/README.md) for experiments behind these decisions.
-Milestones below describe intended behavior. The root README lists working features.
+Milestones below describe intended behavior. The [README](../README.md) lists working features.
+
+## Progress
+
+The local CLI, Git comparisons, advisory forwarding detection, CI binaries
+and composite GitHub Action are implemented. The first 30-commit replay with
+the Rust CLI is in the [research notes](research/README.md).
+
+The Action currently builds the locked sources at its pinned revision.
+CI archives development binaries with checksums. Stable release assets and
+a verified binary download path for the Action are still planned. Other
+open work includes identifying pass-through parameters in functions that
+also perform work, measuring ambiguity on more packages, and evaluating
+review outcomes before changing enforcement defaults.
 
 ## 1. Local analysis
 

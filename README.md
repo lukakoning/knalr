@@ -130,6 +130,49 @@ bindings, cycles and calls that change arguments. `exportPattern()` is
 unsupported and yields an incomplete check. Dynamic bindings, implicit
 dispatch and the author's intent remain outside this check.
 
+## GitHub Action
+
+Save this as `.github/workflows/knalr.yml`. The default is advisory. This
+example pins both actions and checks out enough history to find the merge base.
+
+```yaml
+name: R complexity
+on: pull_request
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: lukakoning/knalr@c10f414ce16effe423ade82d4f88ae23025bd9d6
+        with:
+          max-complexity: '15'
+          fail: 'false'
+          # Enable for packages with explicit NAMESPACE exports on both sides.
+          # forwarders: 'true'
+```
+
+The Action compares the pull request head to its merge base with the target
+branch. It builds the locked Rust CLI from the Action revision on the Ubuntu
+runner and uses Python 3 to render the result. It reads Git blobs without
+executing project R code. No package installation or write token is needed.
+The first build takes longer than using a downloaded binary.
+
+Review the annotations and job summary, or download `knalr-report` for the
+full CLI JSON. Set `fail: 'true'` to enforce complexity regressions.
+Forwarding notes stay advisory. Incomplete analysis fails the job even in
+advisory mode. Protect the workflow in code review so policy edits remain visible.
+
+For other events supply both `base` and `head`. Use `working-directory` to
+select a package within a repository. Set a distinct `artifact-name` for each
+invocation in a workflow run. Step outputs `regressions` and `report` provide
+the number of regressions and the runner-local JSON path.
+
 ## Project background
 
 - [Implementation plan](docs/plan.md) covers the CLI, Air integration, Git comparison, GitHub Action and evaluation.
