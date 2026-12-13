@@ -47,7 +47,7 @@ impl Walker<'_> {
                     .is_some_and(|p| RBinaryExpression::can_cast(p.kind()))
             });
         if recursive {
-            self.add(ctx.region, token, "recursion", 1);
+            self.add(ctx, token, "recursion", 1);
         } else {
             match name.as_str() {
                 "quote" | "expression" | "alist" if base => return Ok(()),
@@ -71,7 +71,7 @@ impl Walker<'_> {
         selector: &str,
     ) -> SyntaxResult<()> {
         if let Some(token) = call.syntax().first_token() {
-            self.add(ctx.region, token, kind, ctx.depth + 1);
+            self.add(ctx, token, kind, ctx.depth + 1);
         }
         let args = call.arguments()?.items();
         let test = selector_index(&args, selector)?;
@@ -86,7 +86,7 @@ impl Walker<'_> {
                     if Some(i) == test || metadata {
                         ctx
                     } else {
-                        ctx.nested()
+                        ctx.nested(kind)
                     },
                 );
             }
@@ -115,7 +115,7 @@ impl Walker<'_> {
                 && !matches!(label.as_str(), "expr" | "finally")
                 && let Some(token) = arg.syntax().first_token()
             {
-                self.add(ctx.region, token, "handler", ctx.depth + 1);
+                self.add(ctx, token, "handler", ctx.depth + 1);
             }
             if let Some(value) = arg.value() {
                 self.push(value, ctx);

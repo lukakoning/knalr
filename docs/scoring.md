@@ -41,7 +41,12 @@ accept <- function(a, b, c) {
 This scores 6. Three sequential early guards score 3. The expression
 `a && b && c || d` scores 2.
 
-Expose the syntax location, kind and added points of every charge. At a limit
+`lines` counts the physical lines from `function` or `\` to the end of the body,
+including blanks, comments and inner functions. For `<script>` it covers the file.
+`max_depth` counts the deepest stack of branches and loops in this region,
+including dispatches and handlers. Logical runs and recursion add no levels.
+Each contribution records its enclosing depth and nearest parent decision.
+Neither lines nor depth creates a separate finding. At a limit
 of 15 a score of 15 passes. The limit is a starting point for calibration.
 The [pilot](research/README.md) measured alert volume, without validating
 a universal threshold.

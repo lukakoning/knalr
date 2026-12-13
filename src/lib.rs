@@ -19,6 +19,9 @@ pub struct Contribution {
     pub at: Position,
     pub kind: &'static str,
     pub points: usize,
+    /// Number of enclosing decision and loop bodies.
+    pub depth: usize,
+    pub parent: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -26,6 +29,9 @@ pub struct Region {
     pub name: String,
     pub at: Position,
     pub enclosing: Option<Position>,
+    /// Inclusive physical span, including comments and nested definitions.
+    pub lines: usize,
+    pub max_depth: usize,
     pub score: usize,
     pub contributions: Vec<Contribution>,
 }

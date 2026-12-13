@@ -178,3 +178,21 @@ fn shiny_expressions_versus_explicit_callbacks_and_r6_methods() {
     let actual: Vec<_> = regions.iter().map(|r| (r.name.as_str(), r.score)).collect();
     assert_eq!(actual, [("server", 1), ("<anonymous>", 1), ("get", 1)]);
 }
+
+#[test]
+fn span_and_nesting_describe_the_region_without_adding_charges() {
+    let source = "# lead\r\nf <- function() {\r\n  # details\r\n  for (x in xs) {
+      if (x) a else if (y) ifelse(ok, a, b)
+      g <- function() a && b
+    }
+}\n";
+    let regions = analyze(source).unwrap();
+    let outer = &regions[0];
+    assert_eq!((outer.lines, outer.max_depth, outer.score), (7, 3, 7));
+    let point = &outer.contributions[3];
+    assert_eq!((point.depth, point.parent), (2, Some("else if")));
+    assert_eq!((regions[1].lines, regions[1].max_depth), (1, 0));
+    let long = format!("f <- function() {{\n{}42\n}}", "  x <- 1\n".repeat(300));
+    let flat = &analyze(&long).unwrap()[0];
+    assert_eq!((flat.lines, flat.max_depth, flat.score), (303, 0, 0));
+}

@@ -12,13 +12,15 @@ use crate::{Contribution, Lines, Position, Region};
 struct Context {
     region: usize,
     depth: usize,
+    parent: Option<&'static str>,
     logic: Option<usize>,
 }
 
 impl Context {
-    fn nested(self) -> Self {
+    fn nested(self, kind: &'static str) -> Self {
         Self {
             depth: self.depth + 1,
+            parent: Some(kind),
             ..self
         }
     }
@@ -29,7 +31,7 @@ struct Walker<'a> {
     work: Vec<(Node, Context)>,
     regions: Vec<Region>,
     // Air's binary tree follows R precedence. Runs follow source order.
-    logical_groups: Vec<(usize, Vec<Token>)>,
+    logical_groups: Vec<(Context, Vec<Token>)>,
 }
 
 pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>> {
@@ -40,6 +42,8 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
             name: "<script>".into(),
             at: Position { line: 1, column: 1 },
             enclosing: None,
+            lines: lines.source.lines().count(),
+            max_depth: 0,
             score: 0,
             contributions: Vec::new(),
         }],
@@ -67,13 +71,21 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
 }
 
 impl Walker<'_> {
-    fn add(&mut self, region: usize, token: Token, kind: &'static str, points: usize) {
+    fn add(&mut self, ctx: Context, token: Token, kind: &'static str, points: usize) {
         let at = self
             .lines
             .position(token.text_trimmed_range().start().into());
-        self.regions[region]
-            .contributions
-            .push(Contribution { at, kind, points });
+        let region = &mut self.regions[ctx.region];
+        if !matches!(kind, "&&" | "||" | "recursion") {
+            region.max_depth = region.max_depth.max(ctx.depth + 1);
+        }
+        region.contributions.push(Contribution {
+            at,
+            kind,
+            points,
+            depth: ctx.depth,
+            parent: ctx.parent,
+        });
     }
 
     fn push(&mut self, expr: Expr, ctx: Context) {
@@ -101,6 +113,13 @@ impl Walker<'_> {
                     name: binding(&node).unwrap_or_else(|| "<anonymous>".into()),
                     at,
                     enclosing,
+                    lines: self
+                        .lines
+                        .position(node.text_trimmed_range().end().into())
+                        .line
+                        - at.line
+                        + 1,
+                    max_depth: 0,
                     score: 0,
                     contributions: Vec::new(),
                 });
@@ -113,35 +132,38 @@ impl Walker<'_> {
                     .parent()
                     .is_some_and(|p| RElseClause::can_cast(p.kind()));
                 if ladder {
-                    self.add(ctx.region, branch.if_token()?, "else if", 1);
+                    self.add(ctx, branch.if_token()?, "else if", 1);
                 } else {
-                    self.add(ctx.region, branch.if_token()?, "if", cost);
+                    self.add(ctx, branch.if_token()?, "if", cost);
                 }
                 self.push(branch.condition()?, ctx);
-                self.push(branch.consequence()?, ctx.nested());
+                self.push(
+                    branch.consequence()?,
+                    ctx.nested(if ladder { "else if" } else { "if" }),
+                );
                 if let Some(clause) = branch.else_clause() {
                     let alternative = clause.alternative()?;
                     if matches!(alternative, Expr::RIfStatement(_)) {
                         self.push(alternative, ctx);
                     } else {
-                        self.add(ctx.region, clause.else_token()?, "else", 1);
-                        self.push(alternative, ctx.nested());
+                        self.add(ctx, clause.else_token()?, "else", 1);
+                        self.push(alternative, ctx.nested("else"));
                     }
                 }
             }
             Some(Expr::RWhileStatement(loop_)) => {
-                self.add(ctx.region, loop_.while_token()?, "while", cost);
+                self.add(ctx, loop_.while_token()?, "while", cost);
                 self.push(loop_.condition()?, ctx);
-                self.push(loop_.body()?, ctx.nested());
+                self.push(loop_.body()?, ctx.nested("while"));
             }
             Some(Expr::RForStatement(loop_)) => {
-                self.add(ctx.region, loop_.for_token()?, "for", cost);
+                self.add(ctx, loop_.for_token()?, "for", cost);
                 self.push(loop_.sequence()?, ctx);
-                self.push(loop_.body()?, ctx.nested());
+                self.push(loop_.body()?, ctx.nested("for"));
             }
             Some(Expr::RRepeatStatement(loop_)) => {
-                self.add(ctx.region, loop_.repeat_token()?, "repeat", cost);
-                self.push(loop_.body()?, ctx.nested());
+                self.add(ctx, loop_.repeat_token()?, "repeat", cost);
+                self.push(loop_.body()?, ctx.nested("repeat"));
             }
             Some(Expr::RCall(call)) => self.call(call, ctx)?,
             Some(Expr::RParenthesizedExpression(group)) => self.push(group.body()?, incoming),
@@ -150,7 +172,7 @@ impl Walker<'_> {
                 let mut child = ctx;
                 if matches!(token.text_trimmed(), "&&" | "||") {
                     let group = incoming.logic.unwrap_or_else(|| {
-                        self.logical_groups.push((ctx.region, Vec::new()));
+                        self.logical_groups.push((ctx, Vec::new()));
                         self.logical_groups.len() - 1
                     });
                     self.logical_groups[group].1.push(token);
@@ -165,7 +187,7 @@ impl Walker<'_> {
     }
 
     fn finish_logic(&mut self) {
-        for (region, mut tokens) in std::mem::take(&mut self.logical_groups) {
+        for (ctx, mut tokens) in std::mem::take(&mut self.logical_groups) {
             tokens.sort_by_key(|token| token.text_trimmed_range().start());
             let mut last = "";
             for token in tokens {
@@ -175,7 +197,7 @@ impl Walker<'_> {
                     "||"
                 };
                 if kind != last {
-                    self.add(region, token, kind, 1);
+                    self.add(ctx, token, kind, 1);
                     last = kind;
                 }
             }
