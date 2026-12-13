@@ -21,7 +21,7 @@ Choose one of the following installation methods.
 
 ```r
 # R console
-source("https://raw.githubusercontent.com/lukakoning/knalr/ac34a8859d11837393dfe8f75370b1386ef4817b/install.R")
+source("https://raw.githubusercontent.com/lukakoning/knalr/main/install.R")
 ```
 
 ```powershell

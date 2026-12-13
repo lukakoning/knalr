@@ -94,7 +94,7 @@ run `uv tool uninstall knalr`.
 You can also install knalr directly from R.
 
 ```r
-source("https://raw.githubusercontent.com/lukakoning/knalr/ac34a8859d11837393dfe8f75370b1386ef4817b/install.R")
+source("https://raw.githubusercontent.com/lukakoning/knalr/main/install.R")
 ```
 
 The [R installer](../install.R) uses base R on R 4.5 or newer. On older versions, run
