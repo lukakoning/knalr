@@ -1,0 +1,24 @@
+# Publishing a CLI release
+
+Use the GitHub CLI signed in to `lukakoning/knalr` and Python 3.9 or newer.
+Release the same executables that passed CI.
+
+1. Update the version in Cargo.toml and Cargo.lock. Push to main and wait
+   for all four jobs to pass. Copy the run ID from the Actions URL.
+2. Run `python .github/prepare-release.py RUN_ID 0.3.0`, substituting the
+   actual version. The script accepts only a successful push to main. It
+   checks GitHub's archive digests and each executable's SHA-256 checksum
+   before writing a fresh directory under `target/`.
+3. Check that the printed commit is the one you intend to release and the
+   tag is unused. Draft the release with that full commit SHA. For example,
+   in a shell that expands wildcards, run
+
+   ```sh
+   gh release create v0.3.0 target/knalr-0.3.0/* --draft --target COMMIT_SHA \
+     --title "knalr 0.3.0" --notes-file release-notes.md
+   ```
+
+4. Verify the draft points to the right commit and contains three binaries
+   and `SHA256SUMS`. Publish it with `gh release edit v0.3.0 --draft=false`.
+   Download the assets again and check them against the local hashes.
+   Never replace published binaries in place. Use a new version for fixes.
