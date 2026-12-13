@@ -40,7 +40,7 @@ fn run(name: &str, source: &str, explain: bool) -> String {
 #[test]
 fn guides_quote_real_output_and_show_the_effect_of_each_rewrite() {
     for (page, files) in [
-        (include_str!("../README.md"), &[("days.R", 0, false)][..]),
+        (include_str!("../README.md"), &[("sales.R", 9, false)][..]),
         (
             include_str!("../docs/checks.md"),
             &[

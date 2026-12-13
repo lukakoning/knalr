@@ -171,18 +171,11 @@ still return `NA`, and negative prices still raise an error.
 
 ## Read a pull request
 
-A reviewer might see this excerpt from a pull request.
-
-```text
-R/import.R:12:15  read_batch  [Increased]
-  Cognitive complexity 13 -> 17 exceeds the limit of 15  (30 lines, depth 4)
-  28 | if (is.na(row$id)) next
-     | ^^ +4  if inside if at 27:7  [new]
-```
-
-Start at line 28. Could a bad row be handled before the other checks?
-`[new]` marks the largest extra cost. knalr matches unchanged lines first.
-Several branches can have the same cost, so check the surrounding code too.
+In the [sales import example](setup.md#review-an-agents-edits), adding the
+store filter increases the score from 12 to 16. The Git report marks the
+new `if` on line 7 with `[new]`. It adds four points, the same as the
+existing check for an empty data frame. This helps you tell which line
+changed when several lines contribute equally to the score.
 
 | Change | Result |
 | --- | --- |
@@ -199,5 +192,5 @@ Several branches can have the same cost, so check the surrounding code too.
 
 knalr cannot tell whether a calculation is correct, a fallback is appropriate
 or two pieces of logic are duplicates. Keep tests for those behaviors.
-See the [weekday example](../README.md#example) or the
+See the [sales example](../README.md#reading-monthly-sales-files) or the
 [full scoring rules](scoring.md).

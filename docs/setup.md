@@ -189,31 +189,28 @@ usage. Errors take precedence.
 
 ## Review an agent's edits
 
-Suppose you ask an agent to split “Weekend” into “Sat” and “Sun” in
-[`day_name()`](../README.md#example).
-Before editing, record the output of `git rev-parse HEAD` and
+Suppose you want to add the `stores` argument to
+[`read_sales()`](../README.md#reading-monthly-sales-files).
+Before the agent starts, record the output of `git rev-parse HEAD` and
 `knalr check --base HEAD`. If you already have local changes, save the
-starting diff and note untracked files too. The review will include earlier
-edits to your working tree.
+starting diff and note untracked files too.
 
 After the edit, run `knalr check --base START` with that commit ID in place
-of `START`. This still works if the agent has made intermediate commits.
-Here are the key lines from that review.
+of `START`. This includes any intermediate commits the agent made. For the
+monthly sales example, the report starts with these lines.
 
 ```text
-days.R:1:13  day_name  [Increased]
-  Cognitive complexity 15 -> 21 exceeds the limit of 15  (13 lines, depth 6)
-  …
-  7 |     ifelse(day == 6, "Sat", "Sun")
-    |     ^^^^^^ +6  ifelse inside ifelse at 6:11  [new]
+sales.R:1:15  read_sales  [Increased]
+  Cognitive complexity 12 -> 16 exceeds the limit of 15  (22 lines, depth 4)
+   6 | if ("store" %in% names(x)) {
+     | ^^ +3  if inside if at 4:5
+   7 |   if (!is.null(stores)) {
+     |   ^^ +4  if inside if at 6:7  [new]
 ```
 
-The new decision costs six points because five earlier choices are still
-in play. Ask the agent to try a lookup and test all seven days, missing
-values and any inputs your function promises to handle. With the lookup
-the score drops to 0. If the results change unexpectedly, keep the correct
-version and explain the trade-off. Avoid splitting up a function just to
-pass the check.
+The new filter brings the score above 15. After the rewrite with `next`,
+the score is 9 and the finding disappears. Check that omitting `stores`
+still imports all stores and that missing files still give a warning.
 
 When other edits share the same function, use the diff to tell whose
 changes caused the increase. knalr compares snapshots and cannot assign

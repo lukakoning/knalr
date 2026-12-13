@@ -58,60 +58,85 @@ With [`--base HEAD`](docs/setup.md#review-an-agents-edits), knalr compares
 your R code with the last commit. It reports functions with a cognitive
 complexity score above 15 if they're new or their score has increased.
 
-### Example
+### Reading monthly sales files
 
-Suppose you have a function in `days.R` which labels days 1 to 5 as
-Monday to Friday and both days 6 and 7 as "Weekend". You ask your coding
-agent to distinguish between Saturday and Sunday. It adds another
-`ifelse()` to the function.
+Suppose you have a function in `sales.R` that combines monthly CSV files.
+It skips missing files and files without a `store` column, with a warning
+in either case. You ask a coding agent to add an optional `stores` argument
+so you can import sales for a selection of stores.
 
 ```r
-day_name <- function(day) {
-  ifelse(day == 1, "Mon",
-    ifelse(day == 2, "Tue",
-      ifelse(day == 3, "Wed",
-        ifelse(day == 4, "Thu",
-          ifelse(day == 5, "Fri",
-            ifelse(day == 6, "Sat", "Sun")
-          )
-        )
-      )
-    )
-  )
+read_sales <- function(files, stores = NULL) {
+  sales <- list()
+  for (path in files) {
+    if (file.exists(path)) {
+      x <- read.csv(path)
+      if ("store" %in% names(x)) {
+        if (!is.null(stores)) {
+          x <- x[x$store %in% stores, , drop = FALSE]
+        }
+        if (nrow(x) > 0) {
+          x$source <- basename(path)
+          sales[[path]] <- x
+        }
+      } else {
+        warning("Missing store column in ", path)
+      }
+    } else {
+      warning("File not found: ", path)
+    }
+  }
+  dplyr::bind_rows(sales)
 }
 ```
 
-Running `knalr check days.R` gives the following report.
+Running `knalr check sales.R` gives the following report.
 
 ```text
-days.R:1:13  day_name
-  Cognitive complexity 21 exceeds the limit of 15  (13 lines, depth 6)
-  5 | ifelse(day == 4, "Thu",
-    | ^^^^^^ +4  ifelse inside ifelse at 4:7
-  6 |   ifelse(day == 5, "Fri",
-    |   ^^^^^^ +5  ifelse inside ifelse at 5:9
-  7 |     ifelse(day == 6, "Sat", "Sun")
-    |     ^^^^^^ +6  ifelse inside ifelse at 6:11
-  … 3 more (use --explain)
-  Tip  Try a flat case_when() or a lookup table. Check missing values and result types.
+sales.R:1:15  read_sales
+  Cognitive complexity 16 exceeds the limit of 15  (22 lines, depth 4)
+   6 | if ("store" %in% names(x)) {
+     | ^^ +3  if inside if at 4:5
+   7 |   if (!is.null(stores)) {
+     |   ^^ +4  if inside if at 6:7
+     | …
+  10 |   if (nrow(x) > 0) {
+     |   ^^ +4  if inside if at 6:7
+  … 4 more (use --explain)
 ```
 
-The additional `ifelse()` brings the score from 15 to 21. It adds 6
-points because you have to keep track of the five preceding conditions
-to understand when it applies.
-
-In R you can use the day numbers to index a vector of weekday names.
+The filter on line 7 adds four points because it sits inside a loop and
+two other `if` statements. With `next`, you can warn and skip to the
+next file as soon as a check fails. The store filter then only needs
+to be inside the loop.
 
 ```r
-day_name <- function(day) {
-  labels <- c("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-  labels[day]
+read_sales <- function(files, stores = NULL) {
+  sales <- list()
+  for (path in files) {
+    if (!file.exists(path)) {
+      warning("File not found: ", path)
+      next
+    }
+
+    x <- read.csv(path)
+    if (!"store" %in% names(x)) {
+      warning("Missing store column in ", path)
+      next
+    }
+
+    if (!is.null(stores)) x <- x[x$store %in% stores, , drop = FALSE]
+    if (nrow(x) == 0) next
+
+    x$source <- basename(path)
+    sales[[path]] <- x
+  }
+  dplyr::bind_rows(sales)
 }
 ```
 
-Both versions give the same result for `day_name(1:7)`. The second scores 0.
-For other inputs they can differ, e.g. `day_name(8)` now returns `NA`
-instead of `"Sun"`. See [more R examples](docs/checks.md).
+Both versions have 22 lines. The score drops from 16 to 9.
+See [more R examples](docs/checks.md).
 
 ## GitHub Actions
 
@@ -134,9 +159,9 @@ warning for new or increased scores above 15. You can also use
 cyclomatic complexity, which gives an indication of the number of paths
 through a function. knalr gives more weight to nested conditions and loops.
 
-For example, replacing [six nested `if` statements](docs/research/evaluation/patterns.R#L4-L14)
-with early returns lowered the knalr score from 21 to 6. The score in
-Jarl 0.7.1 went up from 7 to 13, as Jarl also counts the extra returns.
+Jarl 0.7.1 gives both versions of [`read_sales()`](#reading-monthly-sales-files)
+a score of 10. Both check the same conditions. The difference in the
+knalr scores (16 and 9) reflects how those checks are nested.
 
 See the [scoring rules](docs/scoring.md) and the
 [comparison across 30 R packages](docs/research/evaluation/README.md).
