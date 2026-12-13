@@ -6,11 +6,14 @@ use ignore::{DirEntry, WalkBuilder};
 use knalr::{AnalysisError, Region, analyze};
 use serde::Serialize;
 
+use crate::output;
+
 #[derive(Serialize)]
 pub struct Report {
     schema_version: u8,
     pub max_complexity: usize,
     pub above_limit: usize,
+    pub files_scored: usize,
     pub files: Vec<FileScore>,
     pub errors: Vec<Failure>,
 }
@@ -40,7 +43,7 @@ impl Failure {
     }
 }
 
-pub fn check(paths: &[PathBuf], max_complexity: usize) -> Report {
+pub fn check(paths: &[PathBuf], max_complexity: usize, explain: bool) -> Report {
     let mut errors = Vec::new();
     let mut sources = BTreeMap::new();
     for root in paths {
@@ -87,6 +90,8 @@ pub fn check(paths: &[PathBuf], max_complexity: usize) -> Report {
         errors.push(Failure::new(&paths[0], "no R source files found"));
     }
     let mut files = Vec::new();
+    let mut files_scored = 0;
+    let mut above_limit = 0;
     for path in sources.into_values() {
         let source = match fs::read_to_string(&path) {
             Ok(source) => source,
@@ -96,7 +101,21 @@ pub fn check(paths: &[PathBuf], max_complexity: usize) -> Report {
             }
         };
         match analyze(&source) {
-            Ok(regions) => files.push(FileScore { path, regions }),
+            Ok(mut regions) => {
+                files_scored += 1;
+                regions.retain_mut(|region| {
+                    let finding = region.score > max_complexity;
+                    if !finding && !explain {
+                        return false;
+                    }
+                    above_limit += usize::from(finding);
+                    output::prepare(region, explain, finding, None);
+                    true
+                });
+                if !regions.is_empty() || explain {
+                    files.push(FileScore { path, regions });
+                }
+            }
             Err(issue) => errors.push(Failure { path, issue }),
         }
     }
@@ -105,13 +124,9 @@ pub fn check(paths: &[PathBuf], max_complexity: usize) -> Report {
             .cmp(&b.path)
             .then_with(|| a.issue.message.cmp(&b.issue.message))
     });
-    let above_limit = files
-        .iter()
-        .flat_map(|file| &file.regions)
-        .filter(|region| region.score > max_complexity)
-        .count();
     Report {
-        schema_version: 1,
+        schema_version: output::SCHEMA_VERSION,
+        files_scored,
         max_complexity,
         above_limit,
         files,

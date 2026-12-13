@@ -1,4 +1,5 @@
 mod git;
+mod output;
 mod review;
 mod scan;
 
@@ -32,7 +33,7 @@ struct Options {
     #[arg(long, default_value_t = 15)]
     max_complexity: usize,
 
-    /// Show every region and its individual contributions in text mode
+    /// Show all functions and all contributions in source order
     #[arg(long)]
     explain: bool,
 
@@ -52,7 +53,7 @@ struct Options {
     #[arg(long, value_name = "REV", requires = "base")]
     head: Option<String>,
 
-    /// JSON always includes all regions and their contributions
+    /// Choose text or versioned JSON for the same findings
     #[arg(long, value_enum, default_value_t = Format::Text)]
     format: Format,
 }
@@ -75,7 +76,7 @@ fn main() -> ExitCode {
         };
         return review::run(request, &options);
     }
-    let report = scan::check(&options.paths, options.max_complexity);
+    let report = scan::check(&options.paths, options.max_complexity, options.explain);
     let status = if !report.errors.is_empty() {
         2
     } else if options.fail && report.above_limit > 0 {
@@ -110,9 +111,6 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
             for file in &report.files {
                 for region in &file.regions {
                     let exceeded = region.score > report.max_complexity;
-                    if !exceeded && !options.explain {
-                        continue;
-                    }
                     write!(
                         out,
                         "{}:{}:{}  {}  score {}",
@@ -128,22 +126,13 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
                     if exceeded {
                         write!(out, "  [above {}]", report.max_complexity)?;
                     }
-                    writeln!(out)?;
-                    if options.explain {
-                        for point in &region.contributions {
-                            writeln!(
-                                out,
-                                "  {}:{}  +{}  {}",
-                                point.at.line, point.at.column, point.points, point.kind
-                            )?;
-                        }
-                    }
+                    output::details(&mut out, region, None)?;
                 }
             }
             writeln!(
                 out,
                 "Files scored: {}   Above {}: {}   Errors: {}",
-                report.files.len(),
+                report.files_scored,
                 report.max_complexity,
                 report.above_limit,
                 report.errors.len()

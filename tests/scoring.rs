@@ -196,3 +196,12 @@ fn span_and_nesting_describe_the_region_without_adding_charges() {
     let flat = &analyze(&long).unwrap()[0];
     assert_eq!((flat.lines, flat.max_depth, flat.score), (303, 0, 0));
 }
+
+#[test]
+fn long_unicode_lines_still_show_the_scored_token() {
+    let source = format!("f <- function(x) {{ '{}'; if (x) 1 }}", "é".repeat(180));
+    let regions = analyze(&source).unwrap();
+    let line = &regions[0].contributions[0].excerpt;
+    assert!(line.contains("if (x)"));
+    assert!(line.chars().count() <= 100);
+}

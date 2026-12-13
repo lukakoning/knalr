@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use knalr::compare::{Change, Kind, Snapshot, compare};
 use serde::Serialize;
 
-use crate::{Format, Options, git};
+use crate::{Format, Options, git, output};
 
 #[derive(Serialize)]
 struct Review {
@@ -20,7 +20,25 @@ struct Review {
 }
 
 pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
-    let report = review(git::read(request, &options.paths), options.max_complexity);
+    let mut report = review(git::read(request, &options.paths), options.max_complexity);
+    if !options.explain {
+        report
+            .changes
+            .retain(|c| c.regression || c.kind == Kind::Ambiguous);
+    }
+    for change in &mut report.changes {
+        if let Some(item) = &mut change.before {
+            output::prepare(&mut item.region, options.explain, false, None);
+        }
+        if let Some(item) = &mut change.after {
+            output::prepare(
+                &mut item.region,
+                options.explain,
+                change.regression,
+                change.largest_new_contribution.as_ref(),
+            );
+        }
+    }
     let status = if !report.errors.is_empty() {
         2
     } else if options.fail && report.regressions > 0 {
@@ -39,7 +57,7 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
 
 fn review(input: Result<git::Diff, String>, max_complexity: usize) -> Review {
     let mut report = Review {
-        schema_version: 1,
+        schema_version: output::SCHEMA_VERSION,
         base: None,
         head: None,
         max_complexity,
@@ -103,9 +121,6 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
         }
     } else {
         for change in &report.changes {
-            if !change.regression && change.kind != Kind::Ambiguous && !options.explain {
-                continue;
-            }
             let item = change.after.as_ref().or(change.before.as_ref()).unwrap();
             let at = item.region.at;
             let old = change
@@ -128,14 +143,11 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
             if change.regression {
                 write!(out, "  above {}", report.max_complexity)?;
             }
-            writeln!(out)?;
-            if let Some(p) = &change.largest_new_contribution {
-                writeln!(
-                    out,
-                    "  {}:{}  +{}  {}",
-                    p.at.line, p.at.column, p.points, p.kind
-                )?;
-            }
+            output::details(
+                &mut out,
+                &item.region,
+                change.largest_new_contribution.as_ref(),
+            )?;
             if options.explain
                 && change.kind == Kind::Moved
                 && let Some(base) = &change.before

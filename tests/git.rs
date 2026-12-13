@@ -67,6 +67,14 @@ fn staged_analysis_ignores_a_repaired_worktree() {
     repo.git(&["add", FILE]);
     repo.write(FILE, FLAT);
     let result = repo.check(&["R", "--staged", "--fail"], 1);
+    assert_eq!(result["schema_version"], 2);
+    assert_eq!(result["changes"][0]["after"]["max_depth"], 2);
+    assert!(
+        result["changes"][0]["after"]["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("early return")
+    );
     assert_eq!(result["head"], "index");
     assert_eq!(result["regressions"], 1);
     assert_eq!(result["changes"][0]["before"]["score"], 1);
@@ -77,6 +85,14 @@ fn staged_analysis_ignores_a_repaired_worktree() {
     );
     repo.write(FILE, "invalid(");
     repo.check(&["--staged"], 0);
+    let output = Command::new(env!("CARGO_BIN_EXE_knalr"))
+        .current_dir(repo.0.path())
+        .args(["check", "--staged", "--max-complexity", "1"])
+        .output()
+        .unwrap();
+    let report = String::from_utf8(output.stdout).unwrap();
+    assert!(report.contains("if inside if  [new]  | check <- function(x) if (x) if (y) 1"));
+    assert!(!report.contains("invalid("));
     repo.check(&["--base", "HEAD"], 2);
 }
 
@@ -112,9 +128,9 @@ fn untracked_copies_path_limits_and_renames() {
         "added"
     );
     repo.git(&["rm", "-q", FILE]);
-    let report = repo.check(&["--base", "HEAD", "--fail"], 0);
+    let report = repo.check(&["--base", "HEAD", "--fail", "--explain"], 0);
     assert_eq!(report["changes"][0]["kind"], "moved");
-    let staged = repo.check(&["--staged", "--fail"], 0);
+    let staged = repo.check(&["--staged", "--fail", "--explain"], 0);
     assert_eq!(staged["changes"][0]["kind"], "removed");
     assert_eq!(
         Path::new(staged["changes"][0]["before"]["path"].as_str().unwrap()),
@@ -138,7 +154,11 @@ fn legacy_complexity_and_no_r_changes_are_quiet() {
     repo.write("notes.md", "text");
     assert_eq!(repo.check(&["--base", "HEAD"], 0)["files_changed"], 0);
     repo.write(FILE, &format!("# comment\n{NESTED}"));
-    let report = repo.check(&["--base", "HEAD", "--fail"], 0);
+    let report = repo.check(&["--base", "HEAD", "--fail", "--explain"], 0);
+    assert_eq!(
+        repo.check(&["--base", "HEAD", "--fail"], 0)["changes"],
+        serde_json::json!([])
+    );
     assert_eq!(report["changes"][0]["kind"], "unchanged");
 }
 

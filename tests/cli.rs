@@ -41,16 +41,30 @@ fn json_is_deterministic_and_threshold_independent() {
     let scan = |limit| {
         let out = run(
             root,
-            &[".", "R/a.r", "--format", "json", "--max-complexity", limit],
+            &[
+                ".",
+                "R/a.r",
+                "--explain",
+                "--format",
+                "json",
+                "--max-complexity",
+                limit,
+            ],
             0,
         );
         serde_json::from_slice::<Value>(&out.stdout).unwrap()
     };
     let report = scan("0");
-    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["schema_version"], 2);
     assert_eq!(report["files"].as_array().unwrap().len(), 2);
     assert_eq!(report["above_limit"], 1);
-    assert_eq!(report["files"], scan("15")["files"]);
+    let mut files = report["files"].clone();
+    for file in files.as_array_mut().unwrap() {
+        for region in file["regions"].as_array_mut().unwrap() {
+            region.as_object_mut().unwrap().remove("suggestion");
+        }
+    }
+    assert_eq!(files, scan("15")["files"]);
     assert_eq!(report, scan("0"));
 }
 
@@ -105,4 +119,47 @@ fn plain_calls_are_quiet_and_do_not_need_package_metadata() {
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert!(report.get("forwarding").is_none());
     assert_eq!(report["above_limit"], 0);
+}
+
+#[test]
+fn default_report_explains_only_findings_and_caps_source_excerpts() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let long = "é".repeat(130);
+    let source = format!(
+        "easy <- function() 1\nf <- function(x) {{\n{} 1 {} \n}}",
+        format!("ifelse(x, # {long}\n").repeat(6),
+        ", 0)".repeat(6)
+    );
+    fs::write(root.join("test.R"), source).unwrap();
+    fs::write(root.join("other.R"), "plain <- function() 42").unwrap();
+    let out = run(root, &["--fail"], 1);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("score 21  [above 15]  (9 lines, depth 6)"),
+        "{text}"
+    );
+    assert!(text.contains("8:1  +6  ifelse inside ifelse"));
+    assert_eq!(text.matches("  | ").count(), 3);
+    assert!(text.contains("3 more (use --explain)"));
+    assert!(text.contains("case_when()"));
+    assert!(!text.contains("easy"));
+    assert!(!text.contains(&long));
+    assert!(text.contains("Files scored: 2"));
+    let out = run(root, &["--format", "json"], 0);
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["files_scored"], 2);
+    assert_eq!(report["files"].as_array().unwrap().len(), 1);
+    let regions = report["files"][0]["regions"].as_array().unwrap();
+    assert_eq!(regions.len(), 1);
+    let region = &regions[0];
+    assert_eq!(region["contribution_count"], 6);
+    assert_eq!(region["contributions"].as_array().unwrap().len(), 3);
+    assert_eq!(region["contributions"][0]["depth"], 5);
+    assert!(region["contributions"][0].get("excerpt").is_none());
+    assert!(region["suggestion"].as_str().unwrap().contains("case_when"));
+    let all = run(root, &["--explain"], 0);
+    let text = String::from_utf8(all.stdout).unwrap();
+    assert!(text.contains("easy"));
+    assert_eq!(text.matches("  | ").count(), 6);
 }

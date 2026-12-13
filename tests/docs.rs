@@ -42,11 +42,11 @@ fn guides_quote_real_output_and_show_the_effect_of_each_rewrite() {
     for (page, files) in [
         (
             include_str!("../README.md"),
-            [("price.R", Some(2)), ("discount.R", Some(0))],
+            [("price.R", 2, true), ("days.R", 0, false)],
         ),
         (
             include_str!("../docs/checks.md"),
-            [("late.R", Some(0)), ("edit.R", Some(2))],
+            [("late.R", 0, true), ("edit.R", 2, true)],
         ),
     ] {
         let sources: Vec<_> = examples(page, "r")
@@ -60,12 +60,12 @@ fn guides_quote_real_output_and_show_the_effect_of_each_rewrite() {
             "expected before and after examples"
         );
         assert!(reports.len() >= files.len(), "missing sample CLI output");
-        for (i, (name, score)) in files.into_iter().enumerate() {
-            let before = run(name, &sources[2 * i], score.is_some());
+        for (i, (name, score, explain)) in files.into_iter().enumerate() {
+            let before = run(name, &sources[2 * i], explain);
             assert!(before.starts_with(&reports[i]), "{name}: {before}");
             let after = run(name, &sources[2 * i + 1], true);
             assert!(
-                after.contains(&format!("score {}\n", score.unwrap_or(0))),
+                after.contains(&format!("score {score}  (")),
                 "{name}: {after}"
             );
         }

@@ -36,7 +36,11 @@ pub struct Region {
     pub lines: usize,
     pub max_depth: usize,
     pub score: usize,
+    pub contribution_count: usize,
     pub contributions: Vec<Contribution>,
+    /// Optional review guidance populated for findings by the CLI.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -89,12 +93,18 @@ impl<'a> Lines<'a> {
         Self { source, starts }
     }
 
-    fn excerpt(&self, line: usize) -> String {
-        let start = self.starts[line - 1];
-        let end = self.starts.get(line).copied().unwrap_or(self.source.len());
-        let mut chars = self.source[start..end]
-            .trim()
+    fn excerpt(&self, at: Position) -> String {
+        let start = self.starts[at.line - 1];
+        let end = self
+            .starts
+            .get(at.line)
+            .copied()
+            .unwrap_or(self.source.len());
+        let line = self.source[start..end].trim_end();
+        let mut chars = line
             .chars()
+            .skip(at.column.saturating_sub(51))
+            .skip_while(|c| c.is_whitespace())
             .map(|c| if c.is_control() { ' ' } else { c });
         let mut text: String = chars.by_ref().take(100).collect();
         if chars.next().is_some() {

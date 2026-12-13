@@ -45,7 +45,9 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
             lines: lines.source.lines().count(),
             max_depth: 0,
             score: 0,
+            contribution_count: 0,
             contributions: Vec::new(),
+            suggestion: None,
         }],
         logical_groups: Vec::new(),
     };
@@ -64,6 +66,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
         region
             .contributions
             .retain(|p| p.kind != "recursion" || !std::mem::replace(&mut recursive, true));
+        region.contribution_count = region.contributions.len();
         region.score = region.contributions.iter().map(|point| point.points).sum();
     }
     walker.regions.sort_by_key(|region| region.at);
@@ -85,7 +88,7 @@ impl Walker<'_> {
             points,
             depth: ctx.depth,
             parent: ctx.parent,
-            excerpt: self.lines.excerpt(at.line),
+            excerpt: self.lines.excerpt(at),
         });
     }
 
@@ -122,7 +125,9 @@ impl Walker<'_> {
                         + 1,
                     max_depth: 0,
                     score: 0,
+                    contribution_count: 0,
                     contributions: Vec::new(),
+                    suggestion: None,
                 });
                 self.work
                     .push((function.parameters()?.into_syntax(), child));

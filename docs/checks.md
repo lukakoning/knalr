@@ -1,11 +1,15 @@
 # Reading a knalr report
 
-Start with `knalr check R --explain` in a package, or give it a script such
-as `knalr check analysis.R --explain`. A score estimates how many decisions
+Start with `knalr check R` in a package or `knalr check analysis.R` for a script. A score estimates how many decisions
 you have to keep in mind to follow one function. A higher score is a reason
 to read that function more closely.
 
-In `late.R:5:7  +3  if`, the decision starts on line 5, column 7. It adds
+For a finding you see up to three lines and one idea to try. The line count
+includes comments and blank lines. Depth tells you how many decisions or
+loops are nested at the deepest point. Only the score can trigger a finding.
+Use `--explain` to see every point in source order, even below the limit.
+
+In `5:7  +3  if inside if` in the first example, the decision starts on line 5, column 7. It adds
 three points because it sits inside two other decisions or loops.
 
 ## What to look for
@@ -15,12 +19,15 @@ three points because it sits inside two other decisions or loops.
 | A costly `if` deep inside other checks | You have to remember every condition above it. | Handle an empty input or invalid value early. |
 | A loop with several checks inside | The reader has to follow both the iteration and the branches. | See whether a familiar R function already expresses the calculation. |
 | Several `&&` and `\|\|` entries | Switching between “all” and “any” can obscure the rule. | Name the shared condition or express the rule once. |
+| Nested `ifelse()` or `if_else()` calls | Each fallback opens another choice. | Try indexing a vector or laying out the rules with `case_when()`. Test missing values and types. |
+| A `handler` in `tryCatch()` | An error or warning has its own recovery path. | Check for repeated recovery steps. |
 | A high score inside a short function | The work may be inside a callback passed to `lapply()` or `purrr::map()`. | Look at the callback's own line and score. |
 | `<script>` | Decisions occur outside functions. | Check the script's main steps, especially loops that do several jobs. |
 
-The score starts at zero. An `if`, loop or direct `switch()` costs one point
+The score starts at zero. An `if`, loop, `switch()`, `ifelse()`, `if_else()` or
+named `tryCatch()` handler costs one point
 plus the number of enclosing control-flow bodies. Each direct `else if` or
-final `else` costs one. Braces, early returns, ordinary function calls and
+final `else` costs one. Calling a function recursively adds one point once. Braces, early returns, ordinary function calls and
 pipes add nothing on their own. An anonymous function starts a fresh score.
 
 ## Count late deliveries
@@ -43,10 +50,10 @@ count_late <- function(days) {
 The interesting lines from `knalr check late.R --explain` are
 
 ```text
-late.R:1:15  count_late  score 6
-  3:3  +1  for
-  4:5  +2  if
-  5:7  +3  if
+late.R:1:15  count_late  score 6  (9 lines, depth 3)
+  3:3  +1  for  | for (day in days) {
+  4:5  +2  if inside for  | if (!is.na(day)) {
+  5:7  +3  if inside if  | if (day > 0) n <- n + 1L
 ```
 
 In R, `sum()` counts the `TRUE` values in a logical vector. The shorter
@@ -76,11 +83,11 @@ can_edit <- function(owner, admin, active, locked) {
 ```
 
 ```text
-edit.R:1:13  can_edit  score 4
-  2:3  +1  if
-  2:14  +1  &&
-  3:3  +1  if
-  3:14  +1  &&
+edit.R:1:13  can_edit  score 4  (5 lines, depth 1)
+  2:3  +1  if  | if (active && owner && !locked) return(TRUE)
+  2:14  +1  &&  | if (active && owner && !locked) return(TRUE)
+  3:3  +1  if  | if (active && admin && !locked) return(TRUE)
+  3:14  +1  &&  | if (active && admin && !locked) return(TRUE)
 ```
 
 Each uninterrupted run of `&&` or `||` costs one. The report shows where
@@ -99,15 +106,15 @@ R can treat missing values differently in `if` and `&&`.
 
 ## Read a pull request
 
-With a limit of 15, a reviewer might see
+With a limit of 15, a reviewer might see these first two lines
 
 ```text
-R/import.R:12:15  read_batch  13 -> 17  [Increased]  above 15
-  28:9  +4  if
+R/import.R:12:15  read_batch  13 -> 17  [Increased]  above 15  (30 lines, depth 4)
+  28:9  +4  if inside if  [new]  | if (is.na(row$id)) next
 ```
 
 Start at line 28. Could a bad row be handled before the other checks?
-The highlighted point is the largest extra charge of its kind and cost.
+`[new]` marks the largest extra cost. knalr matches unchanged lines first.
 Several branches can have the same cost, so check the surrounding code too.
 
 | Change | Result |

@@ -21,6 +21,11 @@ Findings are advisory by default.
 
 ## Two examples
 
+Start with `knalr check R` for a package or `knalr check analysis.R` for a
+script. The score rises as decisions pile up, especially inside other
+checks. Length and depth help you read a finding. Only the score has a limit.
+knalr reads your code without running or rewriting it.
+
 ### Can we handle the exceptions first?
 
 **Before** · To find the average price, you have to follow three nested
@@ -42,10 +47,10 @@ mean_price <- function(prices) {
 small scores. The first number on each line is the line number in your file.
 
 ```text
-price.R:1:15  mean_price  score 6
-  2:3  +1  if
-  3:5  +2  if
-  4:7  +3  if
+price.R:1:15  mean_price  score 6  (9 lines, depth 3)
+  2:3  +1  if  | if (length(prices) > 0) {
+  3:5  +2  if inside if  | if (!all(is.na(prices))) {
+  4:7  +3  if inside if  | if (any(prices < 0, na.rm = TRUE)) stop("Negative price")
 ```
 
 **After** · Remove missing values once, then handle empty input and negative
@@ -63,38 +68,52 @@ mean_price <- function(prices) {
 The score drops **from 6 to 2**. Check that empty and all-missing inputs
 still return `NA`, and negative prices still raise an error.
 
-### Does this need a whole branch?
+### Could a lookup replace these choices?
 
-**Before** · For a single, non-missing order total, both branches repeat
-the result of the comparison.
+**Before** · Suppose the input contains day numbers from 1 to 7, starting
+on Monday. Each extra `ifelse()` puts the next choice one level deeper.
 
 ```r
-has_discount <- function(amount) {
-  if (amount >= 100) {
-    return(TRUE)
-  } else {
-    return(FALSE)
-  }
+day_name <- function(day) {
+  ifelse(day == 1, "Mon",
+    ifelse(day == 2, "Tue",
+      ifelse(day == 3, "Wed",
+        ifelse(day == 4, "Thu",
+          ifelse(day == 5, "Fri",
+            ifelse(day == 6, "Sat", "Sun")
+          )
+        )
+      )
+    )
+  )
 }
 ```
 
-**What knalr reports** · Run `knalr check discount.R --explain`.
+**What knalr reports** · Run `knalr check days.R`. Six decisions cost
+1 + 2 + 3 + 4 + 5 + 6. The default report shows the three biggest costs.
 
 ```text
-discount.R:1:17  has_discount  score 2
-  2:3  +1  if
-  4:5  +1  else
+days.R:1:13  day_name  score 21  [above 15]  (13 lines, depth 6)
+  7:13  +6  ifelse inside ifelse  | ifelse(day == 6, "Sat", "Sun")
+  6:11  +5  ifelse inside ifelse  | ifelse(day == 5, "Fri",
+  5:9  +4  ifelse inside ifelse  | ifelse(day == 4, "Thu",
+  … 3 more (use --explain)
+  Tip  Try a flat case_when() or a lookup table. Check missing values and result types.
 ```
 
-**After** · Return the comparison itself. This scores **0**.
+**After** · Use the day numbers as positions in a vector. This scores **0**.
 
 ```r
-has_discount <- function(amount) amount >= 100
+day_name <- function(day) {
+  labels <- c("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+  labels[day]
+}
 ```
 
-Check the input contract first. The shorter version propagates `NA` and
-accepts vectors, which would change behavior if the old function used
-`if` to reject those inputs. knalr never runs or rewrites your R code.
+Try `day_name(c(7L, 1L, 3L))` with both versions. Both give Sunday, Monday
+and Wednesday. This rewrite assumes a nonempty vector of valid day numbers.
+For instance, 8 used to give Sunday and now gives `NA`. Decide how to handle
+invalid input before making that change.
 
 ## Review a change locally
 

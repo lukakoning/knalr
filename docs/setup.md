@@ -106,7 +106,7 @@ tests for your actual R results.
 
 Combine a command with `--explain` to see every score, `--max-complexity 10`
 to change the limit, `--fail` to enforce it, or `--format json` for an editor,
-agent or CI job. Default text output shows findings and a summary.
+agent or CI job. Both formats show findings and a summary by default.
 
 Directory scans include `.R` and `.r`, respect local ignore files and skip
 hidden entries, symlinks, `renv`, `packrat`, `node_modules` and `target`.
@@ -120,5 +120,27 @@ and never block.
 
 Exit status **0** means the selected policy passed, **1** means an enforced
 score exceeded the limit and **2** means incomplete analysis or invalid
-usage. Errors take precedence. JSON schema version 1 includes one-based
-line and column positions, scores, point contributions and errors. Git reports include matched changes and both snapshot identifiers.
+usage. Errors take precedence.
+
+## JSON for coding agents
+
+Run `knalr check R --format json` or `knalr check --base HEAD --format json`.
+In schema **2**, read `errors` first. The default report omits passing
+functions. Use `--explain` for the full list and all contributions in
+source order, including unchanged functions in changed files.
+
+- For files, read `files_scored`, `above_limit` and `files[].regions[]`.
+- For Git, read `base`, `head`, `regressions` and `changes[]`. Each change
+  includes `before` and `after` where available. Only `regression: true`
+  can fail the limit. Ambiguous matches are for review.
+- A function has `name`, `at` (one-based line and column), `score`, `lines`,
+  `max_depth` and `contribution_count`. A finding includes a `suggestion`.
+  By default `contributions` contains up to three highlights. Git starts
+  with `largest_new_contribution` when available. Use the reported score
+  for the total. The highlights may account for only part of it.
+
+The terminal shows up to 100 characters of a source line. JSON omits these
+excerpts. As with other diagnostics, paths, function names and parser
+messages can still contain text from the project. Clients that previously
+read all regions from schema 1 should add `--explain`. The forwarding
+check and its JSON fields have been removed.
