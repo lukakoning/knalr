@@ -66,6 +66,14 @@ An R package or lintr rule remains attractive for interactive experimentation.
   a file-wide threshold flagged 15 commits. A new-or-worsened rule flagged two.
   Matching covered unique outer bindings by file and name. No one labelled the
   findings as defects. This is the reason to prioritize revision comparisons.
+- The Rust checker revisited the same 30 commits using `--base PARENT --head COMMIT`
+  on `R`. It flagged both original changes plus two definitions outside
+  the original matching scope. The anonymous callback in
+  [BigQuery parameter handling](https://github.com/lukakoning/shinyOAuthDB/commit/8175ee4)
+  went from 22 to 24. The named
+  [OpenSearch method](https://github.com/lukakoning/shinyOAuthDB/commit/557a868)
+  went from 22 to 36. Four flagged commits reflect the broader coverage.
+  The original replay and its results are preserved in the feasibility report.
 - [Complexipy](https://complexipy.com/ai-agents/) caught a staged regression
   with a repaired working tree. Copying a helper, splitting a function and
   swallowing an error still passed the score check. These synthetic cases

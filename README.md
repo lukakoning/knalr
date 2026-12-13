@@ -41,8 +41,41 @@ knalr check R tests --format json --max-complexity 15 --fail
   above the limit returns 1. Incomplete analysis, invalid input and finding
   no R files return 2. Parse errors take precedence over findings.
 
-Git comparisons and a reusable GitHub Action are planned. An absolute
-threshold can flag unchanged code. Start with advisory runs.
+## Review a change
+
+Run these commands from a Git working tree. Paths default to the current
+directory, including its subdirectories.
+
+```sh
+knalr check --staged --fail
+knalr check R --base HEAD --explain
+knalr check --base origin/main --head HEAD --format json
+```
+
+| Mode | Baseline | Candidate |
+| --- | --- | --- |
+| `--staged` | HEAD | Git index only, even if a staged file was edited again |
+| `--base REV` | The specified commit | Working files including untracked R files Git would add |
+| `--base REV --head REV` | Merge base of the revisions | Exact head commit, independent of local edits |
+
+Only changed `.R` and `.r` paths participate. Git determines the file set.
+Both sides use the same scoring rules. A finding requires a **new or
+increased score ending above the limit**. At 15, a rise from 15 to 16
+or from 25 to 26 counts. A drop from 28 to 25 passes. Add `--fail` to
+enforce this policy. No R changes is a successful comparison.
+
+The matcher uses file, enclosing scope and binding or callback role. Unique
+token sequences can identify moves and renames across changed files.
+Renaming and editing a function at once can appear as a removal and addition.
+Ambiguous matches appear for review and never block. The highlighted point
+is the largest extra occurrence of a contribution kind and cost. It may
+share a kind and cost with an existing point.
+
+Use `--explain` for all regions in changed files. JSON provides the baseline
+SHA, head SHA or snapshot type, changes with both sides and their contributions,
+regression flags and errors. Missing commits, unavailable history, unsupported
+file types and malformed R on either side give exit 2. Comparisons require
+Git and an existing base commit. The first version runs `--forwarders` separately.
 
 ## Review argument forwarding
 

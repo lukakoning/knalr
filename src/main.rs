@@ -1,3 +1,5 @@
+mod git;
+mod review;
 mod scan;
 
 use std::io::{self, Write};
@@ -42,6 +44,18 @@ struct Options {
     #[arg(long)]
     forwarders: bool,
 
+    /// Compare HEAD with the exact staged contents, ignoring unstaged edits
+    #[arg(long, conflicts_with_all = ["base", "head", "forwarders"])]
+    staged: bool,
+
+    /// Compare this revision with the working tree, including untracked R files
+    #[arg(long, value_name = "REV", conflicts_with = "forwarders")]
+    base: Option<String>,
+
+    /// Compare the merge base with this exact commit, ignoring local edits
+    #[arg(long, value_name = "REV", requires = "base")]
+    head: Option<String>,
+
     /// JSON always includes all regions and their contributions
     #[arg(long, value_enum, default_value_t = Format::Text)]
     format: Format,
@@ -55,6 +69,16 @@ enum Format {
 
 fn main() -> ExitCode {
     let Command::Check(options) = Cli::parse().command;
+    if options.staged {
+        return review::run(git::Request::Staged, &options);
+    }
+    if let Some(base) = &options.base {
+        let request = match &options.head {
+            Some(head) => git::Request::Revisions { base, head },
+            None => git::Request::Worktree(base),
+        };
+        return review::run(request, &options);
+    }
     let report = scan::check(&options.paths, options.max_complexity, options.forwarders);
     let status = if !report.errors.is_empty() {
         2
