@@ -7,8 +7,14 @@ the R code it reads. The binary works without R, Air or Jarl installed.
 
 ## Try it
 
-This is an early source build. Install a recent stable Rust toolchain
-(1.94 or newer) and Git. From a checkout, run
+Download an early build from a completed
+[main branch CI run](https://github.com/lukakoning/knalr/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush).
+Choose the artifact for your platform. Each archive contains the executable
+and its SHA-256 checksum. After extracting it on Linux or macOS, run
+`chmod +x knalr`. These are development builds.
+
+To build locally, install a recent stable Rust toolchain (1.94 or newer)
+and Git. From a checkout, run
 
 ```sh
 cargo run --locked -- check docs/research/cases.R --max-complexity 3

@@ -25,3 +25,31 @@ jobs:
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - name: Check the published examples
         run: cargo +stable run --locked -- check docs/research/cases.R --max-complexity 6 --fail
+      - name: Build standalone CLI
+        if: github.event_name == 'push'
+        run: cargo +stable build --release --locked
+      - name: Identify the build and checksum the executable
+        id: package
+        if: github.event_name == 'push'
+        shell: python
+        run: |
+          import hashlib, os, pathlib, shutil, subprocess
+
+          binary = pathlib.Path("target/release") / ("knalr.exe" if os.name == "nt" else "knalr")
+          version = subprocess.check_output([binary, "--version"], text=True).split()[1]
+          rust = subprocess.check_output(["rustc", "+stable", "-vV"], text=True)
+          host = next(line.split()[1] for line in rust.splitlines() if line.startswith("host:"))
+          output = pathlib.Path("target/dist")
+          output.mkdir(exist_ok=True)
+          shutil.copy2(binary, output)
+          digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+          (output / "SHA256SUMS").write_bytes(f"{digest}  {binary.name}\n".encode())
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"name=knalr-{version}-{host}", file=out)
+      - name: Upload executable and SHA-256 checksum
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: target/dist/
+          if-no-files-found: error
