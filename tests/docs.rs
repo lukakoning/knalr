@@ -3,11 +3,23 @@
 use std::{fs, process::Command};
 
 fn examples(page: &str, language: &str) -> Vec<String> {
-    let opening = format!("{}{}\n", "```", language);
-    page.split(&opening)
+    let opening = format!("```{language}\n");
+    page.replace("\r\n", "\n")
+        .split(&opening)
         .skip(1)
         .map(|block| block.split_once("\n```").unwrap().0.to_owned())
         .collect()
+}
+
+#[test]
+fn markdown_examples_accept_windows_and_unix_line_endings() {
+    let example = "```r\nprice <- 2\n```\n";
+    for ending in ["\n", "\r\n"] {
+        assert_eq!(
+            examples(&example.replace('\n', ending), "r"),
+            ["price <- 2"]
+        );
+    }
 }
 
 fn run(name: &str, source: &str, explain: bool) -> String {
@@ -42,6 +54,12 @@ fn guides_quote_real_output_and_show_the_effect_of_each_rewrite() {
             .filter(|s| s.contains("<- function("))
             .collect();
         let reports = examples(page, "text");
+        assert_eq!(
+            sources.len(),
+            2 * files.len(),
+            "expected before and after examples"
+        );
+        assert!(reports.len() >= files.len(), "missing sample CLI output");
         for (i, (name, score)) in files.into_iter().enumerate() {
             let before = run(name, &sources[2 * i], score.is_some());
             assert!(before.starts_with(&reports[i]), "{name}: {before}");
