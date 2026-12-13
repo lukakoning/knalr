@@ -17,7 +17,7 @@ fn shared_research_examples() {
             ("alternate", 2),
             ("extract", 1),
             ("helper", 3),
-            ("silence", 0),
+            ("silence", 1),
             ("error", 0),
             ("copied", 3)
         ]
@@ -50,7 +50,7 @@ fn consecutive_logical_runs_follow_source_order() {
         ("a || (b && c) || d", 3),
         ("a && test(b && c) && d", 2),
         ("x & y | z", 0),
-        ("ifelse(x, y, z) |> print()", 0),
+        ("ifelse(x, y, z) |> print()", 1),
     ] {
         assert_eq!(scores(&format!("f = function() {expr}")), [score], "{expr}");
     }
@@ -105,4 +105,76 @@ fn invalid_source_is_never_scored() {
     let error = analyze("f <- function(x) {\n if () 1\n}").unwrap_err();
     assert_eq!(error.at.unwrap().line, 2);
     assert!(!error.message.is_empty());
+}
+
+#[test]
+fn vectorised_branches_count_but_flat_tables_stay_cheap() {
+    assert_eq!(
+        scores(
+            "f <- function(x) ifelse(x,1,ifelse(x,2,ifelse(x,3,ifelse(x,4,ifelse(x,5,ifelse(x,6,7))))))"
+        ),
+        [21]
+    );
+    assert_eq!(scores("base::ifelse(x, dplyr::if_else(y, a, b), z)"), [3]);
+    assert_eq!(
+        scores("if_else(false=if(x) 1, condition=if(y) TRUE, true=2)"),
+        [4]
+    );
+    assert_eq!(scores("f <- function(x) pkg::ifelse(x,1,2)"), [0]);
+    assert_eq!(
+        scores("f <- function(x) dplyr::case_when(x>1 ~ 2, x<0 ~ 0)"),
+        [0]
+    );
+    assert_eq!(scores("base::switch(which, first=1, second=if(x) y)"), [3]);
+}
+
+#[test]
+fn quoted_syntax_is_data_but_substitute_evaluates_its_environment() {
+    for call in [
+        "quote(if(a) if(b) c)",
+        "base::quote(function() if(x) y)",
+        "expression(if(x) 1, if(y) 2)",
+        "alist(x = if(z) TRUE)",
+        "substitute(if(x) 1, list())",
+    ] {
+        assert_eq!(scores(&format!("f <- function() {call}")), [0], "{call}");
+    }
+    assert_eq!(
+        scores("substitute(env=if (x) a else b, expr=if (y) z)"),
+        [2]
+    );
+    assert_eq!(scores("other::quote(if(x) 1)"), [1]);
+    assert_eq!(scores("f <- function(quote) quote(if(x) 1)"), [1]);
+    assert_eq!(scores("f <- function(ifelse) ifelse(x, y, z)"), [0]);
+}
+
+#[test]
+fn recursion_is_one_charge_in_the_directly_assigned_function() {
+    assert_eq!(
+        scores("fib <- function(n) { if (n<2) return(n); fib(n-1) + fib(n-2) }"),
+        [2]
+    );
+    assert_eq!(scores("f <- function(f) f()"), [0]);
+    assert_eq!(scores("list(f=function() f())"), [0]);
+    assert_eq!(scores("f <- function() function() f()"), [0, 0]);
+}
+
+#[test]
+fn named_handlers_are_decisions_and_explicit_closures_reset_depth() {
+    let source = "f <- function() if (x) tryCatch(expr = go(), error = function(e) if (a) 1, warning = warn, finally = done())";
+    assert_eq!(scores(source), [5, 1]);
+}
+
+#[test]
+fn shiny_expressions_versus_explicit_callbacks_and_r6_methods() {
+    let regions = analyze(
+        "server <- function() {
+           shiny::observeEvent(input$x, { if(x) update() })
+           lapply(xs, function(y) if(y) go())
+         }
+         Account <- R6::R6Class('Account',public=list(get=function() if(active) value))",
+    )
+    .unwrap();
+    let actual: Vec<_> = regions.iter().map(|r| (r.name.as_str(), r.score)).collect();
+    assert_eq!(actual, [("server", 1), ("<anonymous>", 1), ("get", 1)]);
 }

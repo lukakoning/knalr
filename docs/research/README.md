@@ -3,7 +3,9 @@
 The December 2026 investigation asked which existing tools could solve the
 problem and what feedback would help a reviewer spot an unhelpful refactor.
 These are exploratory measurements. The original reports include draft CLI
-ideas. The [implementation plan](../plan.md) records the current decisions.
+ideas. Keep the pilot scores as recorded. Under [scoring v2](../scoring.md),
+`silence()` in the shared fixture scores 1 for its error handler.
+The [implementation plan](../plan.md) records the current decisions.
 
 | Material | How to use it |
 | --- | --- |

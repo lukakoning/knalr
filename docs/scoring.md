@@ -1,4 +1,4 @@
-# R cognitive complexity v1
+# R cognitive complexity v2
 
 The unit of review is one function. Each explicit closure starts at zero,
 including `function(...)`, `\(...)`, callbacks and functions defined in
@@ -15,11 +15,13 @@ when comparing results across implementations.
 | `if`, `for`, `while`, `repeat` | 1 + depth | Increase depth only in bodies. Conditions and loop sequences keep the surrounding depth. |
 | Direct `else if` | 1 | Each arm has the depth of the first arm. |
 | Final `else` | 1 | The arm has the depth of the first arm. |
-| Direct `switch(x, ...)` | 1 + depth | Keep the selector at current depth. Nest the arms. |
+| `switch()`, `ifelse()`, `dplyr::if_else()` | 1 + depth | Keep the selector at current depth. Nest the arms. |
+| Named `tryCatch()` handler | 1 + depth | `expr` and `finally` add no handler cost. Explicit callbacks get their own scores. |
+| Direct recursion | 1 per function | Count the first call by the assigned name. |
 | `&&`, `\|\|` | 1 per run | Count consecutive equal operators in source order in one connected logical expression, including parentheses. |
 
 Braces, comments, assignment, a plain function call, `return`, `stop`, `break`,
-`next`, pipes, recursion, vectorised operators and vectorised conditional calls
+`next`, pipes, vectorised `&` and `|` and flat `case_when()` tables
 add no points themselves. Walk expressions within them. A braced `else { if (...) ... }`
 contains a nested decision. Only a direct `else if` continues a ladder.
 A call argument starts a new logical run. A lookup table with many literal
@@ -44,10 +46,20 @@ of 15 a score of 15 passes. The limit is a starting point for calibration.
 The [pilot](research/README.md) measured alert volume, without validating
 a universal threshold.
 
-## Cases to refine before a stable release
+## How R calls are read
 
-Distinguish quoted expressions, formulas and calls that capture code from
-ordinary execution. Resolve aliases, shadowed names, namespace-qualified calls,
-methods and implicit Shiny callbacks conservatively. A syntax-only score cannot
-determine runtime dispatch or evaluation. Version any change that alters the
-meaning of existing scores.
+Six nested `ifelse()` calls in successive alternatives score 21. A single
+`ifelse()` scores 1. An `if` in the test adds a point at the current depth.
+The `size` and `ptype` options of `if_else()` also keep the current depth.
+
+Skip quoted syntax in `quote()`, `expression()`, `alist()` and the expression
+argument of `substitute()`. Inspect the environment argument of `substitute()`.
+Follow other expressions, including formulas and Shiny expressions such as
+`observeEvent()`, in the containing scope. An explicit handler function or
+R6 method starts its own score.
+
+Recognize direct names, including `base::` for base calls and `dplyr::if_else`.
+A same-named parameter of the current function can mask a bare call. Named
+arguments such as `error = function(e) ...` do not establish recursive bindings.
+knalr reads syntax. It cannot reliably resolve aliases, other masked names,
+mutual recursion or which arguments get evaluated at runtime.

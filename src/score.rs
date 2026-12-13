@@ -1,8 +1,10 @@
+mod calls;
+
 use air_r_syntax::{
     AnyRExpression as Expr, RArgument, RBinaryExpression, RElseClause, RParameter,
     RParameterDefault, RSyntaxNode as Node, RSyntaxToken as Token,
 };
-use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
+use biome_rowan::{AstNode, SyntaxResult};
 
 use crate::{Contribution, Lines, Position, Region};
 
@@ -53,6 +55,11 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
     }
     for region in &mut walker.regions {
         region.contributions.sort_by_key(|point| point.at);
+        // Count a direct recursion cycle once at the first recursive call.
+        let mut recursive = false;
+        region
+            .contributions
+            .retain(|p| p.kind != "recursion" || !std::mem::replace(&mut recursive, true));
         region.score = region.contributions.iter().map(|point| point.points).sum();
     }
     walker.regions.sort_by_key(|region| region.at);
@@ -136,16 +143,7 @@ impl Walker<'_> {
                 self.add(ctx.region, loop_.repeat_token()?, "repeat", cost);
                 self.push(loop_.body()?, ctx.nested());
             }
-            Some(Expr::RCall(call)) if call.function()?.syntax().text_trimmed() == "switch" => {
-                if let Some(token) = node.first_token() {
-                    self.add(ctx.region, token, "switch", cost);
-                }
-                for (i, argument) in call.arguments()?.items().iter().enumerate() {
-                    if let Some(value) = argument?.value() {
-                        self.push(value, if i == 0 { ctx } else { ctx.nested() });
-                    }
-                }
-            }
+            Some(Expr::RCall(call)) => self.call(call, ctx)?,
             Some(Expr::RParenthesizedExpression(group)) => self.push(group.body()?, incoming),
             Some(Expr::RBinaryExpression(binary)) => {
                 let token = binary.operator()?;
