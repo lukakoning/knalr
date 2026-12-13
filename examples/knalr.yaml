@@ -14,7 +14,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: lukakoning/knalr@9faf157958e37eb1c6c47d175d02aabe70481249 # 0.3.0
+      - uses: lukakoning/knalr@40c1683cdec576e6fb532ec1a7f5ae415e78149f # CLI 0.3.0
         with:
           max-complexity: '15'
           # Set to 'true' to block new or increased scores above the limit.
