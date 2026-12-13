@@ -215,3 +215,23 @@ fn short_lines_keep_the_call_name_even_when_the_decision_is_near_the_end() {
     assert_eq!(points.len(), 6);
     assert!(points.iter().all(|p| p.excerpt == source));
 }
+
+#[test]
+fn pipes_supply_the_test_or_the_explicitly_selected_arm() {
+    for source in [
+        "x |> ifelse(ifelse(y, 1, 2), 3)",
+        "x %>% ifelse(ifelse(y, 1, 2), 3)",
+        "x %>% ifelse(., ifelse(y, 1, 2), 3)",
+        "x |> dplyr::if_else(false=3, true=ifelse(y, 1, 2))",
+        "x |> switch(ifelse(y, 1, 2), 3)",
+        "ifelse(y,1,2) |> ifelse(test=x, yes=_, no=3)",
+        "ifelse(y,1,2) |> ifelse(test=x, no=3)",
+        "x |> ifelse(test=_, yes=ifelse(y, 1, 2), no=3)",
+        "ifelse(y,1,2) %>% ifelse(x, ., .)",
+    ] {
+        assert_eq!(scores(source), [3], "{source}");
+    }
+    assert_eq!(scores("ifelse(x,1,2) |> ifelse(1,2)"), [2]);
+    assert_eq!(scores("x |> ifelse(ifelse(y,1,2),0) |> print()"), [3]);
+    assert!(scores("ifelse(x,1,2) |> quote()").is_empty());
+}

@@ -5,10 +5,25 @@ use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
 use super::{Context, Expr, RArgument, RBinaryExpression, Walker};
 
+type Pipe = (Expr, &'static str);
+
+struct Argument {
+    name: Option<String>,
+    value: Option<Expr>,
+}
+
 impl Walker<'_> {
-    pub(super) fn call(&mut self, call: RCall, ctx: Context) -> SyntaxResult<()> {
+    pub(super) fn call(
+        &mut self,
+        call: RCall,
+        ctx: Context,
+        pipe: Option<Pipe>,
+    ) -> SyntaxResult<()> {
         let function = call.function()?;
         let Some((package, name)) = callee(&function)? else {
+            if let Some((lhs, _)) = pipe {
+                self.push(lhs, ctx);
+            }
             // A computed callee can itself contain a function or decision.
             self.work.extend(call.syntax().children().map(|n| (n, ctx)));
             return Ok(());
@@ -51,13 +66,21 @@ impl Walker<'_> {
         } else {
             match name.as_str() {
                 "quote" | "expression" | "alist" if base => return Ok(()),
-                "substitute" if base => return self.substitute(call, ctx),
-                "ifelse" if base => return self.conditional(call, ctx, "ifelse", "test"),
-                "if_else" if dplyr => return self.conditional(call, ctx, "if_else", "condition"),
-                "switch" if base => return self.conditional(call, ctx, "switch", "EXPR"),
-                "tryCatch" if base => return self.handlers(call, ctx),
+                "substitute" if base => return self.substitute(call, ctx, pipe),
+                "ifelse" if base => return self.conditional(call, ctx, pipe, "ifelse", "test"),
+                "if_else" if dplyr => {
+                    return self.conditional(call, ctx, pipe, "if_else", "condition");
+                }
+                "switch" if base => return self.conditional(call, ctx, pipe, "switch", "EXPR"),
+
                 _ => {}
             }
+        }
+        if let Some((lhs, _)) = pipe {
+            self.push(lhs, ctx);
+        }
+        if name == "tryCatch" && base && !recursive {
+            return self.handlers(call, ctx);
         }
         self.work.push((call.arguments()?.into_syntax(), ctx));
         Ok(())
@@ -67,20 +90,19 @@ impl Walker<'_> {
         &mut self,
         call: RCall,
         ctx: Context,
+        pipe: Option<Pipe>,
         kind: &'static str,
         selector: &str,
     ) -> SyntaxResult<()> {
         if let Some(token) = call.syntax().first_token() {
             self.add(ctx, token, kind, ctx.depth + 1);
         }
-        let args = call.arguments()?.items();
-        let test = selector_index(&args, selector)?;
-        for (i, arg) in args.iter().enumerate() {
-            let arg = arg?;
-            let label = argument_name(&arg)?;
-            if let Some(value) = arg.value() {
+        let args = arguments(&call, pipe)?;
+        let test = parameter(&args, &[selector], 0);
+        for (i, arg) in args.into_iter().enumerate() {
+            if let Some(value) = arg.value {
                 let metadata =
-                    kind == "if_else" && matches!(label.as_deref(), Some("ptype" | "size"));
+                    kind == "if_else" && matches!(arg.name.as_deref(), Some("ptype" | "size"));
                 self.push(
                     value,
                     if Some(i) == test || metadata {
@@ -95,12 +117,12 @@ impl Walker<'_> {
     }
 
     // Only the expression is captured. substitute() can still evaluate env.
-    fn substitute(&mut self, call: RCall, ctx: Context) -> SyntaxResult<()> {
-        let args = call.arguments()?.items();
-        let quoted = selector_index(&args, "expr")?;
-        for (i, arg) in args.iter().enumerate() {
+    fn substitute(&mut self, call: RCall, ctx: Context, pipe: Option<Pipe>) -> SyntaxResult<()> {
+        let args = arguments(&call, pipe)?;
+        let quoted = parameter(&args, &["expr"], 0);
+        for (i, arg) in args.into_iter().enumerate() {
             if Some(i) != quoted
-                && let Some(value) = arg?.value()
+                && let Some(value) = arg.value
             {
                 self.push(value, ctx);
             }
@@ -150,19 +172,52 @@ fn argument_name(arg: &RArgument) -> SyntaxResult<Option<String>> {
         .transpose()
 }
 
-// R matches explicit names before positional arguments.
-fn selector_index(args: &air_r_syntax::RArgumentList, name: &str) -> SyntaxResult<Option<usize>> {
-    let mut first_unnamed = None;
-    for (i, arg) in args.iter().enumerate() {
-        let label = argument_name(&arg?)?;
-        if label.as_deref() == Some(name) {
-            return Ok(Some(i));
+// Represent the implicit input as an argument before matching named formals.
+// A direct placeholder takes its place. Nested magrittr dots still imply
+// a first argument. Visit the left side only once even for repeated dots.
+fn arguments(call: &RCall, mut pipe: Option<Pipe>) -> SyntaxResult<Vec<Argument>> {
+    let mut args = Vec::new();
+    for arg in call.arguments()?.items().iter() {
+        let arg = arg?;
+        let mut value = arg.value();
+        if let Some((_, marker)) = &pipe
+            && value
+                .as_ref()
+                .is_some_and(|v| v.syntax().text_trimmed() == *marker)
+        {
+            value = pipe.take().map(|(lhs, _)| lhs);
         }
-        if label.is_none() && first_unnamed.is_none() {
-            first_unnamed = Some(i);
-        }
+        args.push(Argument {
+            name: argument_name(&arg)?,
+            value,
+        });
     }
-    Ok(first_unnamed)
+    if let Some((lhs, _)) = pipe {
+        args.insert(
+            0,
+            Argument {
+                name: None,
+                value: Some(lhs),
+            },
+        );
+    }
+    Ok(args)
+}
+
+// Match exact names before assigning the remaining positional arguments.
+fn parameter(args: &[Argument], formals: &[&str], target: usize) -> Option<usize> {
+    let named = |name: &str| args.iter().position(|a| a.name.as_deref() == Some(name));
+    named(formals[target]).or_else(|| {
+        let skip = formals[..target]
+            .iter()
+            .filter(|n| named(n).is_none())
+            .count();
+        args.iter()
+            .enumerate()
+            .filter(|(_, a)| a.name.is_none())
+            .nth(skip)
+            .map(|(i, _)| i)
+    })
 }
 
 fn has_parameter(function: &RFunctionDefinition, name: &str) -> bool {

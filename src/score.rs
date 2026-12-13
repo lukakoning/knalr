@@ -171,10 +171,16 @@ impl Walker<'_> {
                 self.add(ctx, loop_.repeat_token()?, "repeat", cost);
                 self.push(loop_.body()?, ctx.nested("repeat"));
             }
-            Some(Expr::RCall(call)) => self.call(call, ctx)?,
+            Some(Expr::RCall(call)) => self.call(call, ctx, None)?,
             Some(Expr::RParenthesizedExpression(group)) => self.push(group.body()?, incoming),
             Some(Expr::RBinaryExpression(binary)) => {
                 let token = binary.operator()?;
+                if let marker @ ("|>" | "%>%") = token.text_trimmed()
+                    && let Expr::RCall(call) = binary.right()?
+                {
+                    let placeholder = if marker == "|>" { "_" } else { "." };
+                    return self.call(call, ctx, Some((binary.left()?, placeholder)));
+                }
                 let mut child = ctx;
                 if matches!(token.text_trimmed(), "&&" | "||") {
                     let group = incoming.logic.unwrap_or_else(|| {

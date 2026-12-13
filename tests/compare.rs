@@ -95,3 +95,13 @@ fn inserted_guard_is_highlighted_even_if_an_old_one_has_the_same_cost() {
     assert_eq!(point.excerpt, "if (is.null(x)) return(0)");
     assert!(!serde_json::to_string(&change).unwrap().contains("is.null"));
 }
+
+#[test]
+fn pipe_rewrite_does_not_change_the_gate() {
+    let direct = "f <- function() if (active && ready) if (valid) ifelse(x, ifelse(y, ifelse(z, 1, 0), 0), 0)";
+    let pipe = direct.replace("ifelse(x, ", "x |> ifelse(");
+    let change = diff(&pipe, direct, 15).pop().unwrap();
+    assert_eq!(change.before.unwrap().region.score, 16);
+    assert_eq!(change.after.unwrap().region.score, 16);
+    assert!(!change.regression);
+}

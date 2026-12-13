@@ -1,4 +1,4 @@
-# R cognitive complexity v2
+# R cognitive complexity v3
 
 The unit of review is one function. Each explicit closure starts at zero,
 including `function(...)`, `\(...)`, callbacks and functions defined in
@@ -52,6 +52,12 @@ The [pilot](research/README.md) measured alert volume, without validating
 a universal threshold.
 
 ## How R calls are read
+
+For direct calls with `|>` or `%>%`, match the pipe input as the first
+positional argument unless a direct `_` or `.` placeholder supplies it
+elsewhere. Match explicit argument names first. Count a piped expression
+once. This covers simple argument placement, without simulating arbitrary
+magrittr expressions.
 
 Six nested `ifelse()` calls in successive alternatives score 21. A single
 `ifelse()` scores 1. An `if` in the test adds a point at the current depth.
