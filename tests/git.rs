@@ -151,3 +151,13 @@ fn reviews_do_not_need_a_package_index() {
     assert_eq!(report["regressions"], 1);
     assert!(report.get("forwarding").is_none());
 }
+
+#[test]
+fn callback_regression_reaches_the_gate_with_a_second_lapply_in_scope() {
+    let repo = Repo::new("lapply(xs, function(x) if (x) 1)\nlapply(ys, function(x) 1)");
+    repo.write(FILE,"lapply(xs, function(x) if (a) if (b) if (c) if (d) if (e) if (f) 1)\nlapply(ys, function(x) 1)");
+    let report = repo.check(&["--base", "HEAD", "--fail"], 1);
+    assert_eq!(report["regressions"], 1);
+    assert_eq!(report["changes"][0]["before"]["score"], 1);
+    assert_eq!(report["changes"][0]["after"]["score"], 21);
+}

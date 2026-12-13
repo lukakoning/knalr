@@ -2,8 +2,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use air_r_syntax::{RArgument, RCall, RFunctionDefinition, RSyntaxNode};
-use biome_rowan::{AstNode, Direction};
+use air_r_syntax::{RArgument, RBinaryExpression, RCall, RFunctionDefinition, RSyntaxNode};
+use biome_rowan::{AstNode, AstSeparatedList, Direction};
 use serde::Serialize;
 
 use crate::{AnalysisError, Contribution, Region, parse, score_file};
@@ -23,6 +23,7 @@ pub struct Located {
 struct Entry {
     item: Located,
     scope: Vec<String>,
+    site: Vec<String>,
     syntax: String,
 }
 
@@ -64,11 +65,16 @@ impl Snapshot {
             })
             .collect();
         let mut scopes = BTreeMap::new();
+        let mut sites = BTreeMap::new();
         // Scores are ordered by source position, with each parent before its children.
         for region in regions {
             let mut scope: Vec<String> = region
                 .enclosing
                 .and_then(|at| scopes.get(&at).cloned())
+                .unwrap_or_default();
+            let mut site: Vec<String> = region
+                .enclosing
+                .and_then(|at| sites.get(&at).cloned())
                 .unwrap_or_default();
             let syntax = if region.name == "<script>" {
                 scope.push(region.name.clone());
@@ -76,6 +82,8 @@ impl Snapshot {
             } else {
                 let node = &definitions[&region.at];
                 scope.push(role(node, &region.name));
+                site.extend(call_site(node));
+                sites.insert(region.at, site.clone());
                 scopes.insert(region.at, scope.clone());
                 normalized(node)
             };
@@ -85,6 +93,7 @@ impl Snapshot {
                     region,
                 },
                 scope,
+                site,
                 syntax,
             });
         }
@@ -100,6 +109,39 @@ fn role(node: &RSyntaxNode, name: &str) -> String {
         return format!("{}::{name}", normalized(callee.syntax()));
     }
     name.into()
+}
+
+// Distinguish callbacks by their surroundings, never by file order. For
+// instance, in a <- lapply(xs, function(x) ...), both a and xs are useful
+// anchors. Ignore sibling function bodies so editing one doesn't rename another.
+fn call_site(node: &RSyntaxNode) -> Vec<String> {
+    let mut keys = Vec::new();
+    for parent in node.ancestors().skip(1) {
+        if RFunctionDefinition::can_cast(parent.kind()) {
+            break;
+        }
+        if let Some(binary) = RBinaryExpression::cast(parent.clone())
+            && let Ok(op) = binary.operator()
+            && matches!(op.text_trimmed(), "<-" | "<<-" | "=")
+            && let Ok(lhs) = binary.left()
+        {
+            keys.push(format!("bind:{}", normalized(lhs.syntax())));
+            break;
+        }
+        if let Some(call) = RCall::cast(parent)
+            && let (Ok(callee), Ok(args)) = (call.function(), call.arguments())
+        {
+            keys.push(format!("call:{}", normalized(callee.syntax())));
+            for arg in args.items().iter().flatten() {
+                if let Some(value) = arg.value()
+                    && (value.as_r_identifier().is_some() || value.as_any_r_value().is_some())
+                {
+                    keys.push(normalized(arg.syntax()));
+                }
+            }
+        }
+    }
+    keys
 }
 
 // Exact, length-delimited tokens avoid treating comments or indentation as an
@@ -162,16 +204,21 @@ pub fn compare(base: Snapshot, head: Snapshot, limit: usize) -> Vec<Change> {
     let mut changes = Vec::new();
     let mut uncertain_old = BTreeSet::new();
     let mut uncertain_new = BTreeSet::new();
-    for pass in 0..3 {
+    // Remove exact siblings before retrying the broader role. If only one
+    // old and one new callback remain, there is now a unique match.
+    for pass in 0..4 {
         let matches = match pass {
-            0 => match_unique(&old, &new, |e| (&e.item.path, &e.scope)),
+            0 => match_unique(&old, &new, |e| (&e.item.path, &e.scope, &e.site)),
             1 => match_unique(&old, &new, |e| (&e.item.path, &e.scope, &e.syntax)),
+            2 => match_unique(&old, &new, |e| (&e.item.path, &e.scope)),
             _ => match_unique(&old, &new, |e| {
                 (e.item.region.name == "<script>", &e.syntax)
             }),
         };
-        uncertain_old.extend(matches.uncertain_old);
-        uncertain_new.extend(matches.uncertain_new);
+        if pass >= 2 {
+            uncertain_old.extend(matches.uncertain_old);
+            uncertain_new.extend(matches.uncertain_new);
+        }
         for (i, j) in matches.pairs {
             let a = old[i].take().unwrap();
             let b = new[j].take().unwrap();

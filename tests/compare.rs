@@ -62,3 +62,25 @@ fn duplicate_names_are_reviewed_without_guessing_by_line() {
             .all(|c| c.kind == Kind::Ambiguous && !c.regression)
     );
 }
+
+#[test]
+fn same_call_with_one_unchanged_sibling_leaves_one_unambiguous_match() {
+    let old = "lapply(xs, function(x) if (x) 1)\nlapply(xs, function(x) 2)";
+    let new = "lapply(xs, function(x) 2)\nlapply(xs, function(x) if(x) if(y) if(z) 1)";
+    let changes = diff(old, new, 4);
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[0].kind, Kind::Unchanged);
+    assert!(changes[1].regression);
+    assert_eq!(changes[1].before.as_ref().unwrap().region.score, 1);
+}
+
+#[test]
+fn identical_callback_bodies_can_be_disambiguated_by_their_callers() {
+    let old = "lapply(first, function(x) 1)\nlapply(second, function(x) 1)";
+    let new = "lapply(second, function(x) if(x) 1)\nlapply(first, function(x) if(x) if(y) 1)";
+    let changes = diff(old, new, 1);
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[0].before.as_ref().unwrap().region.at.line, 2);
+    assert_eq!(changes[1].before.as_ref().unwrap().region.at.line, 1);
+    assert!(changes[1].regression);
+}
