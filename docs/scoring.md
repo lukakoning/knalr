@@ -19,9 +19,10 @@ when comparing results across implementations.
 | Named `tryCatch()` handler | 1 + depth | `expr` and `finally` add no handler cost. Explicit callbacks get their own scores. |
 | Direct recursion | 1 per function | Count the first call by the assigned name. |
 | `&&`, `\|\|` | 1 per run | Count consecutive equal operators in source order in one connected logical expression, including parentheses. |
+| `&`, `\|` | 1 per run if mixed | Count only expressions that combine both operators. A sequence of just one kind is free. |
 
 Braces, comments, assignment, a plain function call, `return`, `stop`, `break`,
-`next`, pipes, vectorised `&` and `|` and flat `case_when()` tables
+`next`, pipes and flat `case_when()` tables
 add no points themselves. Walk expressions within them. A braced `else { if (...) ... }`
 contains a nested decision. Only a direct `else if` continues a ladder.
 A call argument starts a new logical run. A lookup table with many literal
@@ -39,7 +40,9 @@ accept <- function(a, b, c) {
 ```
 
 This scores 6. Three sequential early guards score 3. The expression
-`a && b && c || d` scores 2.
+`a && b && c || d` scores 2. A mask such as `ok & !is.na(x)` scores zero.
+`(a & b) | (c & d)` scores 3. Count runs separately in each filter or
+`case_when()` argument. Short-circuit and vectorised runs are independent.
 
 `lines` counts the physical lines from `function` or `\` to the end of the body,
 including blanks, comments and inner functions. For `<script>` it covers the file.

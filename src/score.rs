@@ -14,7 +14,8 @@ struct Context {
     region: usize,
     depth: usize,
     parent: Option<&'static str>,
-    logic: Option<usize>,
+    // Group index and whether the operators are vectorized.
+    logic: Option<(usize, bool)>,
 }
 
 impl Context {
@@ -101,7 +102,7 @@ impl Walker<'_> {
             .lines
             .position(token.text_trimmed_range().start().into());
         let region = &mut self.regions[ctx.region];
-        if !matches!(kind, "&&" | "||" | "recursion") {
+        if !matches!(kind, "&&" | "||" | "&" | "|" | "recursion") {
             region.max_depth = region.max_depth.max(ctx.depth + 1);
         }
         region.contributions.push(Contribution {
@@ -119,7 +120,7 @@ impl Walker<'_> {
     }
 
     fn visit(&mut self, node: Node, incoming: Context) -> SyntaxResult<()> {
-        // Only parentheses and other short-circuit operators connect a run.
+        // Parentheses connect runs within one operator family.
         let ctx = Context {
             logic: None,
             ..incoming
@@ -182,13 +183,17 @@ impl Walker<'_> {
                     return self.call(call, ctx, Some((binary.left()?, placeholder)));
                 }
                 let mut child = ctx;
-                if matches!(token.text_trimmed(), "&&" | "||") {
-                    let group = incoming.logic.unwrap_or_else(|| {
-                        self.logical_groups.push((ctx, Vec::new()));
-                        self.logical_groups.len() - 1
-                    });
+                if matches!(token.text_trimmed(), "&&" | "||" | "&" | "|") {
+                    let vector = matches!(token.text_trimmed(), "&" | "|");
+                    let (group, _) = incoming
+                        .logic
+                        .filter(|(_, family)| *family == vector)
+                        .unwrap_or_else(|| {
+                            self.logical_groups.push((ctx, Vec::new()));
+                            (self.logical_groups.len() - 1, vector)
+                        });
                     self.logical_groups[group].1.push(token);
-                    child.logic = Some(group);
+                    child.logic = Some((group, vector));
                 }
                 self.push(binary.left()?, child);
                 self.push(binary.right()?, child);
@@ -200,13 +205,25 @@ impl Walker<'_> {
 
     fn finish_logic(&mut self) {
         for (ctx, mut tokens) in std::mem::take(&mut self.logical_groups) {
+            // A plain filter like x > 0 & !is.na(x) is a single vector mask.
+            // Charge runs only when a mask mixes intersection and union.
+            if let Some(first) = tokens.first()
+                && matches!(first.text_trimmed(), "&" | "|")
+                && tokens
+                    .iter()
+                    .all(|t| t.text_trimmed() == first.text_trimmed())
+            {
+                continue;
+            }
             tokens.sort_by_key(|token| token.text_trimmed_range().start());
             let mut last = "";
             for token in tokens {
-                let kind = if token.text_trimmed() == "&&" {
-                    "&&"
-                } else {
-                    "||"
+                let kind = match token.text_trimmed() {
+                    "&&" => "&&",
+                    "||" => "||",
+                    "&" => "&",
+                    "|" => "|",
+                    _ => unreachable!("only logical operators enter a group"),
                 };
                 if kind != last {
                     self.add(ctx, token, kind, 1);

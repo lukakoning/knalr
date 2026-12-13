@@ -49,7 +49,7 @@ fn consecutive_logical_runs_follow_source_order() {
         ("a && b || c && d", 3),
         ("a || (b && c) || d", 3),
         ("a && test(b && c) && d", 2),
-        ("x & y | z", 0),
+        ("x & y | z", 2),
         ("ifelse(x, y, z) |> print()", 1),
     ] {
         assert_eq!(scores(&format!("f = function() {expr}")), [score], "{expr}");
@@ -353,4 +353,26 @@ fn shiny_splits_only_deferred_arguments_and_keeps_each_gate() {
         ),
         [0, 21]
     );
+}
+
+#[test]
+fn vector_masks_only_cost_points_when_they_mix_operators() {
+    for (expr, score) in [
+        ("x & y & z", 0),
+        ("x | y", 0),
+        ("x & (y | z) & w", 3),
+        ("a & b | c & d | e & f", 5),
+        ("x & test(a | b)", 0),
+        ("x & y && a | b", 1),
+        ("df |> dplyr::filter((a & b | c) & (d | e & f))", 5),
+        ("case_when(a & b ~ 1, a | c ~ 2)", 0),
+        ("case_when(a & (b | c) ~ 1, d | e ~ 2)", 2),
+    ] {
+        let regions = analyze(&format!("f <- function() {expr}")).unwrap();
+        assert_eq!(
+            (regions[0].score, regions[0].max_depth),
+            (score, 0),
+            "{expr}"
+        );
+    }
 }
