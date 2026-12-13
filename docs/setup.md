@@ -38,9 +38,10 @@ To change the policy, edit the workflow's `with` settings.
 
 If knalr cannot parse a changed file or find the revisions to compare, the
 check fails even in advisory mode. Keep `fetch-depth: 0` so Git has the
-history it needs. The workflow pins the checker to a commit and builds it
-on an Ubuntu runner with Rust. Python 3 formats the results. Only read access
-to repository contents is needed.
+history it needs. The workflow pins the Action to a commit. On the Ubuntu
+runner it downloads the released CLI with curl and checks its SHA-256
+against the hash in that commit before running it. Python 3 formats the
+results. Only read access to repository contents is needed.
 
 For other events supply both `base` and `head`. The Action exposes
 `regressions` (the count) and `report` (the JSON file path) as step outputs.

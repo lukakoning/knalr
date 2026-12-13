@@ -92,7 +92,8 @@ moves, a copied function and a callback extraction.
 
 - Test on Linux, macOS and Windows. Package versioned binaries with checksums.
   The Git-only parser dependency affects crates.io publication.
-- Build the Action from a pinned source revision. Use read-only permissions,
+- Pin the Action revision and verify the released CLI against its embedded
+  SHA-256 checksum. Use read-only permissions,
   sufficient history and the base branch policy. Read pull request content as data.
   Publish annotations, a short job summary and the same JSON as the CLI.
 - Start advisory. Give agents a local check after edits and compare a finished

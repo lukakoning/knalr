@@ -1,5 +1,6 @@
 """Render knalr's JSON without interpreting repository text as workflow commands."""
 
+import hashlib
 import html
 import json
 import os
@@ -7,6 +8,43 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+
+
+VERSION = "0.3.0"
+RELEASES = {
+    ("Linux", "X64"): (
+        "knalr-linux-x86_64",
+        "88b34a6361a1ce7107147885d2eff911b1cb9d24bfd00bae402a409a3d891db3",
+    ),
+    ("macOS", "ARM64"): (
+        "knalr-macos-arm64",
+        "7c97ad30cd4f4088faa3be2209f7876c275ee9ca84fa2a34879bdb45e1c8c387",
+    ),
+    ("Windows", "X64"): (
+        "knalr-windows-x86_64.exe",
+        "aba9288ccf2ff7e680d986ec3e9bb17369cffaca182b71c47e3d73292a2e12df",
+    ),
+}
+
+
+def download_checker():
+    runner = os.environ["RUNNER_OS"], os.environ["RUNNER_ARCH"]
+    if runner not in RELEASES:
+        sys.exit(f"No knalr release for {runner}. Try ubuntu-latest.")
+    name, expected = RELEASES[runner]
+    path = Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"])) / name
+    url = f"https://github.com/lukakoning/knalr/releases/download/v{VERSION}/{name}"
+    subprocess.run(
+        ["curl", "--disable", "--proto", "=https", "-fsSL", "--retry", "3", "--max-time", "90",
+         "--output", path, url],
+        cwd=path.parent,
+        check=True,
+    )
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        path.unlink()
+        sys.exit(f"SHA-256 mismatch for {name}. Refusing to run knalr.")
+    path.chmod(0o700)
+    return path
 
 
 def escape(text, *, attribute=False):
@@ -71,20 +109,20 @@ def render(report):
     return "\n".join(lines) + "\n"
 
 
-def main(executable):
+def main():
     env = os.environ
     if not env["KNALR_BASE"] or not env["KNALR_HEAD"]:
         sys.exit("knalr requires base and head revisions outside pull_request events")
     limit = env["KNALR_LIMIT"]
     if not limit.isascii() or not limit.isdecimal():
         sys.exit("max-complexity must be a nonnegative integer")
-    args = [
-        executable, "check", "--format=json", f"--max-complexity={limit}",
-        f"--base={env['KNALR_BASE']}", f"--head={env['KNALR_HEAD']}",
-    ]
     fail = env["KNALR_FAIL"].lower()
     if fail not in ("true", "false"):
         sys.exit("knalr fail must be true or false")
+    args = [
+        download_checker(), "check", "--format=json", f"--max-complexity={limit}",
+        f"--base={env['KNALR_BASE']}", f"--head={env['KNALR_HEAD']}",
+    ]
     if fail == "true":
         args.append("--fail")
     result = subprocess.run(args, cwd=env["KNALR_DIRECTORY"], capture_output=True)
@@ -102,4 +140,4 @@ def main(executable):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main()
