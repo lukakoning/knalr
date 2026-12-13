@@ -86,8 +86,8 @@ uv tool install git+https://github.com/lukakoning/knalr
 
 This installs the same standalone executable in uv's tool directory. You
 don't need Rust. If uv warns that the directory is missing from PATH,
-run `uv tool update-shell` and reopen your terminal. Use `uv tool uninstall
-knalr` to remove it.
+run `uv tool update-shell` and reopen your terminal. To remove knalr,
+run `uv tool uninstall knalr`.
 
 ### R console
 
@@ -190,7 +190,7 @@ usage. Errors take precedence.
 ## Review an agent's edits
 
 Suppose you ask an agent to split “Weekend” into “Sat” and “Sun” in
-[`day_name()`](../README.md#could-a-lookup-replace-these-choices).
+[`day_name()`](../README.md#example).
 Before editing, record the output of `git rev-parse HEAD` and
 `knalr check --base HEAD`. If you already have local changes, save the
 starting diff and note untracked files too. The review will include earlier
@@ -215,10 +215,20 @@ the score drops to 0. If the results change unexpectedly, keep the correct
 version and explain the trade-off. Avoid splitting up a function just to
 pass the check.
 
-For a project rule, copy the [AGENTS.md example](../README.md#give-your-coding-agent-a-review-step).
 When other edits share the same function, use the diff to tell whose
 changes caused the increase. knalr compares snapshots and cannot assign
 authorship.
+
+You can add the following instructions to your project's `AGENTS.md`.
+
+```markdown
+Before editing R code, record `git rev-parse HEAD` and run `knalr check --base HEAD`.
+Note existing edits and leave the user's work alone.
+Before committing, run `knalr check --base <starting-commit>`.
+For each new finding you caused, explain which decision added the most to
+the score. Try one simpler version if it makes the code easier to follow.
+Run the relevant tests and check again. Report remaining findings and errors.
+```
 
 ## JSON for coding agents
 

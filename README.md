@@ -1,123 +1,68 @@
 # knalr
 
-**Find R code that's hard to follow before you merge it.** Run `knalr check R`
-to measure cognitive complexity and see which conditions and loops contribute
-most to each flagged function's score.
+[![CI](https://github.com/lukakoning/knalr/actions/workflows/ci.yml/badge.svg)](https://github.com/lukakoning/knalr/actions/workflows/ci.yml)
 
-## Why use knalr alongside Jarl?
+knalr is a command line tool for assessing the cognitive complexity of R
+code, i.e. how difficult it is to follow the logic of a function.
 
-[Jarl's cyclomatic complexity rule](https://jarl.etiennebacher.com/rules/cyclomatic_complexity)
-helps you ask **“How many paths through this function might need testing?”**
-knalr asks **“How many earlier decisions do I have to remember to understand
-this line?”**
+AI coding agents are increasingly popular for writing R code. One thing
+I've noticed when using them is how quickly a fairly simple function can
+become difficult to understand. Ask an agent to handle a few additional
+cases and you may end up with several nested `if` statements.
 
-Here’s what happened when we rewrote [six nested checks](docs/research/evaluation/patterns.R#L4-L14)
-as early returns. The results matched for all 64 combinations of `TRUE` and `FALSE`.
+I developed knalr to help keep these agents in check. You can have an
+agent run knalr after making changes to an R package or script to see
+which functions have become more complex and why.
 
-| Same checks, different structure | Jarl 0.7.1 | knalr 0.3.0 |
-| --- | ---: | ---: |
-| Six nested `if` statements | 7 | **21** |
-| Six `if` statements with early returns | 13 | **6** |
+## Installation
 
-Jarl counts the extra exits. knalr gives the nested checks 1 + 2 + 3 + 4 + 5 + 6
-points because each one depends on every check above it. With early returns,
-each check costs one point.
-
-knalr also catches nesting in vectorized R code. The [`ifelse()` example below](#could-a-lookup-replace-these-choices)
-scores **21** in knalr. Jarl reported no cyclomatic finding even with its limit set to 1.
-
-**Reviewing a coding agent’s edits?** Run `knalr check --base HEAD`. It flags
-new or increased scores above the limit and marks the biggest added cost.
-Keep Jarl for linting and identifying paths that deserve tests.
-
-## Try it in R
-
-Run these lines in the R console from your package folder. For a script,
-replace `"R"` with its filename.
+Choose one of the following installation methods.
 
 ```r
+# R console
 source("https://raw.githubusercontent.com/lukakoning/knalr/ac34a8859d11837393dfe8f75370b1386ef4817b/install.R")
-system2("knalr", c("check", "R"))
 ```
 
-The [installer](install.R) verifies the download and makes knalr available
-in this R session. [Setup](docs/setup.md#run-locally) covers supported
-systems and how to use `knalr` in a terminal.
-
-## Check pull requests
-
-You can use the GitHub Action without installing knalr locally. Run this
-once in the R console at the root of your GitHub project.
-
-```r
-usethis::use_github_action(
-  url = "https://github.com/lukakoning/knalr/blob/main/examples/knalr.yaml"
-)
+```powershell
+# Windows (PowerShell)
+Invoke-RestMethod https://raw.githubusercontent.com/lukakoning/knalr/main/install.ps1 | Invoke-Expression
 ```
 
-Commit the generated workflow and push it to GitHub. On each pull request,
-knalr flags **new or increased scores above 15**. Existing high scores can stay put while you work on something else.
-Findings are advisory by default.
-
-[Run locally](docs/setup.md#run-locally) · [Use testthat](docs/setup.md#optional-testthat-check) · [See what knalr checks](docs/checks.md)
-
-## Two examples
-
-Start with `knalr check R` for a package or `knalr check analysis.R` for a
-script. The score rises as decisions pile up, especially inside other
-checks. Length and depth help you read a finding. Only the score has a limit.
-knalr reads your code without running or rewriting it.
-
-### Can we handle the exceptions first?
-
-**Before** · To find the average price, you have to follow three nested
-checks. Each one adds another condition to keep in mind.
-
-```r
-mean_price <- function(prices) {
-  if (length(prices) > 0) {
-    if (!all(is.na(prices))) {
-      if (any(prices < 0, na.rm = TRUE)) stop("Negative price")
-      return(mean(prices, na.rm = TRUE))
-    }
-  }
-  NA_real_
-}
+```sh
+# Linux and macOS (Bash or zsh)
+curl -fsSL https://raw.githubusercontent.com/lukakoning/knalr/main/install.sh | sh
 ```
 
-**What knalr reports** · Run `knalr check price.R --explain` to see even
-small scores. The first number on each line is the line number in your file.
-
-```text
-price.R:1:15  mean_price
-  Cognitive complexity 6  (9 lines, depth 3)
-  2 | if (length(prices) > 0) {
-    | ^^ +1  if
-  3 |   if (!all(is.na(prices))) {
-    |   ^^ +2  if inside if at 2:3
-  4 |     if (any(prices < 0, na.rm = TRUE)) stop("Negative price")
-    |     ^^ +3  if inside if at 3:5
+```sh
+# uv
+uv tool install git+https://github.com/lukakoning/knalr
 ```
 
-**After** · Remove missing values once, then handle empty input and negative
-prices up front. The last line now says what the function normally does.
+See the [installation instructions](docs/setup.md#run-locally) for supported
+systems and how to add knalr to your PATH.
 
-```r
-mean_price <- function(prices) {
-  prices <- prices[!is.na(prices)]
-  if (length(prices) == 0) return(NA_real_)
-  if (any(prices < 0)) stop("Negative price")
-  mean(prices)
-}
-```
+## Usage
 
-The score drops **from 6 to 2**. Check that empty and all-missing inputs
-still return `NA`, and negative prices still raise an error.
+To check the functions in an R package, run `knalr check R` in the
+Terminal tab in RStudio or Positron. You can also run the same check
+from R with `system2("knalr", c("check", "R"))`.
 
-### Could a lookup replace these choices?
+If you use Git, you can ask your coding agent to do the following
+before committing its changes.
 
-**Before** · Suppose the input contains day numbers from 1 to 7, starting
-on Monday. Each extra `ifelse()` puts the next choice one level deeper.
+> Run `knalr check --base HEAD` and simplify any functions you made
+> unnecessarily complicated. Run the tests again after making changes.
+
+With [`--base HEAD`](docs/setup.md#review-an-agents-edits), knalr compares
+your R code with the last commit. It reports functions with a cognitive
+complexity score above 15 if they're new or their score has increased.
+
+### Example
+
+Suppose you have a function in `days.R` which labels days 1 to 5 as
+Monday to Friday and both days 6 and 7 as "Weekend". You ask your coding
+agent to distinguish between Saturday and Sunday. It adds another
+`ifelse()` to the function.
 
 ```r
 day_name <- function(day) {
@@ -135,8 +80,7 @@ day_name <- function(day) {
 }
 ```
 
-**What knalr reports** · Run `knalr check days.R`. Six decisions cost
-1 + 2 + 3 + 4 + 5 + 6. The default report shows the three biggest costs.
+Running `knalr check days.R` gives the following report.
 
 ```text
 days.R:1:13  day_name
@@ -151,7 +95,11 @@ days.R:1:13  day_name
   Tip  Try a flat case_when() or a lookup table. Check missing values and result types.
 ```
 
-**After** · Use the day numbers as positions in a vector. This scores **0**.
+The additional `ifelse()` brings the score from 15 to 21. It adds 6
+points because you have to keep track of the five preceding conditions
+to understand when it applies.
+
+In R we can use the day numbers to index a vector of weekday names.
 
 ```r
 day_name <- function(day) {
@@ -160,34 +108,34 @@ day_name <- function(day) {
 }
 ```
 
-Try `day_name(c(7L, 1L, 3L))` with both versions. Both give Sunday, Monday
-and Wednesday. This rewrite assumes a nonempty vector of valid day numbers.
-For instance, 8 used to give Sunday and now gives `NA`. Decide how to handle
-invalid input before making that change.
+Both versions give the same result for `day_name(1:7)`. The second scores 0.
+For other inputs they can differ, e.g. `day_name(8)` now returns `NA`
+instead of `"Sun"`. See [more R examples](docs/checks.md).
 
-## Review a change locally
+## GitHub Actions
 
-| I want to… | Run in a terminal |
-| --- | --- |
-| Check a package's R code | `knalr check R` |
-| See where each point comes from | `knalr check R --explain` |
-| Review edits since the last commit | `knalr check --base HEAD` |
-| Check exactly what I'm about to commit | `knalr check --staged` |
+To check pull requests, run the following in your R project and commit
+the resulting workflow file.
 
-### Give your coding agent a review step
-
-With knalr on PATH, add this to your project’s `AGENTS.md`.
-
-```markdown
-Before editing R code, record `git rev-parse HEAD` and run `knalr check --base HEAD`.
-Note existing edits and leave the user's work alone.
-Before committing, run `knalr check --base <starting-commit>`.
-For each new finding you caused, explain which decision added the most to
-the score. Try one simpler version if it makes the code easier to follow.
-Run the relevant tests and check again. Report remaining findings and errors.
+```r
+usethis::use_github_action(
+  url = "https://github.com/lukakoning/knalr/blob/main/examples/knalr.yaml"
+)
 ```
 
-[See a worked review](docs/setup.md#review-an-agents-edits) with the weekday
-example above.
+By default the [GitHub Action](docs/setup.md#github-pull-requests) gives a
+warning for new or increased scores above 15. You can also use
+[testthat](docs/setup.md#optional-testthat-check) to check the entire package.
 
-[More R examples](docs/checks.md) · [Setup and command reference](docs/setup.md) · [Scoring rules](docs/scoring.md) · [Research](docs/research/README.md) · [Plan](docs/plan.md)
+## How does knalr relate to Jarl?
+
+[Jarl](https://jarl.etiennebacher.com/rules/cyclomatic_complexity) checks
+cyclomatic complexity, which gives an indication of the number of paths
+through a function. knalr gives more weight to nested conditions and loops.
+
+For example, replacing [six nested `if` statements](docs/research/evaluation/patterns.R#L4-L14)
+with early returns lowered the knalr score from 21 to 6. The score in
+Jarl 0.7.1 went up from 7 to 13, as Jarl also counts the extra returns.
+
+See the [scoring rules](docs/scoring.md) and the
+[comparison across 30 R packages](docs/research/evaluation/README.md).

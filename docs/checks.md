@@ -123,6 +123,52 @@ The parentheses matter. Try all 16 combinations of the four flags. If
 `NA` is allowed, decide how to handle it before rewriting the condition.
 R can treat missing values differently in `if` and `&&`.
 
+## Calculate a mean with missing values
+
+Suppose you want to calculate the mean price, ignoring missing values.
+For an empty vector or a vector of missing values you want to return
+`NA`. Negative prices should give an error.
+
+```r
+mean_price <- function(prices) {
+  if (length(prices) > 0) {
+    if (!all(is.na(prices))) {
+      if (any(prices < 0, na.rm = TRUE)) stop("Negative price")
+      return(mean(prices, na.rm = TRUE))
+    }
+  }
+  NA_real_
+}
+```
+
+Use `knalr check price.R --explain` to see how knalr scores each `if`.
+
+```text
+price.R:1:15  mean_price
+  Cognitive complexity 6  (9 lines, depth 3)
+  2 | if (length(prices) > 0) {
+    | ^^ +1  if
+  3 |   if (!all(is.na(prices))) {
+    |   ^^ +2  if inside if at 2:3
+  4 |     if (any(prices < 0, na.rm = TRUE)) stop("Negative price")
+    |     ^^ +3  if inside if at 3:5
+```
+
+Remove missing values once, then handle empty input and negative
+prices up front. The last line now says what the function normally does.
+
+```r
+mean_price <- function(prices) {
+  prices <- prices[!is.na(prices)]
+  if (length(prices) == 0) return(NA_real_)
+  if (any(prices < 0)) stop("Negative price")
+  mean(prices)
+}
+```
+
+The score drops from 6 to 2. Check that empty and all-missing inputs
+still return `NA`, and negative prices still raise an error.
+
 ## Read a pull request
 
 A reviewer might see this excerpt from a pull request.
@@ -153,5 +199,5 @@ Several branches can have the same cost, so check the surrounding code too.
 
 knalr cannot tell whether a calculation is correct, a fallback is appropriate
 or two pieces of logic are duplicates. Keep tests for those behaviors.
-[See the two introductory rewrites](../README.md#two-examples) or the
+See the [weekday example](../README.md#example) or the
 [full scoring rules](scoring.md).
