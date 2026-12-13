@@ -69,7 +69,15 @@ fn ignores_adapters_dispatch_duplicates_and_nontrivial_bodies() {
 }
 
 #[test]
-fn rejects_export_patterns_and_broken_namespace_syntax() {
-    assert!(PackageIndex::new("exportPattern('^foo')").is_err());
+fn skips_uncertain_exports_but_rejects_broken_namespace_syntax() {
+    let mut package = PackageIndex::new("exportPattern('^foo')").unwrap();
+    let scores = package
+        .analyze_file(
+            Path::new("R/price.R"),
+            "foo <- function(x) calc(x)\ncalc <- function(x) if (x) 1",
+        )
+        .unwrap();
+    assert_eq!(scores[1].score, 1);
+    assert!(package.findings().is_empty());
     assert!(PackageIndex::new("export(").is_err());
 }

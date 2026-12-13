@@ -40,10 +40,6 @@ struct Options {
     #[arg(long)]
     fail: bool,
 
-    /// Also review private wrappers in one package root or its R directory
-    #[arg(long)]
-    forwarders: bool,
-
     /// Compare HEAD with the exact staged contents, ignoring unstaged edits
     #[arg(long, conflicts_with_all = ["base", "head"])]
     staged: bool,
@@ -79,7 +75,7 @@ fn main() -> ExitCode {
         };
         return review::run(request, &options);
     }
-    let report = scan::check(&options.paths, options.max_complexity, options.forwarders);
+    let report = scan::check(&options.paths, options.max_complexity);
     let status = if !report.errors.is_empty() {
         2
     } else if options.fail && report.above_limit > 0 {
@@ -144,26 +140,7 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
                     }
                 }
             }
-            if let Some(findings) = &report.forwarding {
-                for finding in findings {
-                    writeln!(
-                        out,
-                        "[{}] {} arguments passed unchanged",
-                        finding.rule, finding.arguments
-                    )?;
-                    for site in &finding.chain {
-                        writeln!(
-                            out,
-                            "  {}:{}:{}  {}",
-                            site.path.display(),
-                            site.at.line,
-                            site.at.column,
-                            site.name
-                        )?;
-                    }
-                }
-                writeln!(out, "Forwarding findings: {}", findings.len())?;
-            }
+            show_wrappers(&mut out, report.forwarding.as_deref())?;
             writeln!(
                 out,
                 "Files scored: {}   Above {}: {}   Errors: {}",
@@ -175,4 +152,36 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
         }
     }
     out.flush()
+}
+
+fn show_wrappers(out: &mut impl Write, findings: Option<&[knalr::Forwarding]>) -> io::Result<()> {
+    for finding in findings.unwrap_or_default() {
+        let first = &finding.chain[0];
+        let last = finding.chain.last().unwrap();
+        let route = finding
+            .chain
+            .iter()
+            .map(|site| site.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" -> ");
+        let noun = if finding.arguments == 1 {
+            "argument"
+        } else {
+            "arguments"
+        };
+        writeln!(
+            out,
+            "{}:{}:{}  {route}  [{}]",
+            first.path.display(),
+            first.at.line,
+            first.at.column,
+            finding.rule
+        )?;
+        writeln!(
+            out,
+            "  {} {noun} passed unchanged. Could callers use {}() directly?",
+            finding.arguments, last.name
+        )?;
+    }
+    Ok(())
 }

@@ -1,104 +1,141 @@
 //! Build both package indexes from the same revisions used for score changes.
 //! A wrapper's target can be in an unchanged file, and a NAMESPACE-only edit
 //! can change which functions are private.
-use super::{checked, git, r_path, read_blobs, read_local};
+use super::{Diff, checked, git, r_path, read_blobs, read_local};
 use knalr::{Forwarding, PackageIndex};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-pub fn new_findings(paths: &[PathBuf], base: &str, head: &str) -> Result<Vec<Forwarding>, String> {
-    if !matches!(paths, [p] if p == Path::new(".") || p == Path::new("R")) {
-        return Err(
-            "run Git comparisons with --forwarders from the package root, with path . or R".into(),
-        );
+pub fn new_findings(diff: &Diff) -> Result<Vec<Forwarding>, String> {
+    let dirs: BTreeSet<_> = diff
+        .files
+        .iter()
+        .filter_map(|file| file.path.parent().map(Path::to_owned))
+        .chain(diff.namespaces.iter().map(|ns| ns.with_file_name("R")))
+        .collect();
+    if dirs.is_empty() {
+        return Ok(Vec::new());
     }
-    let previous = findings(base).map_err(|e| format!("base package: {e}"))?;
-    let current = findings(head).map_err(|e| format!("head package: {e}"))?;
-    // Moving a helper within the package does not create another layer.
+    let previous = findings(diff, &dirs, &diff.base).map_err(|e| format!("base: {e}"))?;
+    let current = findings(diff, &dirs, &diff.head).map_err(|e| format!("head: {e}"))?;
+    // Moving a helper within a directory does not create another layer.
     let known: BTreeSet<_> = previous.iter().map(identity).collect();
+    let touched: BTreeSet<_> = diff.files.iter().map(|f| f.path.as_path()).collect();
     Ok(current
         .into_iter()
-        .filter(|note| !known.contains(&identity(note)))
+        .filter(|note| {
+            let dir = note.chain[0].path.parent().unwrap();
+            let exports_changed =
+                dir.ends_with("R") && diff.namespaces.contains(&dir.with_file_name("NAMESPACE"));
+            (exports_changed
+                || note
+                    .chain
+                    .iter()
+                    .any(|site| touched.contains(site.path.as_path())))
+                && !known.contains(&identity(note))
+        })
         .collect())
 }
 
-fn identity(note: &Forwarding) -> (usize, Vec<&str>) {
+fn identity(note: &Forwarding) -> (Option<&Path>, usize, Vec<&str>) {
     (
+        note.chain[0].path.parent(),
         note.arguments,
         note.chain.iter().map(|site| site.name.as_str()).collect(),
     )
 }
 
-fn findings(rev: &str) -> Result<Vec<Forwarding>, String> {
-    let mut files = match rev {
-        "worktree" => worktree()?,
-        _ => tracked(rev)?,
+fn findings(diff: &Diff, dirs: &BTreeSet<PathBuf>, rev: &str) -> Result<Vec<Forwarding>, String> {
+    let files = if rev == "worktree" {
+        worktree(&diff.root, dirs)?
+    } else {
+        tracked(&diff.root, dirs, rev)?
     };
-    let namespace = files
-        .remove(Path::new("NAMESPACE"))
-        .ok_or("missing NAMESPACE")?;
-    let text = std::str::from_utf8(&namespace).map_err(|e| format!("NAMESPACE: {e}"))?;
-    let mut index = PackageIndex::new(text).map_err(|e| format!("NAMESPACE: {}", e.message))?;
-    for (path, bytes) in files {
-        let source = std::str::from_utf8(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        index
-            .index_file(&path, source)
-            .map_err(|e| format!("{}: {}", path.display(), e.message))?;
+    let mut indexes = BTreeMap::new();
+    for dir in dirs {
+        let index = if dir.ends_with("R") {
+            let ns = dir.with_file_name("NAMESPACE");
+            let bytes = files.get(&ns).map(Vec::as_slice).unwrap_or_default();
+            let text = std::str::from_utf8(bytes).map_err(|e| format!("{}: {e}", ns.display()))?;
+            PackageIndex::new(text).map_err(|e| format!("{}: {}", ns.display(), e.message))?
+        } else {
+            PackageIndex::default()
+        };
+        indexes.insert(dir.clone(), index);
     }
-    Ok(index.findings())
+    for (path, bytes) in files {
+        if path.ends_with("NAMESPACE") {
+            continue;
+        }
+        let dir = path.parent().unwrap();
+        let Some(index) = indexes.get_mut(dir) else {
+            continue;
+        };
+        // An unparseable sibling makes binding resolution unreliable. Skip
+        // this directory's notes. Changed files still undergo full scoring.
+        if std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|text| index.index_file(&path, text).ok())
+            .is_none()
+        {
+            indexes.remove(dir);
+        }
+    }
+    Ok(indexes.values().flat_map(PackageIndex::findings).collect())
 }
 
-fn package_path(path: &[u8]) -> Result<Option<PathBuf>, String> {
-    if path == b"NAMESPACE" {
-        return Ok(Some("NAMESPACE".into()));
+fn package_path(path: &[u8], dirs: &BTreeSet<PathBuf>) -> Result<Option<PathBuf>, String> {
+    if path == b"NAMESPACE" || path.ends_with(b"/NAMESPACE") {
+        let ns = super::checked_path(path)?;
+        return Ok(dirs.contains(&ns.with_file_name("R")).then_some(ns));
     }
-    Ok(r_path(path)?.filter(|path| path.parent() == Some(Path::new("R"))))
+    Ok(r_path(path)?.filter(|path| path.parent().is_some_and(|p| dirs.contains(p))))
 }
 
 type Files = BTreeMap<PathBuf, Vec<u8>>;
 
-fn worktree() -> Result<Files, String> {
+fn worktree(root: &Path, dirs: &BTreeSet<PathBuf>) -> Result<Files, String> {
     let output = checked(
         git()
+            .current_dir(root)
             .args([
                 "ls-files",
                 "-z",
                 "--cached",
                 "--others",
                 "--exclude-standard",
-                "--",
-                "R",
-                "NAMESPACE",
+                "--full-name",
             ])
             .output(),
     )?;
     let mut files = BTreeMap::new();
     for path in output.split(|&x| x == 0) {
-        let Some(path) = package_path(path)? else {
+        let Some(path) = package_path(path, dirs)? else {
             continue;
         };
-        if path.try_exists().map_err(|e| e.to_string())? {
-            files.insert(path.clone(), read_local(Path::new("."), &path)?);
+        if root.join(&path).try_exists().map_err(|e| e.to_string())? {
+            files.insert(path.clone(), read_local(root, &path)?);
         }
     }
     Ok(files)
 }
 
-fn tracked(rev: &str) -> Result<Files, String> {
+fn tracked(root: &Path, dirs: &BTreeSet<PathBuf>, rev: &str) -> Result<Files, String> {
     let mut list = git();
+    list.current_dir(root);
     if rev == "index" {
         list.args(["ls-files", "--stage"]);
     } else {
         list.args(["ls-tree", "-r", rev]);
     }
-    let output = checked(list.args(["-z", "--", "R", "NAMESPACE"]).output())?;
+    let output = checked(list.arg("-z").output())?;
     let mut objects = BTreeMap::new();
     for entry in output.split(|&x| x == 0).filter(|row| !row.is_empty()) {
         let tab = entry
             .iter()
             .position(|&b| b == b'\t')
             .ok_or("invalid Git listing")?;
-        let Some(path) = package_path(&entry[tab + 1..])? else {
+        let Some(path) = package_path(&entry[tab + 1..], dirs)? else {
             continue;
         };
         let header = std::str::from_utf8(&entry[..tab]).map_err(|e| e.to_string())?;

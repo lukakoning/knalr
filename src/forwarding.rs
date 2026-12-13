@@ -35,7 +35,9 @@ struct Definition {
     forwards_to: Option<String>,
 }
 
+#[derive(Default)]
 pub struct PackageIndex {
+    exports_unknown: bool,
     public: BTreeSet<String>,
     // None represents a duplicate or otherwise unsuitable binding.
     definitions: BTreeMap<String, Option<Definition>>,
@@ -76,13 +78,20 @@ impl PackageIndex {
                         public.insert(text.trim_matches(['"', '\'', '`']).into());
                     }
                 }
-                "exportPattern" => return Err(unsupported()),
+                // A wildcard might export any wrapper. Keep scoring this
+                // package, but do not assume any function is private.
+                "exportPattern" => {
+                    return Ok(Self {
+                        exports_unknown: true,
+                        ..Self::default()
+                    });
+                }
                 _ => {}
             }
         }
         Ok(Self {
             public,
-            definitions: BTreeMap::new(),
+            ..Self::default()
         })
     }
 
@@ -107,6 +116,9 @@ impl PackageIndex {
     }
 
     fn add_definitions(&mut self, path: &Path, tree: RRoot, lines: Lines<'_>) {
+        if self.exports_unknown {
+            return;
+        }
         for statement in tree.statements().iter() {
             let Some(Expr::RBinaryExpression(binary)) = statement
                 .as_r_expression_statement()

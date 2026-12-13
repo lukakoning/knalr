@@ -100,20 +100,33 @@ fn forwarding_is_package_scoped_and_advisory() {
         "a <- function(x) b(x)\nb <- function(x) x+1",
     )
     .unwrap();
-    run(root, &["R", "--forwarders"], 2);
+    let out = run(root, &["R/wrappers.R", "--fail"], 0);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("1 argument passed unchanged"));
     fs::write(root.join("NAMESPACE"), "export(b)").unwrap();
     fs::write(root.join("outside.R"), "b <- function(x) x").unwrap();
     for path in [".", "R"] {
-        let out = run(
-            root,
-            &[path, "--fail", "--forwarders", "--format", "json"],
-            0,
-        );
+        let out = run(root, &[path, "--fail", "--format", "json"], 0);
         let report: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(report["forwarding"][0]["rule"], "redundant-forwarder");
         assert_eq!(report["forwarding"][0]["chain"][0]["name"], "a");
     }
+    fs::write(root.join("NAMESPACE"), "export(a)").unwrap();
     let out = run(root, &["R", "--format", "json"], 0);
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert!(report["forwarding"].is_null());
+    assert_eq!(report["forwarding"], serde_json::json!([]));
+}
+
+#[test]
+fn ordinary_scripts_find_chains_and_cross_file_calls_without_a_namespace() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("a.R"), "a <- function(x) b(x)").unwrap();
+    fs::write(
+        root.join("b.R"),
+        "b <- function(x) c1(x)\nc1 <- function(x) x+1",
+    )
+    .unwrap();
+    let text = String::from_utf8(run(root, &["--fail"], 0).stdout).unwrap();
+    assert!(text.contains("a -> b -> c1  [forwarding-chain]"));
+    assert!(text.contains("Could callers use c1() directly?"));
 }

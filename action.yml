@@ -1,5 +1,5 @@
 name: knalr
-description: Review cognitive complexity regressions in R pull requests
+description: Find harder-to-follow R code and unnecessary wrappers in pull requests
 inputs:
   base:
     description: Base revision (defaults to the pull request base SHA)
@@ -12,9 +12,6 @@ inputs:
     default: '15'
   fail:
     description: Fail on regressions. Incomplete analysis always fails.
-    default: 'false'
-  forwarders:
-    description: Review new internal forwarding chains in an R package
     default: 'false'
   working-directory:
     description: Path to the checked-out Git repository
@@ -45,7 +42,6 @@ runs:
         KNALR_HEAD: ${{ inputs.head }}
         KNALR_LIMIT: ${{ inputs.max-complexity }}
         KNALR_FAIL: ${{ inputs.fail }}
-        KNALR_FORWARDERS: ${{ inputs.forwarders }}
         KNALR_DIRECTORY: ${{ inputs.working-directory }}
       run: python3 -I "$GITHUB_ACTION_PATH/.github/review.py" "$RUNNER_TEMP/knalr-build/release/knalr"
     - name: Upload the JSON review

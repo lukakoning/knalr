@@ -84,7 +84,6 @@ jobs:
           base: HEAD^
           head: HEAD
           max-complexity: '1'
-          forwarders: 'true'
       - name: Verify the exact commits were compared
         env:
           REGRESSIONS: ${{ steps.review.outputs.regressions }}

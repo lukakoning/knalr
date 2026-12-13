@@ -41,7 +41,7 @@ impl Failure {
     }
 }
 
-pub fn check(paths: &[PathBuf], max_complexity: usize, forwarders: bool) -> Report {
+pub fn check(paths: &[PathBuf], max_complexity: usize) -> Report {
     let mut errors = Vec::new();
     let mut sources = BTreeMap::new();
     for root in paths {
@@ -87,17 +87,9 @@ pub fn check(paths: &[PathBuf], max_complexity: usize, forwarders: bool) -> Repo
     if sources.is_empty() && errors.is_empty() {
         errors.push(Failure::new(&paths[0], "no R source files found"));
     }
-    let mut index = if forwarders && errors.is_empty() {
-        match package(paths, &sources) {
-            Ok(index) => Some(index),
-            Err(error) => {
-                errors.push(error);
-                None
-            }
-        }
-    } else {
-        None
-    };
+    // Only link calls within a directory. Test helpers and unrelated scripts
+    // often share names with package functions.
+    let mut indexes = BTreeMap::new();
     let mut files = Vec::new();
     for (canonical, path) in sources {
         let source = match fs::read_to_string(&path) {
@@ -107,11 +99,19 @@ pub fn check(paths: &[PathBuf], max_complexity: usize, forwarders: bool) -> Repo
                 continue;
             }
         };
-        let result = match &mut index {
-            Some((dir, index)) if canonical.parent() == Some(dir.as_path()) => {
-                index.analyze_file(&path, &source)
-            }
-            _ => analyze(&source),
+        let dir = canonical.parent().unwrap();
+        let index = indexes
+            .entry(dir.to_owned())
+            .or_insert_with(|| match directory_index(dir) {
+                Ok(index) => Some(index),
+                Err(error) => {
+                    errors.push(error);
+                    None
+                }
+            });
+        let result = match index {
+            Some(index) => index.analyze_file(&path, &source),
+            None => analyze(&source),
         };
         match result {
             Ok(regions) => files.push(FileScore { path, regions }),
@@ -130,9 +130,13 @@ pub fn check(paths: &[PathBuf], max_complexity: usize, forwarders: bool) -> Repo
         .count();
     Report {
         schema_version: 1,
-        forwarding: index
-            .filter(|_| errors.is_empty())
-            .map(|(_, index)| index.findings()),
+        forwarding: errors.is_empty().then(|| {
+            indexes
+                .values()
+                .flatten()
+                .flat_map(PackageIndex::findings)
+                .collect()
+        }),
         max_complexity,
         above_limit,
         files,
@@ -140,43 +144,27 @@ pub fn check(paths: &[PathBuf], max_complexity: usize, forwarders: bool) -> Repo
     }
 }
 
-fn package(
-    paths: &[PathBuf],
-    sources: &BTreeMap<PathBuf, PathBuf>,
-) -> Result<(PathBuf, PackageIndex), Failure> {
-    let expected = || {
-        Failure::new(
-            &paths[0],
-            "--forwarders needs one R package root or its R directory with a NAMESPACE file",
-        )
+fn directory_index(dir: &Path) -> Result<PackageIndex, Failure> {
+    let Some(root) = dir.parent().filter(|_| dir.ends_with("R")) else {
+        return Ok(PackageIndex::default());
     };
-    let [path] = paths else {
-        return Err(expected());
-    };
-    let root = path.canonicalize().map_err(|_| expected())?;
-    let package = if root.ends_with("R") && !root.join("NAMESPACE").is_file() {
-        root.parent().ok_or_else(expected)?
-    } else {
-        &root
-    };
-    let dir = package.join("R");
-    if !sources
-        .keys()
-        .any(|key| key.parent() == Some(dir.as_path()))
-    {
-        return Err(expected());
+    let namespace = root.join("NAMESPACE");
+    match fs::symlink_metadata(&namespace) {
+        Ok(meta) if !meta.is_file() => {
+            return Err(Failure::new(
+                &namespace,
+                "expected a regular NAMESPACE file",
+            ));
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(PackageIndex::default()),
+        Err(e) => return Err(Failure::new(&namespace, e)),
     }
-    let namespace = package.join("NAMESPACE");
-    let metadata = fs::symlink_metadata(&namespace).map_err(|err| Failure::new(&namespace, err))?;
-    if !metadata.is_file() {
-        return Err(expected());
-    }
-    let source = fs::read_to_string(&namespace).map_err(|err| Failure::new(&namespace, err))?;
-    let index = PackageIndex::new(&source).map_err(|issue| Failure {
+    let source = fs::read_to_string(&namespace).map_err(|e| Failure::new(&namespace, e))?;
+    PackageIndex::new(&source).map_err(|issue| Failure {
         path: namespace,
         issue,
-    })?;
-    Ok((dir, index))
+    })
 }
 
 fn include_entry(entry: &DirEntry) -> bool {

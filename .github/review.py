@@ -52,7 +52,8 @@ def render(report):
         path = escape(first["path"], attribute=True)
         line = first["at"]["line"]
         chain = " -> ".join(site["name"] for site in finding["chain"])
-        message = f"{finding['rule']}  {chain}  ({finding['arguments']} unchanged arguments)"
+        target = finding["chain"][-1]["name"]
+        message = f"{chain} passes every argument unchanged. Could callers use {target}() directly?"
         print(f"::notice file={path},line={line}::{escape(message)}")
         details.append(f"{first['path']}:{line}  {message}")
     if details:
@@ -75,12 +76,11 @@ def main(executable):
         executable, "check", "--format=json", f"--max-complexity={limit}",
         f"--base={env['KNALR_BASE']}", f"--head={env['KNALR_HEAD']}",
     ]
-    for option in ("fail", "forwarders"):
-        value = env[f"KNALR_{option.upper()}"].lower()
-        if value not in ("true", "false"):
-            sys.exit(f"knalr {option} must be true or false")
-        if value == "true":
-            args.append(f"--{option}")
+    fail = env["KNALR_FAIL"].lower()
+    if fail not in ("true", "false"):
+        sys.exit("knalr fail must be true or false")
+    if fail == "true":
+        args.append("--fail")
     result = subprocess.run(args, cwd=env["KNALR_DIRECTORY"], capture_output=True)
     if result.returncode not in (0, 1, 2) or not result.stdout:
         sys.exit(f"knalr failed to produce JSON (exit {result.returncode})")

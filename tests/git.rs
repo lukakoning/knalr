@@ -148,20 +148,35 @@ fn newly_introduced_wrappers_resolve_unchanged_files_and_snapshot_exports() {
     repo.write("NAMESPACE", "export(target)");
     repo.commit();
     repo.write("R/new.R", "wrapper <- function(x) target(x)");
-    let local = repo.check(&["--base", "HEAD", "--forwarders", "--fail"], 0);
+    let local = repo.check(&["--base", "HEAD", "--fail"], 0);
     assert_eq!(local["forwarding"].as_array().unwrap().len(), 1);
     repo.git(&["add", "R/new.R"]);
     repo.write("NAMESPACE", "export(target,wrapper)");
-    let report = repo.check(&["R", "--staged", "--forwarders", "--fail"], 0);
+    let report = repo.check(&["R", "--staged", "--fail"], 0);
     assert_eq!(report["forwarding"][0]["chain"][0]["name"], "wrapper");
-    let local = repo.check(&["--base", "HEAD", "--forwarders"], 0);
+    let local = repo.check(&["--base", "HEAD"], 0);
     assert_eq!(local["forwarding"], serde_json::json!([]));
     repo.commit();
     repo.write("NAMESPACE", "export(target)");
     repo.commit();
     repo.write("NAMESPACE", "broken(");
-    let report = repo.check(&["--base", "HEAD^", "--head", "HEAD", "--forwarders"], 0);
+    let report = repo.check(&["--base", "HEAD^", "--head", "HEAD"], 0);
     assert_eq!(report["files_changed"], 0);
     assert_eq!(report["forwarding"][0]["chain"][0]["name"], "wrapper");
-    repo.check(&["--base", "HEAD", "--forwarders"], 2);
+    repo.check(&["--base", "HEAD"], 2);
+}
+
+#[test]
+fn scripts_get_standard_notes_without_combining_unrelated_directories() {
+    let repo = Repo::new(FLAT);
+    repo.write("data.R", "cost <- function(x) x+1");
+    repo.write("R/unrelated.R", "cost <- function(x) x+2");
+    repo.commit();
+    repo.write("summary.R", "total <- function(x) cost(x)");
+    let report = repo.check(&["summary.R", "--base", "HEAD", "--fail"], 0);
+    assert_eq!(report["forwarding"][0]["chain"][1]["path"], "data.R");
+    assert_eq!(
+        repo.check(&["R", "--base", "HEAD"], 0)["forwarding"],
+        serde_json::json!([])
+    );
 }

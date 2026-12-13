@@ -58,11 +58,9 @@ fn review(input: Result<git::Diff, String>, options: &Options) -> Review {
             return report;
         }
     };
-    if options.forwarders {
-        match git::package::new_findings(&options.paths, &diff.base, &diff.head) {
-            Ok(findings) => report.forwarding = Some(findings),
-            Err(error) => report.errors.push(error),
-        }
+    match git::package::new_findings(&diff) {
+        Ok(findings) => report.forwarding = Some(findings),
+        Err(error) => report.errors.push(error),
     }
     report.base = Some(diff.base);
     report.head = Some(diff.head);
@@ -158,27 +156,7 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
                 )?;
             }
         }
-        if let Some(notes) = &report.forwarding {
-            for note in notes {
-                let first = &note.chain[0];
-                let names = note
-                    .chain
-                    .iter()
-                    .map(|site| site.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" -> ");
-                writeln!(
-                    out,
-                    "{}:{}  [{}]  {}  ({} unchanged arguments)",
-                    first.path.display(),
-                    first.at.line,
-                    note.rule,
-                    names,
-                    note.arguments
-                )?;
-            }
-            writeln!(out, "New forwarding findings: {}", notes.len())?;
-        }
+        crate::show_wrappers(&mut out, report.forwarding.as_deref())?;
         let ambiguous = report
             .changes
             .iter()
