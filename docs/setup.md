@@ -49,14 +49,41 @@ See [action.yml](../action.yml) for the interface.
 
 ## Run locally
 
-Run this in the R console to install the standalone CLI for your user account.
+Choose one installer. Each downloads the same knalr 0.3.0 executable for your
+system and checks its SHA-256 checksum. You don't need administrator rights.
+You can inspect the scripts before running them.
+
+### Windows
+
+Run the [PowerShell installer](../install.ps1) in PowerShell.
+
+```powershell
+Invoke-RestMethod https://raw.githubusercontent.com/lukakoning/knalr/main/install.ps1 | Invoke-Expression
+```
+
+You can now run `knalr check` in this window. For future sessions, add the
+folder printed by the installer to your user PATH.
+
+### Linux and macOS
+
+Run the [shell installer](../install.sh) in Bash, zsh or sh.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lukakoning/knalr/main/install.sh | sh
+```
+
+If your shell can't find `knalr`, run `export PATH="$HOME/.local/bin:$PATH"`.
+Add that line to `~/.bashrc` or `~/.zshrc` to keep it for future sessions.
+
+### R console
+
+You can also install knalr directly from R.
 
 ```r
 source("https://raw.githubusercontent.com/lukakoning/knalr/ac34a8859d11837393dfe8f75370b1386ef4817b/install.R")
 ```
 
-The [installer](../install.R) downloads knalr 0.3.0 and verifies its SHA-256
-checksum. It uses base R on R 4.5 or newer. On older versions, run
+The [R installer](../install.R) uses base R on R 4.5 or newer. On older versions, run
 `install.packages("digest")` first. Try it in the same R session.
 
 ```r
@@ -69,14 +96,17 @@ installer on your PATH and restart your terminal or RStudio. Check
 `knalr --version` in the terminal or `Sys.which("knalr")` in R.
 The installer leaves your startup files alone.
 
+### Installation folders
+
 | System | Installation folder |
 | --- | --- |
 | Windows x86-64 | `%LOCALAPPDATA%\knalr\bin` |
 | macOS on Apple silicon | `~/.local/bin` |
-| Linux x86-64 with glibc | `~/.local/bin` |
+| Linux x86-64 with glibc 2.34 or newer | `~/.local/bin` |
 
 To choose a different folder already on PATH, set
-`Sys.setenv(KNALR_INSTALL_DIR = "path/to/bin")` before running the installer.
+`Sys.setenv(KNALR_INSTALL_DIR = "path/to/bin")` before running the R installer. Both shell
+installers also respect the `KNALR_INSTALL_DIR` environment variable.
 If a different executable is already there, move it first. You can also
 [download a binary and checksums](https://github.com/lukakoning/knalr/releases/tag/v0.3.0)
 without R. Rename it to `knalr.exe` on Windows or `knalr` elsewhere and run

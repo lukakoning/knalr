@@ -56,6 +56,31 @@ jobs:
       - uses: r-lib/actions/setup-r@465b7d8e732ca3921382b1674c59bada9cbf3399 # v2.13.0
       - name: Install and verify the published CLI from R
         run: Rscript --vanilla .github/test-install.R
+      - name: Test the shell installer
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          export KNALR_INSTALL_DIR="$RUNNER_TEMP/shell bin"
+          sh install.sh
+          bash install.sh
+          "$KNALR_INSTALL_DIR/knalr" check install.R --fail
+          echo keep > "$KNALR_INSTALL_DIR/knalr"
+          if sh install.sh; then exit 1; fi
+          grep -qx keep "$KNALR_INSTALL_DIR/knalr"
+      - name: Test the PowerShell installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:KNALR_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'shell bin'
+          & ./install.ps1
+          & ./install.ps1
+          knalr check install.R --fail
+          if ($LASTEXITCODE -ne 0) { throw 'knalr check failed' }
+          $exe = Join-Path $env:KNALR_INSTALL_DIR 'knalr.exe'
+          Set-Content -LiteralPath $exe -Value 'keep'
+          try { & ./install.ps1; throw 'Expected a conflict' }
+          catch { if ($_ -notlike '*different file exists*') { throw } }
+          if ((Get-Content -LiteralPath $exe) -ne 'keep') { throw 'File overwritten' }
 
   action:
     runs-on: ubuntu-latest
