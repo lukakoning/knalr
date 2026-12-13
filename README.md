@@ -44,7 +44,45 @@ knalr check R tests --format json --max-complexity 15 --fail
 Git comparisons and a reusable GitHub Action are planned. An absolute
 threshold can flag unchanged code. Start with advisory runs.
 
-## Start here
+## Review argument forwarding
+
+When a refactor splits one callback into six helpers, a lower score may hide
+extra layers of calls. From an R package root, run
+
+```sh
+knalr check R --forwarders
+```
+
+For example, consider three internal functions in `R/callback.R`.
+
+```r
+handle <- function(code, state) process(code, state)
+process <- function(code, state) finish(code, state)
+finish <- function(code, state) list(code = code, state = state)
+```
+
+The three scores are zero. The optional check reports the chain once.
+
+```text
+[forwarding-chain] 2 arguments passed unchanged
+  R/callback.R:1:11  handle
+  R/callback.R:2:12  process
+  R/callback.R:3:11  finish
+```
+
+A single wrapper gets a `redundant-forwarder` note. Check whether each name
+describes a meaningful boundary. These findings remain advisory with `--fail`.
+JSON exposes them in `forwarding`, which is null when disabled or incomplete.
+
+The first version expects one package root or its `R` directory and a
+`NAMESPACE` with explicit exports. It compares top-level functions in
+direct `R` files. Both signatures must agree, including default expressions.
+It skips exported wrappers, possible dotted methods, `...`, ambiguous
+bindings, cycles and calls that change arguments. `exportPattern()` is
+unsupported and yields an incomplete check. Dynamic bindings, implicit
+dispatch and the author's intent remain outside this check.
+
+## Project background
 
 - [Implementation plan](docs/plan.md) covers the CLI, Air integration, Git comparison, GitHub Action and evaluation.
 - [Scoring rules](docs/scoring.md) define the initial R metric and worked examples.

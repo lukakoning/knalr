@@ -89,3 +89,31 @@ fn empty_directory_is_distinct_from_empty_file() {
     run(dir.path(), &[], 0);
     run(dir.path(), &["--max-complexity", "-1"], 2);
 }
+
+#[test]
+fn forwarding_is_package_scoped_and_advisory() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("R")).unwrap();
+    fs::write(
+        root.join("R/wrappers.R"),
+        "a <- function(x) b(x)\nb <- function(x) x+1",
+    )
+    .unwrap();
+    run(root, &["R", "--forwarders"], 2);
+    fs::write(root.join("NAMESPACE"), "export(b)").unwrap();
+    fs::write(root.join("outside.R"), "b <- function(x) x").unwrap();
+    for path in [".", "R"] {
+        let out = run(
+            root,
+            &[path, "--fail", "--forwarders", "--format", "json"],
+            0,
+        );
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["forwarding"][0]["rule"], "redundant-forwarder");
+        assert_eq!(report["forwarding"][0]["chain"][0]["name"], "a");
+    }
+    let out = run(root, &["R", "--format", "json"], 0);
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(report["forwarding"].is_null());
+}

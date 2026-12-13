@@ -1,8 +1,12 @@
 //! Source-level complexity analysis of R code.
 
+mod forwarding;
 mod score;
 
+use air_r_syntax::RRoot;
 use biome_diagnostics::{Diagnostic, PrintDescription};
+use biome_rowan::AstNode;
+pub use forwarding::{Forwarding, PackageIndex, Site};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -36,6 +40,11 @@ pub struct AnalysisError {
 /// Score one UTF-8 source file. Reject recovered syntax trees to prevent
 /// invalid source from looking like a successful reduction in complexity.
 pub fn analyze(source: &str) -> Result<Vec<Region>, AnalysisError> {
+    let (tree, lines) = parse(source)?;
+    score_file(&tree, &lines)
+}
+
+fn parse(source: &str) -> Result<(RRoot, Lines<'_>), AnalysisError> {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let lines = Lines::new(source);
     let parsed = air_r_parser::parse(source, Default::default());
@@ -49,7 +58,11 @@ pub fn analyze(source: &str) -> Result<Vec<Region>, AnalysisError> {
             message: PrintDescription(diagnostic).to_string(),
         });
     }
-    score::regions(parsed.syntax(), &lines).map_err(|error| AnalysisError {
+    Ok((parsed.tree(), lines))
+}
+
+fn score_file(tree: &RRoot, lines: &Lines<'_>) -> Result<Vec<Region>, AnalysisError> {
+    score::regions(tree.syntax().clone(), lines).map_err(|error| AnalysisError {
         at: None,
         message: format!("Incomplete R syntax tree: {error:?}"),
     })
