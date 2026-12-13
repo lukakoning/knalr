@@ -1,7 +1,34 @@
 # knalr
 
-**Find R code that's hard to follow before you merge it.** knalr points to
-the specific conditions and loops that make a function hard to read. Use it to review your own code or a change made by a coding agent.
+**Find R code that's hard to follow before you merge it.** Run `knalr check R`
+to measure cognitive complexity and see which conditions and loops contribute
+most to each flagged function's score.
+
+## Why use knalr alongside Jarl?
+
+[Jarl's cyclomatic complexity rule](https://jarl.etiennebacher.com/rules/cyclomatic_complexity)
+helps you ask **“How many paths through this function might need testing?”**
+knalr asks **“How many earlier decisions do I have to remember to understand
+this line?”**
+
+Here’s what happened when we rewrote [six nested checks](docs/research/evaluation/patterns.R#L4-L14)
+as early returns. The results matched for all 64 combinations of `TRUE` and `FALSE`.
+
+| Same checks, different structure | Jarl 0.7.1 | knalr 0.3.0 |
+| --- | ---: | ---: |
+| Six nested `if` statements | 7 | **21** |
+| Six `if` statements with early returns | 13 | **6** |
+
+Jarl counts the extra exits. knalr gives the nested checks 1 + 2 + 3 + 4 + 5 + 6
+points because each one depends on every check above it. With early returns,
+each check costs one point.
+
+knalr also catches nesting in vectorized R code. The [`ifelse()` example below](#could-a-lookup-replace-these-choices)
+scores **21** in knalr. Jarl reported no cyclomatic finding even with its limit set to 1.
+
+**Reviewing a coding agent’s edits?** Run `knalr check --base HEAD`. It flags
+new or increased scores above the limit and marks the biggest added cost.
+Keep Jarl for linting and identifying paths that deserve tests.
 
 ## Add it to your project
 
