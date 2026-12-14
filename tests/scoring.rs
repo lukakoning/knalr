@@ -411,3 +411,30 @@ fn captures_skip_stored_syntax_but_immediate_evaluation_counts_once() {
     assert_eq!(scores("f <- function(eval) eval(quote(if(x) 1))"), [0]);
     assert_eq!(scores("f <- function(expr) expr(if(x) 1)"), [1]);
 }
+
+#[test]
+fn testthat_scores_each_body_and_keeps_setup_and_descriptions_in_the_caller() {
+    let source = r#"if (setup) init()
+        test_that("imports rows", { if (x) if (y) check() })
+        testthat::test_that(code = { if (x) check() }, desc = "empty files")
+        test_that(if (tag) a else b, { helper <- function() if (z) 1 })"#;
+    let regions = analyze(source).unwrap();
+    let actual: Vec<_> = regions.iter().map(|r| (r.name.as_str(), r.score)).collect();
+    assert_eq!(
+        actual,
+        [
+            ("<script>", 3),
+            (r#"test_that("imports rows")"#, 3),
+            (r#"test_that("empty files")"#, 1),
+            ("<test_that>", 0),
+            ("helper", 1)
+        ]
+    );
+    assert_eq!(regions[4].enclosing, Some(regions[3].at));
+    assert_eq!(scores("function(test_that) test_that('a', if (x) 1)"), [1]);
+    assert_eq!(scores("function() other::test_that('a', if (x) 1)"), [1]);
+    assert_eq!(
+        scores("test_that('outer', if (a) test_that('inner', if (b) 1))"),
+        [1, 1]
+    );
+}

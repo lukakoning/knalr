@@ -162,3 +162,16 @@ fn reordered_shiny_observers_are_matched_by_input() {
     assert!(changes[2].regression);
     assert!(!changes[1].regression);
 }
+
+#[test]
+fn tests_match_by_description_instead_of_position_or_combined_score() {
+    let old = "test_that('a', if (x) 1)\ntest_that('b', 0)";
+    let new = "test_that('b', if (b) 1)\ntest_that('a', if (x) if (y) 1)";
+    let changes = diff(old, new, 1);
+    assert_eq!(changes.len(), 2);
+    assert!(!changes[0].regression);
+    assert!(changes[1].regression);
+    assert_eq!(changes[1].before.as_ref().unwrap().region.score, 1);
+    let extra = format!("{old}\ntest_that('c', if (y) 2)");
+    assert!(!diff(old, &extra, 1).iter().any(|c| c.regression));
+}
