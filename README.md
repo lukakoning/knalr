@@ -7,13 +7,16 @@ code. It was inspired by [complexipy](https://github.com/rohaquinlop/complexipy)
 a similar tool for Python.
 
 AI coding agents are increasingly popular for writing R code, but the code
-they generate can be difficult to follow. For example, an agent may add
-another nested `if` statement each time you ask it to handle an additional
-case in a function.
+they generate can be hard to follow. This is especially noticeable after
+a few rounds of edits, when agents tend to keep adding small bits of code
+without simplifying what's already there. Over time, the code becomes
+more complex and harder to maintain.
 
-To keep these agents in check, you can have them run knalr after editing
-an R package or script. knalr shows which functions have become more
-complex and which lines contributed most to the increase.
+To keep agents (and humans) in check, you can run `knalr check`. It
+calculates a cognitive complexity score for each function and a separate
+score for the code outside functions in each R file. The report shows
+which parts of your code may be too complex. knalr uses the R parser
+from [Air](https://github.com/posit-dev/air), so it's fast too.
 
 ## Installation
 
