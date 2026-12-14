@@ -1,8 +1,8 @@
 //! Only special-case known argument positions. A model formula is data.
-use air_r_syntax::RCall;
-use biome_rowan::{AstNode, SyntaxResult};
+use air_r_syntax::{RBinaryExpression, RCall};
+use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
-use super::{Argument, Context, Expr, Pipe, Walker, arguments, parameter};
+use super::{Argument, Context, Expr, Pipe, Walker, arguments, methods, parameter};
 
 pub(super) struct Callback {
     formals: &'static [&'static str],
@@ -10,27 +10,28 @@ pub(super) struct Callback {
 }
 
 pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
-    if matches!(package, "" | "testthat") && name == "test_that" {
+    // Only the expression slot is deferred. Widget options belong to the caller.
+    let block: &'static [&str] = match (package, name) {
+        ("" | "testthat", "test_that") => &["desc", "code"],
+        ("" | "shiny", "observe" | "reactive") => &["x"],
+        ("" | "shiny", "observeEvent") => &["eventExpr", "handlerExpr"],
+        ("" | "shiny", "eventReactive") => &["eventExpr", "valueExpr"],
+        (
+            "" | "shiny",
+            "renderUI" | "renderText" | "renderPrint" | "renderTable" | "renderPlot"
+            | "renderCachedPlot" | "renderImage",
+        )
+        | ("" | "shiny" | "DT", "renderDataTable")
+        | ("" | "DT", "renderDT")
+        | ("" | "plotly", "renderPlotly")
+        | ("" | "leaflet", "renderLeaflet") => &["expr"],
+        _ => &[],
+    };
+    if !block.is_empty() {
         return Some(Callback {
-            formals: &["desc", "code"],
+            formals: block,
             formula: false,
         });
-    }
-    if matches!(package, "" | "shiny") {
-        let formals: &'static [&str] = match name {
-            "observe" | "reactive" => &["x"],
-            "observeEvent" => &["eventExpr", "handlerExpr"],
-            "eventReactive" => &["eventExpr", "valueExpr"],
-            "renderUI" | "renderText" | "renderPrint" | "renderTable" | "renderDataTable"
-            | "renderPlot" | "renderCachedPlot" | "renderImage" => &["expr"],
-            _ => &[],
-        };
-        if !formals.is_empty() {
-            return Some(Callback {
-                formals,
-                formula: false,
-            });
-        }
     }
     let formals: &'static [&str] = match (package, name) {
         (
@@ -55,7 +56,36 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
     })
 }
 
-fn block_name(name: &str, args: &[Argument]) -> String {
+// Restrict labels to simple assignments. An index computed at run time
+// doesn't tell us which output this is.
+fn output_target(call: &RCall) -> Option<String> {
+    let assignment = call.syntax().parent().and_then(RBinaryExpression::cast)?;
+    let target = match assignment.operator().ok()?.text_trimmed() {
+        "<-" | "<<-" | "=" => assignment.left().ok()?,
+        "->" | "->>" => assignment.right().ok()?,
+        _ => return None,
+    };
+    match &target {
+        Expr::RExtractExpression(x) if x.left().ok()?.as_r_identifier().is_some() => {}
+        Expr::RSubset2(x) if x.function().ok()?.as_r_identifier().is_some() => {
+            let args = x.arguments().ok()?;
+            let mut items = args.items().iter();
+            items
+                .next()?
+                .ok()?
+                .value()?
+                .as_any_r_value()?
+                .as_r_string_value()?;
+            if items.next().is_some() {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+    Some(methods::compact(&target))
+}
+
+fn block_name(call: &RCall, name: &str, args: &[Argument]) -> String {
     if name == "test_that"
         && let Some(i) = parameter(args, &["desc"], 0)
         && let Some(Expr::AnyRValue(value)) = &args[i].value
@@ -68,6 +98,11 @@ fn block_name(name: &str, args: &[Argument]) -> String {
             .to_string()
             .replace(['\n', '\r'], " ");
         return format!("test_that({text})");
+    }
+    if name.starts_with("render")
+        && let Some(target) = output_target(call)
+    {
+        return format!("{target} <{name}>");
     }
     format!("<{name}>")
 }
@@ -83,7 +118,7 @@ impl Walker<'_> {
     ) -> SyntaxResult<()> {
         let args = arguments(&call, pipe)?;
         let slot = parameter(&args, callback.formals, callback.formals.len() - 1);
-        let label = (!callback.formula).then(|| block_name(name, &args));
+        let label = (!callback.formula).then(|| block_name(&call, name, &args));
         for (i, arg) in args.into_iter().enumerate() {
             let Some(value) = arg.value else { continue };
             if Some(i) != slot {

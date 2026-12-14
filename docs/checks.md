@@ -194,7 +194,7 @@ below the default limit. If you save the example in `server.R`, you can
 see the score with `knalr check server.R --explain`.
 
 ```text
-server.R:1:17  <renderText>
+server.R:1:17  output$total <renderText>
   Cognitive complexity 5  (12 lines, depth 2)
   3 | if (nrow(x) > 0) {
     | ^^ +1  if

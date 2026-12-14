@@ -6,7 +6,7 @@ use super::{Expr, argument_name, arguments, callee, parameter};
 
 // Preserve literals and drop formatting trivia in multi-line S7 dispatch lists
 // and S4 signatures. Whitespace edits must not change the method's identity.
-fn compact(expr: &Expr) -> String {
+pub(super) fn compact(expr: &Expr) -> String {
     let mut label = String::new();
     for token in expr.syntax().descendants_tokens(Direction::Next) {
         match token.text_trimmed() {

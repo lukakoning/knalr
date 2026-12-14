@@ -438,3 +438,30 @@ fn testthat_scores_each_body_and_keeps_setup_and_descriptions_in_the_caller() {
         [1, 1]
     );
 }
+
+#[test]
+fn widget_outputs_score_only_the_render_expression_and_name_static_targets() {
+    for call in [
+        "renderText",
+        "DT::renderDT",
+        "DT::renderDataTable",
+        "plotly::renderPlotly",
+        "leaflet::renderLeaflet",
+    ] {
+        let code = format!(
+            "server <- function() if (ready) output$view <- {call}(env=if (a) e, expr=if (b) x)"
+        );
+        let regions = analyze(&code).unwrap();
+        assert_eq!(regions[0].score, 3, "{call}");
+        assert_eq!(regions[1].score, 1, "{call}");
+        assert!(regions[1].name.starts_with("output$view <"));
+    }
+    let regions =
+        analyze("output[['total']] <- renderDT(if(x) y)\noutput[[id]] <- renderPlotly(if(x) y)")
+            .unwrap();
+    assert_eq!(regions[0].name, "output[['total']] <renderDT>");
+    assert_eq!(regions[1].name, "<renderPlotly>");
+    assert_eq!(scores("function() other::renderDT(if (x) y)"), [1]);
+    assert_eq!(scores("function(renderPlotly) renderPlotly(if (x) y)"), [1]);
+    assert_eq!(scores("function() renderSomething(if (x) y)"), [1]);
+}
