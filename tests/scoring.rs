@@ -465,3 +465,52 @@ fn widget_outputs_score_only_the_render_expression_and_name_static_targets() {
     assert_eq!(scores("function(renderPlotly) renderPlotly(if (x) y)"), [1]);
     assert_eq!(scores("function() renderSomething(if (x) y)"), [1]);
 }
+
+#[test]
+fn formula_callbacks_match_functions_in_column_and_list_operations() {
+    for call in [
+        "dplyr::across(cols, BODY)",
+        "if_all(.fns=BODY, .cols=cols)",
+        "if_any(cols, BODY)",
+        "xs |> purrr::reduce(BODY)",
+        "accumulate(xs, BODY)",
+        "xs %>% map_at(1, BODY)",
+        "purrr::modify(xs, BODY)",
+        "keep(.p=BODY, .x=xs)",
+        "discard(xs, BODY)",
+        "detect(.f=BODY, .x=xs)",
+        "every(xs, BODY)",
+        "some(xs, BODY)",
+    ] {
+        for body in ["~ if(ok) 1 else 2", r"\(x) if(ok) 1 else 2"] {
+            let code = format!("f <- function() if (ready) {}", call.replace("BODY", body));
+            assert_eq!(scores(&code), [1, 2], "{code}");
+        }
+    }
+    let rules = analyze("across(cols, list(lo=~ if(x) y, hi=~ if(x) if(y) z))").unwrap();
+    assert_eq!(rules[0].name, "lo");
+    assert_eq!(rules[1].name, "hi");
+    assert_eq!(
+        scores("if(a) map_if(xs, ~ if(b) c, ~ if(d) e, .else=~ if(f) g)"),
+        [1, 1, 1, 1]
+    );
+    assert_eq!(
+        scores("modify_if(.f=~ if(d) e, .x=xs, .p=~ if(b) c)"),
+        [1, 1]
+    );
+
+    for call in [
+        "other::across(cols, ~ if(x) y)",
+        "across(~ if(x) y, mean)",
+        "across(cols, mean, .names=~ if(x) y)",
+        "reduce(xs, sum, .init=~ if(x) y)",
+        "map_at(xs, ~ if(x) y, sum)",
+        "keep(xs, x ~ if(x) y)",
+    ] {
+        assert_eq!(scores(&format!("if(a) {call}")), [3], "{call}");
+    }
+    assert_eq!(
+        scores("function(across) if(a) across(cols, ~ if(x) y)"),
+        [3]
+    );
+}

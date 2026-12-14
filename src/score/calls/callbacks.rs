@@ -2,20 +2,24 @@
 use air_r_syntax::{RBinaryExpression, RCall};
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
-use super::{Argument, Context, Expr, Pipe, Walker, arguments, methods, parameter};
+use super::{Argument, Context, Expr, Pipe, Walker, arguments, callee, methods, parameter};
 
-pub(super) struct Callback {
-    formals: &'static [&'static str],
-    formula: bool,
+type Formals = &'static [&'static str];
+
+pub(super) enum Callback {
+    Block(Formals),
+    Formula(Formals),
 }
 
 pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
-    // Only the expression slot is deferred. Widget options belong to the caller.
-    let block: &'static [&str] = match (package, name) {
-        ("" | "testthat", "test_that") => &["desc", "code"],
-        ("" | "shiny", "observe" | "reactive") => &["x"],
-        ("" | "shiny", "observeEvent") => &["eventExpr", "handlerExpr"],
-        ("" | "shiny", "eventReactive") => &["eventExpr", "valueExpr"],
+    use Callback::{Block, Formula};
+
+    // List formals up to and including the deferred argument.
+    Some(match (package, name) {
+        ("" | "testthat", "test_that") => Block(&["desc", "code"]),
+        ("" | "shiny", "observe" | "reactive") => Block(&["x"]),
+        ("" | "shiny", "observeEvent") => Block(&["eventExpr", "handlerExpr"]),
+        ("" | "shiny", "eventReactive") => Block(&["eventExpr", "valueExpr"]),
         (
             "" | "shiny",
             "renderUI" | "renderText" | "renderPrint" | "renderTable" | "renderPlot"
@@ -24,35 +28,26 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
         | ("" | "shiny" | "DT", "renderDataTable")
         | ("" | "DT", "renderDT")
         | ("" | "plotly", "renderPlotly")
-        | ("" | "leaflet", "renderLeaflet") => &["expr"],
-        _ => &[],
-    };
-    if !block.is_empty() {
-        return Some(Callback {
-            formals: block,
-            formula: false,
-        });
-    }
-    let formals: &'static [&str] = match (package, name) {
+        | ("" | "leaflet", "renderLeaflet") => Block(&["expr"]),
+        ("" | "dplyr", "across" | "if_any" | "if_all") => Formula(&[".cols", ".fns"]),
         (
             "" | "purrr",
             "map" | "map_lgl" | "map_int" | "map_dbl" | "map_chr" | "map_vec" | "map_dfr"
             | "map_dfc" | "walk" | "imap" | "imap_lgl" | "imap_int" | "imap_dbl" | "imap_chr"
-            | "imap_vec" | "iwalk",
-        ) => &[".x", ".f"],
+            | "imap_vec" | "iwalk" | "modify" | "reduce" | "accumulate" | "detect",
+        ) => Formula(&[".x", ".f"]),
+        ("" | "purrr", "map_if" | "modify_if") => Formula(&[".x", ".p", ".f"]),
+        ("" | "purrr", "map_at" | "modify_at") => Formula(&[".x", ".at", ".f"]),
+        ("" | "purrr", "keep" | "discard" | "some" | "every") => Formula(&[".x", ".p"]),
         (
             "" | "purrr",
             "map2" | "map2_lgl" | "map2_int" | "map2_dbl" | "map2_chr" | "map2_vec" | "walk2",
-        ) => &[".x", ".y", ".f"],
+        ) => Formula(&[".x", ".y", ".f"]),
         (
             "" | "purrr",
             "pmap" | "pmap_lgl" | "pmap_int" | "pmap_dbl" | "pmap_chr" | "pmap_vec" | "pwalk",
-        ) => &[".l", ".f"],
+        ) => Formula(&[".l", ".f"]),
         _ => return None,
-    };
-    Some(Callback {
-        formals,
-        formula: true,
     })
 }
 
@@ -96,7 +91,7 @@ fn block_name(call: &RCall, name: &str, args: &[Argument]) -> String {
             .syntax()
             .text_trimmed()
             .to_string()
-            .replace(['\n', '\r'], " ");
+            .replace(char::is_control, " ");
         return format!("test_that({text})");
     }
     if name.starts_with("render")
@@ -117,25 +112,50 @@ impl Walker<'_> {
         callback: Callback,
     ) -> SyntaxResult<()> {
         let args = arguments(&call, pipe)?;
-        let slot = parameter(&args, callback.formals, callback.formals.len() - 1);
-        let label = (!callback.formula).then(|| block_name(&call, name, &args));
-        for (i, arg) in args.into_iter().enumerate() {
-            let Some(value) = arg.value else { continue };
-            if Some(i) != slot {
+        let (formals, block) = match callback {
+            Callback::Block(f) => (f, true),
+            Callback::Formula(f) => (f, false),
+        };
+        let slot = parameter(&args, formals, formals.len() - 1);
+        let conditional = matches!(name, "map_if" | "modify_if");
+        let predicate = conditional.then(|| parameter(&args, formals, 1)).flatten();
+        for (i, arg) in args.iter().enumerate() {
+            let Some(value) = arg.value.clone() else {
+                continue;
+            };
+            let fallback = conditional && arg.name.as_deref() == Some(".else");
+            if Some(i) != slot && Some(i) != predicate && !fallback {
                 self.push(value, ctx);
-            } else if let Some(label) = &label {
-                // Use the call as the anchor. All event and option expressions
-                // stay in the surrounding region, only the deferred body resets.
-                let child = self.begin_region(call.syntax(), label.clone(), ctx);
+            } else if block {
+                let child = self.begin_region(call.syntax(), block_name(&call, name, &args), ctx);
                 self.push(value, child);
-            } else if let Expr::RUnaryExpression(formula) = &value
-                && formula.operator()?.text_trimmed() == "~"
+            } else if formals.last() == Some(&".fns")
+                && let Expr::RCall(list) = &value
+                && callee(&list.function()?)?
+                    .is_some_and(|(pkg, f)| matches!(pkg.as_str(), "" | "base") && f == "list")
             {
-                let child = self.begin_region(formula.syntax(), "<anonymous>".into(), ctx);
-                self.push(formula.argument()?, child);
+                for item in list.arguments()?.items().iter() {
+                    if let Some(item) = item?.value() {
+                        self.formula(item, ctx)?;
+                    }
+                }
             } else {
-                self.push(value, ctx);
+                self.formula(value, ctx)?;
             }
+        }
+        Ok(())
+    }
+
+    fn formula(&mut self, value: Expr, ctx: Context) -> SyntaxResult<()> {
+        if let Expr::RUnaryExpression(formula) = &value
+            && formula.operator()?.text_trimmed() == "~"
+        {
+            let label =
+                crate::score::binding(formula.syntax()).unwrap_or_else(|| "<anonymous>".into());
+            let child = self.begin_region(formula.syntax(), label, ctx);
+            self.push(formula.argument()?, child);
+        } else {
+            self.push(value, ctx);
         }
         Ok(())
     }
