@@ -112,22 +112,23 @@ impl Walker<'_> {
         callback: Callback,
     ) -> SyntaxResult<()> {
         let args = arguments(&call, pipe)?;
-        let (formals, block) = match callback {
-            Callback::Block(f) => (f, true),
-            Callback::Formula(f) => (f, false),
+        let (formals, label) = match callback {
+            Callback::Block(f) => (f, Some(block_name(&call, name, &args))),
+            Callback::Formula(f) => (f, None),
         };
         let slot = parameter(&args, formals, formals.len() - 1);
-        let conditional = matches!(name, "map_if" | "modify_if");
+        // The predicate, transformation and named fallback can each be functions.
+        let conditional = matches!(formals, [".x", ".p", ".f"]);
         let predicate = conditional.then(|| parameter(&args, formals, 1)).flatten();
-        for (i, arg) in args.iter().enumerate() {
-            let Some(value) = arg.value.clone() else {
+        for (i, arg) in args.into_iter().enumerate() {
+            let Some(value) = arg.value else {
                 continue;
             };
             let fallback = conditional && arg.name.as_deref() == Some(".else");
             if Some(i) != slot && Some(i) != predicate && !fallback {
                 self.push(value, ctx);
-            } else if block {
-                let child = self.begin_region(call.syntax(), block_name(&call, name, &args), ctx);
+            } else if let Some(label) = &label {
+                let child = self.begin_region(call.syntax(), label.clone(), ctx);
                 self.push(value, child);
             } else if formals.last() == Some(&".fns")
                 && let Expr::RCall(list) = &value

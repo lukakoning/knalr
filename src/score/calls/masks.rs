@@ -1,7 +1,7 @@
 //! dplyr combines filter predicates with AND. Keep those commas in source
 //! order with explicit operators so all spellings share one scoring rule.
 use air_r_syntax::RCall;
-use biome_rowan::SyntaxResult;
+use biome_rowan::{AstNode, SyntaxResult};
 
 use super::{Context, Pipe, Walker, arguments, parameter};
 use crate::score::LogicalOp;
@@ -35,7 +35,13 @@ impl Walker<'_> {
                 self.push(value, ctx);
                 continue;
             }
-            if seen && let Some(token) = arg.separator {
+            if seen
+                && let Some(token) = arg
+                    .source
+                    .and_then(|arg| arg.syntax().first_token())
+                    .and_then(|token| token.prev_token())
+                && token.text_trimmed() == ","
+            {
                 self.logical_groups[group].1.push(LogicalOp { token, kind });
             }
             self.push(

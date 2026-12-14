@@ -175,3 +175,19 @@ fn tests_match_by_description_instead_of_position_or_combined_score() {
     let extra = format!("{old}\ntest_that('c', if (y) 2)");
     assert!(!diff(old, &extra, 1).iter().any(|c| c.regression));
 }
+
+#[test]
+fn git_tracks_named_outputs_and_column_callbacks_through_edits() {
+    let old = "output$one <- renderDT(1)\noutput$two <- renderDT(2)";
+    let new = "output$two <- renderDT(if(x) 1)\noutput$one <- renderDT(if(x) if(y) 2)";
+    let changes = diff(old, new, 1);
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[1].before.as_ref().unwrap().region.at.line, 1);
+    assert!(changes[1].regression);
+    let old = r"across(cols, .fns = \(x) if(a) x)";
+    let new = "across(cols, .fns = ~ if(a) if(b) .x)";
+    let changes = diff(old, new, 1);
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, Kind::Increased);
+    assert!(changes[0].regression);
+}

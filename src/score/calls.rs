@@ -10,14 +10,15 @@ pub(super) use methods::{binding_name, registered_method};
 use air_r_syntax::{RCall, RFunctionDefinition};
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
-use super::{Context, Expr, RArgument, RBinaryExpression, Token, Walker};
+use super::{Context, Expr, RArgument, RBinaryExpression, Walker};
 
 type Pipe = (Expr, &'static str);
 
 struct Argument {
     name: Option<String>,
     value: Option<Expr>,
-    separator: Option<Token>,
+    // Implicit pipe inputs have no argument node in the call.
+    source: Option<RArgument>,
 }
 
 enum Role {
@@ -107,12 +108,7 @@ impl Walker<'_> {
                 }
                 Role::Mask(mask) => self.mask(call, incoming, pipe, mask),
                 Role::Table(kind) => self.table(call, ctx, pipe, kind),
-                Role::Handlers(mode) => {
-                    if let Some((lhs, _)) = pipe {
-                        self.push(lhs, ctx);
-                    }
-                    self.handlers(call, ctx, mode)
-                }
+                Role::Handlers(mode) => self.handlers(call, ctx, pipe, mode),
             };
         }
         if let Some((lhs, _)) = pipe {
@@ -153,23 +149,28 @@ impl Walker<'_> {
         Ok(())
     }
 
-    fn handlers(&mut self, call: RCall, ctx: Context, mode: Handler) -> SyntaxResult<()> {
+    fn handlers(
+        &mut self,
+        call: RCall,
+        ctx: Context,
+        pipe: Option<Pipe>,
+        mode: Handler,
+    ) -> SyntaxResult<()> {
         // A calling handler may simply observe a condition and resume.
         // Keep it distinct from handlers that supply a recovery value.
         let kind = match mode {
             Handler::Calling => "calling handler",
             _ => "handler",
         };
-        for arg in call.arguments()?.items().iter() {
-            let arg = arg?;
-            if let Some(label) = argument_name(&arg)?
+        for arg in arguments(&call, pipe)? {
+            if let Some(label) = arg.name
                 && label != "expr"
                 && !(label == "finally" && matches!(mode, Handler::TryCatch))
-                && let Some(token) = arg.syntax().first_token()
+                && let Some(token) = arg.source.and_then(|arg| arg.syntax().first_token())
             {
                 self.add(ctx, token, kind, ctx.depth + 1);
             }
-            if let Some(value) = arg.value() {
+            if let Some(value) = arg.value {
                 self.push(value, ctx);
             }
         }
@@ -219,11 +220,7 @@ fn arguments(call: &RCall, mut pipe: Option<Pipe>) -> SyntaxResult<Vec<Argument>
         }
         args.push(Argument {
             name: argument_name(&arg)?,
-            separator: arg
-                .syntax()
-                .first_token()
-                .and_then(|token| token.prev_token())
-                .filter(|token| token.text_trimmed() == ","),
+            source: Some(arg),
             value,
         });
     }
@@ -233,7 +230,7 @@ fn arguments(call: &RCall, mut pipe: Option<Pipe>) -> SyntaxResult<Vec<Argument>
             Argument {
                 name: None,
                 value: Some(lhs),
-                separator: None,
+                source: None,
             },
         );
     }
