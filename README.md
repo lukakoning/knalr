@@ -141,8 +141,7 @@ read_sales <- function(files, stores = NULL) {
 
 Both versions have 22 lines. The score drops from 16 to 9.
 
-See [more R examples](docs/checks.md), including
-[how to simplify a Shiny output](docs/checks.md#displaying-a-sales-total-in-shiny).
+See [more R examples](docs/checks.md).
 
 ## How does knalr relate to jarl?
 
@@ -150,13 +149,20 @@ Use [jarl](https://jarl.etiennebacher.com/) alongside knalr.
 jarl is an R linter with rules for common mistakes and inefficient code.
 For example, it flags `x == NA` and suggests `is.na(x)`.
 
-One of jarl's rules checks [cyclomatic complexity](https://jarl.etiennebacher.com/rules/cyclomatic_complexity),
-which estimates the number of paths through a function. knalr gives more
-weight to nested conditions and loops.
+jarl's optional [cyclomatic complexity rule](https://jarl.etiennebacher.com/rules/cyclomatic_complexity)
+estimates the number of paths through a function. knalr gives more weight
+to nested conditions and loops.
 
 Both versions of [`read_sales()`](#example) check the same conditions and
 score 10 in jarl 0.7.1. The knalr score drops from 16 to 9 because the
 second version has less nesting.
 
-See the [scoring rules](docs/scoring.md) and the
-[comparison across 30 R packages](docs/research/evaluation/README.md).
+In a Shiny app, jarl 0.7.1 counts `if` statements inside `reactive()` and
+`renderText()` towards the score of the surrounding `server()` function.
+knalr scores each of these expressions separately, so you can see which
+[Shiny output](docs/checks.md#displaying-a-sales-total-in-shiny) or reactive
+expression might need simplifying.
+
+knalr also counts nested calls to `ifelse()`, `dplyr::if_else()` and
+`data.table::fifelse()`. See the [R-specific scoring rules](docs/scoring.md#how-r-calls-are-read)
+and the [comparison across 30 R packages](docs/research/evaluation/README.md).
