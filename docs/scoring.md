@@ -1,4 +1,4 @@
-# R cognitive complexity v3
+# R cognitive complexity v4
 
 The unit of review is one function. Each explicit closure starts at zero,
 including `function(...)`, `\(...)`, callbacks and functions defined in
@@ -16,7 +16,8 @@ when comparing results across implementations.
 | Direct `else if` | 1 | Each arm has the depth of the first arm. |
 | Final `else` | 1 | The arm has the depth of the first arm. |
 | `switch()`, `ifelse()`, `dplyr::if_else()`, `data.table::fifelse()` | 1 + depth | Keep the selector at current depth. Nest the arms. |
-| Named `tryCatch()` handler | 1 + depth | `expr` and `finally` add no handler cost. Explicit callbacks get their own scores. |
+| `case_when()`, `replace_when()`, `fcase()` | 0 for a flat table | Nest the results. A table inside a table result costs 1 + depth. |
+| Named handler in `tryCatch()`, `rlang::try_fetch()` or `withCallingHandlers()` | 1 + depth | Skip `expr` and the cleanup argument `finally` of `tryCatch()`. Explicit functions get their own scores. |
 | Direct recursion | 1 per function | Count the first call by the assigned name. |
 | `&&`, `\|\|` | 1 per run | Count consecutive equal operators in source order in one connected logical expression, including parentheses. |
 | `&`, `\|` | 1 per run if mixed | Count only expressions that combine both operators. A sequence of just one kind is free. |
@@ -25,7 +26,7 @@ Braces, comments, assignment, a plain function call, `return`, `stop`, `break`,
 `next`, pipes and flat `case_when()` tables
 add no points themselves. Walk expressions within them. A braced `else { if (...) ... }`
 contains a nested decision. Only a direct `else if` continues a ladder.
-A call argument starts a new logical run. A lookup table with many literal
+Most call arguments start a new logical run. A lookup table with many literal
 `switch` arms still has a single dispatch cost.
 
 ```r
@@ -41,8 +42,15 @@ accept <- function(a, b, c) {
 
 This scores 6. Three sequential early guards score 3. The expression
 `a && b && c || d` scores 2. A mask such as `ok & !is.na(x)` scores zero.
-`(a & b) | (c & d)` scores 3. Count runs separately in each filter or
-`case_when()` argument. Short-circuit and vectorised runs are independent.
+`(a & b) | (c & d)` scores 3. Each `case_when()` row starts a fresh condition.
+Short-circuit and vectorised runs are independent.
+
+In dplyr, commas between conditions in `filter()`, `filter_out()` and
+`when_all()` mean AND. In `when_any()` they mean OR. The report marks these
+commas with `implicit &` or `implicit |` when both kinds occur in a mask.
+For example, `filter(df, active, staff | invited)` and
+`filter(df, active & (staff | invited))` both score 2. Data and named options
+such as `.by` stay separate. An explicit `stats::filter()` is an ordinary call.
 
 `lines` counts the physical lines from `function` or `\` to the end of the body,
 including blanks, comments and inner functions. For `<script>` it covers the file.
@@ -66,6 +74,16 @@ Count the `na` argument of `fifelse()` as an alternative. Six nested `ifelse()` 
 `ifelse()` scores 1. An `if` in the test adds a point at the current depth.
 The `size` and `ptype` options of `if_else()` also keep the current depth.
 
+For dplyr's `case_when()` and `replace_when()`, score each condition at
+the surrounding depth and the result after `~` one level deeper. For
+`data.table::fcase()`, read alternating conditions and results. A default
+value is also a result. For example, `case_when(a ~ 1, b ~ 2)` scores zero,
+while `case_when(a ~ if_else(b, 1, 2))` scores 2.
+
+A `calling handler` can observe a warning or message and let execution
+continue. It gets the same cost as a recovery handler. The report uses a
+different label because a recovery suggestion may be inappropriate.
+
 Skip quoted syntax in `quote()`, `expression()`, `alist()` and the expression
 argument of `substitute()`. Inspect the environment argument of `substitute()`.
 Treat `rlang::expr()`, `quo()`, `exprs()` and `quos()` as stored syntax.
@@ -74,18 +92,30 @@ Walk the operands of `!!` and `!!!` injections. A direct `eval()`, `eval.parent(
 one layer of scoring. For example, `eval(quote(if (ok) x))` scores 1.
 This syntax rule cannot follow a stored expression through a variable.
 
-Explicit handler functions and R6 methods start their own scores.
+Each `testthat::test_that()` body starts a new score. Its description
+identifies the test in reports and Git comparisons when it is a string
+literal. Setup outside the test and computed descriptions stay in the
+caller. R6 methods and explicit handler functions also start their own scores.
 
-A one-sided formula supplied as `.f` to a known purrr mapper starts a
-separate score. This includes `map()`, `map2()`, `imap()`, `pmap()`, their
-typed variants and the corresponding walk functions. Ordinary model
-formulas keep their context.
+A one-sided formula supplied as a callback gets the same treatment as
+`function(x)` or `\(x)`. This applies to
+
+- dplyr's `across()`, `if_any()` and `if_all()`, including a direct
+  `list()` of functions in `.fns`
+- purrr's map and walk families, `map_if()`, `map_at()`, `modify()`,
+  `modify_if()`, `modify_at()`, `reduce()`, `accumulate()`, `keep()`,
+  `discard()`, `detect()`, `some()` and `every()`
+
+Ordinary model formulas and column selectors keep their context.
 
 Give Shiny's deferred body its own score in `reactive()`, `observe()`,
 `observeEvent()`, `eventReactive()`, `renderPlot()`, `renderCachedPlot()`,
 `renderUI()`, `renderText()`, `renderPrint()`, `renderImage()`, `renderTable()`
-and `renderDataTable()`. The event expression and other options stay in
-the caller. Report the Shiny call location and span. This measures each
+and `renderDataTable()`. Use the same rule for `DT::renderDT()`,
+`DT::renderDataTable()`, `plotly::renderPlotly()` and `leaflet::renderLeaflet()`.
+Show an output name when it is written directly, as in `output$total` or
+`output[["total"]]`. The event expression and other options stay in the
+caller. Report the Shiny call location and span. This measures each
 body independently. Interactions between observers are outside the score.
 
 Recognize direct names, including `base::` for base calls and the package names shown above.
