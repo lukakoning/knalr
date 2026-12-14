@@ -514,3 +514,42 @@ fn formula_callbacks_match_functions_in_column_and_list_operations() {
         [3]
     );
 }
+
+#[test]
+fn dplyr_conditions_use_the_same_runs_as_explicit_masks() {
+    for expr in [
+        "active & (staff | invited)",
+        "dplyr::filter(df, active, staff | invited)",
+        "filter(staff | invited, .data = df, active)",
+        "df |> filter_out(active, when_any(staff, invited))",
+        "df %>% dplyr::filter(., active, staff | invited, .by = group)",
+        "when_all(active, dplyr::when_any(staff, invited))",
+        "active & when_any(staff, invited, na_rm = TRUE)",
+        "when_all(staff, invited) | active",
+        "when_any(staff & active, invited)",
+    ] {
+        assert_eq!(scores(expr), [2], "{expr}");
+    }
+    for expr in [
+        "filter(df, a, b & c)",
+        "df |> filter(a | b, .by = group, .preserve = TRUE)",
+        "filter(df, a, .by = b | c)",
+        "when_any(a & b, size = 1, na_rm = TRUE)",
+        "when_all(a, b, c)",
+        "when_any(a, b | c)",
+        "stats::filter(df, a, b | c)",
+        "other::filter(df, a, b | c)",
+        "filter(df, a, other::when_any(b, c))",
+        "filter(df, a, any(b | c))",
+    ] {
+        assert_eq!(scores(&format!("function() {expr}")), [0], "{expr}");
+    }
+    assert_eq!(scores("function(filter) filter(df, a, b | c)"), [0]);
+    assert_eq!(scores("function(when_all) when_all(a, b | c)"), [0]);
+    assert_eq!(scores("filter(df, a & b, c | d, e)"), [3]);
+    let regions = analyze("filter(df, a, when_any(b, c))").unwrap();
+    let ops = &regions[0].contributions;
+    assert_eq!((ops[0].kind, ops[0].at.column), ("implicit &", 13));
+    assert_eq!((ops[1].kind, ops[1].at.column), ("implicit |", 25));
+    assert_eq!(regions[0].max_depth, 0);
+}

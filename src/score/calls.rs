@@ -1,4 +1,5 @@
 mod callbacks;
+mod masks;
 mod methods;
 mod quotation;
 pub(super) use methods::{binding_name, registered_method};
@@ -8,23 +9,50 @@ pub(super) use methods::{binding_name, registered_method};
 use air_r_syntax::{RCall, RFunctionDefinition};
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
-use super::{Context, Expr, RArgument, RBinaryExpression, Walker};
+use super::{Context, Expr, RArgument, RBinaryExpression, Token, Walker};
 
 type Pipe = (Expr, &'static str);
 
 struct Argument {
     name: Option<String>,
     value: Option<Expr>,
+    separator: Option<Token>,
+}
+
+enum Role {
+    Callback(callbacks::Callback),
+    Quotation(quotation::Mode),
+    Conditional(&'static str, &'static str),
+    Mask(masks::Mask),
+    Handlers,
+}
+
+// Resolve a call once, before checking if a local parameter shadows it.
+fn classify(package: &str, name: &str) -> Option<Role> {
+    use Role::*;
+    match (package, name) {
+        ("" | "base", "ifelse") => Some(Conditional("ifelse", "test")),
+        ("" | "base", "switch") => Some(Conditional("switch", "EXPR")),
+        ("" | "data.table", "fifelse") => Some(Conditional("fifelse", "test")),
+        ("" | "dplyr", "if_else") => Some(Conditional("if_else", "condition")),
+        ("" | "dplyr", "filter" | "filter_out") => Some(Mask(masks::Mask::Filter)),
+        ("" | "dplyr", "when_all") => Some(Mask(masks::Mask::All)),
+        ("" | "dplyr", "when_any") => Some(Mask(masks::Mask::Any)),
+        ("" | "base", "tryCatch") => Some(Handlers),
+        _ => callbacks::mapping(package, name)
+            .map(Callback)
+            .or_else(|| quotation::classify(package, name).map(Quotation)),
+    }
 }
 
 impl Walker<'_> {
     pub(super) fn call(
         &mut self,
         call: RCall,
-        ctx: Context,
+        incoming: Context,
         pipe: Option<Pipe>,
-        evaluated: bool,
     ) -> SyntaxResult<()> {
+        let ctx = incoming.child();
         let function = call.function()?;
         let Some((package, name)) = callee(&function)? else {
             if let Some((lhs, _)) = pipe {
@@ -39,15 +67,8 @@ impl Walker<'_> {
         };
         let bare = package.is_empty();
         let same_name = self.regions[ctx.region].name.trim_matches('`') == name;
-        let callback = callbacks::mapping(&package, &name);
-        let quotation = quotation::classify(&package, &name);
-        let special = callback.is_some()
-            || quotation.is_some()
-            || matches!(
-                name.as_str(),
-                "ifelse" | "fifelse" | "if_else" | "switch" | "tryCatch"
-            );
-        let local = (bare && (same_name || special))
+        let role = classify(&package, &name);
+        let local = (bare && (same_name || role.is_some()))
             .then(|| {
                 call.syntax()
                     .ancestors()
@@ -55,8 +76,6 @@ impl Walker<'_> {
             })
             .flatten();
         let shadowed = local.as_ref().is_some_and(|f| has_parameter(f, &name));
-        let base = (bare && !shadowed) || package == "base";
-        let dplyr = (bare && !shadowed) || package == "dplyr";
         let recursive = same_name
             && !shadowed
             && local.is_some_and(|f| {
@@ -66,32 +85,24 @@ impl Walker<'_> {
             });
         if recursive {
             self.add(ctx, token, "recursion", 1);
-        } else if let Some(mode) = quotation
-            && !shadowed
-        {
-            return self.quotation(call, ctx, pipe, mode, evaluated);
-        } else if let Some(callback) = callback
-            && !shadowed
-        {
-            return self.callback(call, ctx, pipe, &name, callback);
-        } else {
-            match name.as_str() {
-                "ifelse" if base => return self.conditional(call, ctx, pipe, "ifelse", "test"),
-                "fifelse" if (bare && !shadowed) || package == "data.table" => {
-                    return self.conditional(call, ctx, pipe, "fifelse", "test");
+        } else if let Some(role) = role.filter(|_| !shadowed) {
+            return match role {
+                Role::Quotation(mode) => self.quotation(call, ctx, pipe, mode, incoming.evaluated),
+                Role::Callback(callback) => self.callback(call, ctx, pipe, &name, callback),
+                Role::Conditional(kind, selector) => {
+                    self.conditional(call, ctx, pipe, kind, selector)
                 }
-                "if_else" if dplyr => {
-                    return self.conditional(call, ctx, pipe, "if_else", "condition");
+                Role::Mask(mask) => self.mask(call, incoming, pipe, mask),
+                Role::Handlers => {
+                    if let Some((lhs, _)) = pipe {
+                        self.push(lhs, ctx);
+                    }
+                    self.handlers(call, ctx)
                 }
-                "switch" if base => return self.conditional(call, ctx, pipe, "switch", "EXPR"),
-                _ => {}
-            }
+            };
         }
         if let Some((lhs, _)) = pipe {
             self.push(lhs, ctx);
-        }
-        if name == "tryCatch" && base && !recursive {
-            return self.handlers(call, ctx);
         }
         self.work.push((call.arguments()?.into_syntax(), ctx));
         Ok(())
@@ -187,6 +198,11 @@ fn arguments(call: &RCall, mut pipe: Option<Pipe>) -> SyntaxResult<Vec<Argument>
         }
         args.push(Argument {
             name: argument_name(&arg)?,
+            separator: arg
+                .syntax()
+                .first_token()
+                .and_then(|token| token.prev_token())
+                .filter(|token| token.text_trimmed() == ","),
             value,
         });
     }
@@ -196,6 +212,7 @@ fn arguments(call: &RCall, mut pipe: Option<Pipe>) -> SyntaxResult<Vec<Argument>
             Argument {
                 name: None,
                 value: Some(lhs),
+                separator: None,
             },
         );
     }

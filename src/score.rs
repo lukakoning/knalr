@@ -22,6 +22,14 @@ struct Context {
 }
 
 impl Context {
+    fn child(self) -> Self {
+        Self {
+            logic: None,
+            evaluated: false,
+            ..self
+        }
+    }
+
     fn nested(self, kind: &'static str, at: Position) -> Self {
         Self {
             depth: self.depth + 1,
@@ -32,12 +40,17 @@ impl Context {
     }
 }
 
+struct LogicalOp {
+    token: Token,
+    kind: &'static str,
+}
+
 struct Walker<'a> {
     lines: &'a Lines<'a>,
     work: Vec<(Node, Context)>,
     regions: Vec<Region>,
     // Air's binary tree follows R precedence. Runs follow source order.
-    logical_groups: Vec<(Context, Vec<Token>)>,
+    logical_groups: Vec<(Context, Vec<LogicalOp>)>,
 }
 
 pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>> {
@@ -113,7 +126,10 @@ impl Walker<'_> {
             .lines
             .position(token.text_trimmed_range().start().into());
         let region = &mut self.regions[ctx.region];
-        if !matches!(kind, "&&" | "||" | "&" | "|" | "recursion") {
+        if !matches!(
+            kind,
+            "&&" | "||" | "&" | "|" | "implicit &" | "implicit |" | "recursion"
+        ) {
             region.max_depth = region.max_depth.max(ctx.depth + 1);
         }
         let (excerpt, indent, marker) = self.lines.excerpt(at);
@@ -139,11 +155,7 @@ impl Walker<'_> {
 
     fn visit(&mut self, node: Node, incoming: Context) -> SyntaxResult<()> {
         // Parentheses connect runs within one operator family.
-        let ctx = Context {
-            logic: None,
-            evaluated: false,
-            ..incoming
-        };
+        let ctx = incoming.child();
         let cost = 1 + ctx.depth;
         match Expr::cast(node.clone()) {
             Some(Expr::RFunctionDefinition(function)) => {
@@ -185,7 +197,7 @@ impl Walker<'_> {
                 let at = self.add(ctx, loop_.repeat_token()?, "repeat", cost);
                 self.push(loop_.body()?, ctx.nested("repeat", at));
             }
-            Some(Expr::RCall(call)) => self.call(call, ctx, None, incoming.evaluated)?,
+            Some(Expr::RCall(call)) => self.call(call, incoming, None)?,
             Some(Expr::RParenthesizedExpression(group)) => self.push(group.body()?, incoming),
             Some(Expr::RBinaryExpression(binary)) => {
                 let token = binary.operator()?;
@@ -193,24 +205,20 @@ impl Walker<'_> {
                     && let Expr::RCall(call) = binary.right()?
                 {
                     let placeholder = if marker == "|>" { "_" } else { "." };
-                    return self.call(
-                        call,
-                        ctx,
-                        Some((binary.left()?, placeholder)),
-                        incoming.evaluated,
-                    );
+                    return self.call(call, incoming, Some((binary.left()?, placeholder)));
                 }
                 let mut child = ctx;
-                if matches!(token.text_trimmed(), "&&" | "||" | "&" | "|") {
-                    let vector = matches!(token.text_trimmed(), "&" | "|");
-                    let (group, _) = incoming
-                        .logic
-                        .filter(|(_, family)| *family == vector)
-                        .unwrap_or_else(|| {
-                            self.logical_groups.push((ctx, Vec::new()));
-                            (self.logical_groups.len() - 1, vector)
-                        });
-                    self.logical_groups[group].1.push(token);
+                let kind = match token.text_trimmed() {
+                    "&&" => Some("&&"),
+                    "||" => Some("||"),
+                    "&" => Some("&"),
+                    "|" => Some("|"),
+                    _ => None,
+                };
+                if let Some(kind) = kind {
+                    let vector = matches!(kind, "&" | "|");
+                    let group = self.logic_group(incoming, vector);
+                    self.logical_groups[group].1.push(LogicalOp { token, kind });
                     child.logic = Some((group, vector));
                 }
                 self.push(binary.left()?, child);
@@ -221,30 +229,36 @@ impl Walker<'_> {
         Ok(())
     }
 
+    fn logic_group(&mut self, incoming: Context, vector: bool) -> usize {
+        if let Some((group, family)) = incoming.logic
+            && family == vector
+        {
+            return group;
+        }
+        self.logical_groups.push((incoming.child(), Vec::new()));
+        self.logical_groups.len() - 1
+    }
+
     fn finish_logic(&mut self) {
         for (ctx, mut tokens) in std::mem::take(&mut self.logical_groups) {
             // A plain filter like x > 0 & !is.na(x) is a single vector mask.
             // Charge runs only when a mask mixes intersection and union.
             if let Some(first) = tokens.first()
-                && matches!(first.text_trimmed(), "&" | "|")
-                && tokens
-                    .iter()
-                    .all(|t| t.text_trimmed() == first.text_trimmed())
+                && matches!(first.kind, "&" | "|")
+                && tokens.iter().all(|t| t.kind == first.kind)
             {
                 continue;
             }
-            tokens.sort_by_key(|token| token.text_trimmed_range().start());
+            tokens.sort_by_key(|op| op.token.text_trimmed_range().start());
             let mut last = "";
-            for token in tokens {
-                let kind = match token.text_trimmed() {
-                    "&&" => "&&",
-                    "||" => "||",
-                    "&" => "&",
-                    "|" => "|",
-                    _ => unreachable!("only logical operators enter a group"),
-                };
+            for LogicalOp { token, kind } in tokens {
                 if kind != last {
-                    self.add(ctx, token, kind, 1);
+                    let label = match (token.text_trimmed(), kind) {
+                        (",", "&") => "implicit &",
+                        (",", "|") => "implicit |",
+                        _ => kind,
+                    };
+                    self.add(ctx, token, label, 1);
                     last = kind;
                 }
             }

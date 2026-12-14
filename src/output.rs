@@ -41,7 +41,9 @@ fn suggestion(point: &Contribution, region: &Region) -> Option<&'static str> {
         ("ifelse" | "if_else" | "fifelse", _) => {
             "Name the condition and check what should happen for NA inputs."
         }
-        ("&" | "|", _) => "Name the vector masks and check which rows are kept when a value is NA.",
+        ("&" | "|" | "implicit &" | "implicit |", _) => {
+            "Name the vector masks and check which rows are kept when a value is NA."
+        }
         ("&&" | "||", _) => {
             "Name the shared condition. Preserve short-circuit evaluation and NA handling."
         }
