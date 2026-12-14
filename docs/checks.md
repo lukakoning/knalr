@@ -169,6 +169,55 @@ mean_price <- function(prices) {
 The score drops from 6 to 2. Check that empty and all-missing inputs
 still return `NA`, and negative prices still raise an error.
 
+## Displaying a sales total in Shiny
+
+Suppose `filtered_sales()` returns the sales for the selected stores.
+A checkbox lets the user choose whether the total includes tax.
+
+```r
+output$total <- renderText({
+  x <- filtered_sales()
+  if (nrow(x) > 0) {
+    if (input$include_tax) {
+      sprintf("%.2f", sum(x$gross))
+    } else {
+      sprintf("%.2f", sum(x$net))
+    }
+  } else {
+    "No sales"
+  }
+})
+```
+
+knalr scores each `renderText()` expression separately. This one is
+below the default limit. If you save the example in `server.R`, you can
+see the score with `knalr check server.R --explain`.
+
+```text
+server.R:1:17  <renderText>
+  Cognitive complexity 5  (12 lines, depth 2)
+  3 | if (nrow(x) > 0) {
+    | ^^ +1  if
+  4 |   if (input$include_tax) {
+    |   ^^ +2  if inside if at 3:3
+```
+
+Only the column changes when the user ticks the box. You can handle the
+empty selection first, then calculate and format the total in one place.
+
+```r
+output$total <- renderText({
+  x <- filtered_sales()
+  if (nrow(x) == 0) return("No sales")
+
+  amount <- if (input$include_tax) x$gross else x$net
+  sprintf("%.2f", sum(amount))
+})
+```
+
+This version scores 3. Both display "No sales" for an empty selection
+and "0.00" for sales that add up to zero.
+
 ## Read a pull request
 
 In the [sales import example](setup.md#review-an-agents-edits), adding the

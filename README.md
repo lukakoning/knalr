@@ -47,19 +47,17 @@ systems and how to add knalr to your PATH.
 
 ## Usage
 
-To check the functions in an R package, run `knalr check R` in the
-Terminal tab in RStudio or Positron. You can also run the same check
-from R with `system2("knalr", c("check", "R"))`.
+Run this command in your project folder to check its R files.
 
-If you use Git, you can ask your coding agent to do the following
-before committing its changes.
+```sh
+knalr check
+```
 
-> Run `knalr check --base HEAD` and simplify any functions you made
-> unnecessarily complicated. Run the tests again after making changes.
+From R, use `system2("knalr", "check")`.
 
-With [`--base HEAD`](docs/setup.md#review-an-agents-edits), knalr compares
-your R code with the last commit. It reports functions with a cognitive
-complexity score above 15 if they're new or their score has increased.
+You can also add `knalr check` to your [agent instructions](docs/setup.md#review-an-agents-edits).
+If a function the agent changed scores above 15, ask it to simplify the
+function and rerun knalr and your tests.
 
 ### Reading monthly sales files
 
@@ -140,59 +138,8 @@ read_sales <- function(files, stores = NULL) {
 
 Both versions have 22 lines. The score drops from 16 to 9.
 
-<details>
-<summary>Displaying a sales total with or without tax in Shiny</summary>
-
-Suppose `filtered_sales()` returns the sales for the selected stores.
-A checkbox lets the user choose whether the total includes tax.
-
-```r
-output$total <- renderText({
-  x <- filtered_sales()
-  if (nrow(x) > 0) {
-    if (input$include_tax) {
-      sprintf("%.2f", sum(x$gross))
-    } else {
-      sprintf("%.2f", sum(x$net))
-    }
-  } else {
-    "No sales"
-  }
-})
-```
-
-knalr scores each `renderText()` expression separately. This one is
-below the default limit. If you save the example in `server.R`, you can
-see the score with `knalr check server.R --explain`.
-
-```text
-server.R:1:17  <renderText>
-  Cognitive complexity 5  (12 lines, depth 2)
-  3 | if (nrow(x) > 0) {
-    | ^^ +1  if
-  4 |   if (input$include_tax) {
-    |   ^^ +2  if inside if at 3:3
-```
-
-Only the column changes when the user ticks the box. You can handle the
-empty selection first, then calculate and format the total in one place.
-
-```r
-output$total <- renderText({
-  x <- filtered_sales()
-  if (nrow(x) == 0) return("No sales")
-
-  amount <- if (input$include_tax) x$gross else x$net
-  sprintf("%.2f", sum(amount))
-})
-```
-
-This version scores 3. Both display "No sales" for an empty selection
-and "0.00" for sales that add up to zero.
-
-</details>
-
-See [more R examples](docs/checks.md).
+See [more R examples](docs/checks.md), including
+[how to simplify a Shiny output](docs/checks.md#displaying-a-sales-total-in-shiny).
 
 ## GitHub Actions
 
@@ -205,19 +152,35 @@ usethis::use_github_action(
 )
 ```
 
-By default the [GitHub Action](docs/setup.md#github-pull-requests) gives a
-warning for new or increased scores above 15. You can also use
-[testthat](docs/setup.md#optional-testthat-check) to check the entire package.
+The [GitHub Action](docs/setup.md#github-pull-requests) warns about new or
+increased scores above 15. Set `fail: 'true'` in the workflow to make these
+warnings fail the check.
 
-## How does knalr relate to Jarl?
+## testthat
 
-[Jarl](https://jarl.etiennebacher.com/rules/cyclomatic_complexity) checks
-cyclomatic complexity, which gives an indication of the number of paths
-through a function. knalr gives more weight to nested conditions and loops.
+If your R package uses testthat, run this once to add a
+[complexity test](docs/setup.md#optional-testthat-check).
 
-Jarl 0.7.1 gives both versions of [`read_sales()`](#reading-monthly-sales-files)
-a score of 10. Both check the same conditions. The difference in the
-knalr scores (16 and 9) reflects how those checks are nested.
+```r
+usethis::use_github_file(
+  "lukakoning/knalr",
+  "examples/test-knalr.R",
+  save_as = "tests/testthat/test-knalr.R"
+)
+```
+
+The test fails if any code in `R/` scores above 15. It skips on CRAN and
+when knalr or the package sources are unavailable.
+
+## How does knalr relate to jarl?
+
+[jarl](https://jarl.etiennebacher.com/rules/cyclomatic_complexity) checks
+cyclomatic complexity, which estimates the number of paths through a
+function. knalr gives more weight to nested conditions and loops.
+
+Both versions of [`read_sales()`](#reading-monthly-sales-files) check the same
+conditions and score 10 in jarl 0.7.1. The knalr score drops from 16 to 9
+because the second version has less nesting.
 
 See the [scoring rules](docs/scoring.md) and the
 [comparison across 30 R packages](docs/research/evaluation/README.md).
