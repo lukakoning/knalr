@@ -553,3 +553,38 @@ fn dplyr_conditions_use_the_same_runs_as_explicit_masks() {
     assert_eq!((ops[1].kind, ops[1].at.column), ("implicit |", 25));
     assert_eq!(regions[0].max_depth, 0);
 }
+
+#[test]
+fn flat_tables_are_free_and_decisions_in_their_results_are_nested() {
+    for expr in [
+        "case_when(a ~ 1, b ~ 2, c ~ 3, .default=4)",
+        "dplyr::replace_when(x, a ~ 1, b ~ 2)",
+        "data.table::fcase(a, 1, b, 2, default=3)",
+    ] {
+        assert_eq!(scores(&format!("function() {expr}")), [0], "{expr}");
+    }
+    for expr in [
+        "case_when(a ~ if_else(b, 1, 2))",
+        "case_when(a ~ 1, .default = dplyr::case_when(b ~ 2))",
+        "x |> replace_when(a ~ data.table::fcase(b, 1, c, 2))",
+        "dplyr::replace_when(a ~ ifelse(b, 1, 2), x=x)",
+        "data.table::fcase(a, 1, b, ifelse(c, 1, 2))",
+        "fcase(a, 1, default=case_when(b ~ 2))",
+    ] {
+        assert_eq!(scores(expr), [2], "{expr}");
+    }
+    let regions = analyze("case_when(a ~ case_when(b ~ ifelse(c, x, y)))").unwrap();
+    let points = &regions[0].contributions;
+    assert_eq!(regions[0].score, 5);
+    assert_eq!(points[0].kind, "case_when");
+    assert_eq!(points[0].parent_at.unwrap().column, 1);
+    assert_eq!(points[1].parent_at, Some(points[0].at));
+    assert_eq!(scores("case_when(ifelse(a,b,c) ~ 1, .size=if(x) n)"), [2]);
+    assert_eq!(scores("fcase(ifelse(a,b,c), 1, default=if(x) n)"), [3]);
+    assert_eq!(scores("other::case_when(a ~ ifelse(b,x,y))"), [1]);
+    assert_eq!(
+        scores("function(case_when) case_when(a ~ ifelse(b,x,y))"),
+        [1]
+    );
+    assert_eq!(scores("case_when(a ~ function() if(b) x)"), [1]);
+}

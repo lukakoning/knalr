@@ -35,6 +35,10 @@ pub(super) fn prepare(
 
 fn suggestion(point: &Contribution, region: &Region) -> Option<&'static str> {
     Some(match (point.kind, point.parent) {
+        ("case_when" | "replace_when" | "fcase", _)
+        | ("ifelse" | "if_else" | "fifelse", Some("case_when" | "replace_when" | "fcase")) => {
+            "Try naming the inner decision. Check the order of the cases and how missing values are handled."
+        }
         ("ifelse" | "if_else" | "fifelse", Some("ifelse" | "if_else" | "fifelse")) => {
             "Try a flat case_when() or a lookup table. Check missing values and result types."
         }

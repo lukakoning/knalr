@@ -2,6 +2,7 @@ mod callbacks;
 mod masks;
 mod methods;
 mod quotation;
+mod tables;
 pub(super) use methods::{binding_name, registered_method};
 
 // Control flow expressed through calls in R. Only special-case known
@@ -24,6 +25,7 @@ enum Role {
     Quotation(quotation::Mode),
     Conditional(&'static str, &'static str),
     Mask(masks::Mask),
+    Table(&'static str),
     Handlers,
 }
 
@@ -38,6 +40,9 @@ fn classify(package: &str, name: &str) -> Option<Role> {
         ("" | "dplyr", "filter" | "filter_out") => Some(Mask(masks::Mask::Filter)),
         ("" | "dplyr", "when_all") => Some(Mask(masks::Mask::All)),
         ("" | "dplyr", "when_any") => Some(Mask(masks::Mask::Any)),
+        ("" | "dplyr", "case_when") => Some(Table("case_when")),
+        ("" | "dplyr", "replace_when") => Some(Table("replace_when")),
+        ("" | "data.table", "fcase") => Some(Table("fcase")),
         ("" | "base", "tryCatch") => Some(Handlers),
         _ => callbacks::mapping(package, name)
             .map(Callback)
@@ -93,6 +98,7 @@ impl Walker<'_> {
                     self.conditional(call, ctx, pipe, kind, selector)
                 }
                 Role::Mask(mask) => self.mask(call, incoming, pipe, mask),
+                Role::Table(kind) => self.table(call, ctx, pipe, kind),
                 Role::Handlers => {
                     if let Some((lhs, _)) = pipe {
                         self.push(lhs, ctx);
