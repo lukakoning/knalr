@@ -588,3 +588,30 @@ fn flat_tables_are_free_and_decisions_in_their_results_are_nested() {
     );
     assert_eq!(scores("case_when(a ~ function() if(b) x)"), [1]);
 }
+
+#[test]
+fn condition_handlers_share_a_cost_but_only_trycatch_has_a_finally_argument() {
+    for call in ["tryCatch", "rlang::try_fetch", "base::withCallingHandlers"] {
+        let code =
+            format!("if(a) {call}(expr=read(), error=handle, warning=function(w) if(x) log(w))");
+        assert_eq!(scores(&code), [5, 1], "{call}");
+    }
+    assert_eq!(scores("read() |> try_fetch(error = recover)"), [1]);
+    assert_eq!(scores("tryCatch(x, finally = if(a) done())"), [1]);
+    assert_eq!(scores("try_fetch(x, finally = handle)"), [1]);
+    assert_eq!(
+        scores("function(try_fetch) try_fetch(x, error=handle)"),
+        [0]
+    );
+    assert_eq!(
+        scores("function() other::withCallingHandlers(x, warning=warn)"),
+        [0]
+    );
+    let regions = analyze("withCallingHandlers(x, warning=log, message=log)").unwrap();
+    assert!(
+        regions[0]
+            .contributions
+            .iter()
+            .all(|p| p.kind == "calling handler")
+    );
+}

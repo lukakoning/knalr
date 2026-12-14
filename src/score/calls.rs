@@ -26,7 +26,13 @@ enum Role {
     Conditional(&'static str, &'static str),
     Mask(masks::Mask),
     Table(&'static str),
-    Handlers,
+    Handlers(Handler),
+}
+
+enum Handler {
+    TryCatch,
+    TryFetch,
+    Calling,
 }
 
 // Resolve a call once, before checking if a local parameter shadows it.
@@ -43,7 +49,9 @@ fn classify(package: &str, name: &str) -> Option<Role> {
         ("" | "dplyr", "case_when") => Some(Table("case_when")),
         ("" | "dplyr", "replace_when") => Some(Table("replace_when")),
         ("" | "data.table", "fcase") => Some(Table("fcase")),
-        ("" | "base", "tryCatch") => Some(Handlers),
+        ("" | "base", "tryCatch") => Some(Handlers(Handler::TryCatch)),
+        ("" | "rlang", "try_fetch") => Some(Handlers(Handler::TryFetch)),
+        ("" | "base", "withCallingHandlers") => Some(Handlers(Handler::Calling)),
         _ => callbacks::mapping(package, name)
             .map(Callback)
             .or_else(|| quotation::classify(package, name).map(Quotation)),
@@ -99,11 +107,11 @@ impl Walker<'_> {
                 }
                 Role::Mask(mask) => self.mask(call, incoming, pipe, mask),
                 Role::Table(kind) => self.table(call, ctx, pipe, kind),
-                Role::Handlers => {
+                Role::Handlers(mode) => {
                     if let Some((lhs, _)) = pipe {
                         self.push(lhs, ctx);
                     }
-                    self.handlers(call, ctx)
+                    self.handlers(call, ctx, mode)
                 }
             };
         }
@@ -145,14 +153,21 @@ impl Walker<'_> {
         Ok(())
     }
 
-    fn handlers(&mut self, call: RCall, ctx: Context) -> SyntaxResult<()> {
+    fn handlers(&mut self, call: RCall, ctx: Context, mode: Handler) -> SyntaxResult<()> {
+        // A calling handler may simply observe a condition and resume.
+        // Keep it distinct from handlers that supply a recovery value.
+        let kind = match mode {
+            Handler::Calling => "calling handler",
+            _ => "handler",
+        };
         for arg in call.arguments()?.items().iter() {
             let arg = arg?;
             if let Some(label) = argument_name(&arg)?
-                && !matches!(label.as_str(), "expr" | "finally")
+                && label != "expr"
+                && !(label == "finally" && matches!(mode, Handler::TryCatch))
                 && let Some(token) = arg.syntax().first_token()
             {
-                self.add(ctx, token, "handler", ctx.depth + 1);
+                self.add(ctx, token, kind, ctx.depth + 1);
             }
             if let Some(value) = arg.value() {
                 self.push(value, ctx);
