@@ -8,7 +8,7 @@ Use the same scoring policy locally and in CI.
 
 ## Progress
 
-The CLI and GitHub Action use [R scoring v3](scoring.md). The default
+The CLI and GitHub Action use [R scoring v4](scoring.md). The default
 report highlights up to three decisions per finding. Git marks the largest
 added cost. `--explain` expands the same check. Length and depth
 provide context. Only cognitive complexity has a limit. See the [setup guide](setup.md), [scoring rules](scoring.md)
@@ -61,6 +61,9 @@ with [the shared fixtures](research/observed.csv).
   Keep a single limit on cognitive complexity.
 - Handle R-specific conditions, quoted syntax and callbacks. Test realistic
   examples where two implementations express the same decision differently.
+- Add support for a common R idiom when it changes where a decision belongs
+  or expresses a rule knalr already scores. Reuse shared argument matching
+  and check that unrelated calls and ordinary formulas keep their scores.
 - Offer specific review suggestions. Leave changes and verification to the
   developer or agent. Avoid recommending extraction for its own sake.
 
@@ -107,7 +110,8 @@ changes trigger review and how often the Git matcher is unsure. The
 [30-package evaluation](research/evaluation/README.md) compares length,
 depth, Jarl, cyclocomp and knalr at equal alert volume. The
 [0.3.0 follow-up](research/evaluation/recheck.md) checks those results
-after the scoring changes.
+after the scoring changes. The [0.4.0 comparison](research/evaluation/v4.md)
+adds 1,477 test files and reviews every score that crossed 15.
 
 Ask independent R reviewers blinded to scores and authorship which changes
 they would act on. Record ties, false positives, review time and correctness.

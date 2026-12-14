@@ -58,7 +58,7 @@ def compare(cache, exe):
                                      for f in files for r in f["regions"]))
 
 
-def probes(exe):
+def probe_peaks(exe):
     regions = scan(exe, HERE, "patterns.R")[0]["regions"]
     peaks = {}
     for region in regions:
@@ -67,6 +67,11 @@ def probes(exe):
             peaks[current] = region["score"]
         else:
             peaks[current] = max(peaks[current], region["score"])
+    return peaks
+
+
+def probes(exe):
+    peaks = probe_peaks(exe)
     with (HERE / "patterns.csv").open(encoding="utf-8") as file:
         baseline = {r["case"]: int(r["peak"]) for r in csv.DictReader(file)}
     assert peaks.keys() == baseline.keys()

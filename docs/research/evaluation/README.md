@@ -1,5 +1,8 @@
 # Does knalr flag the right R code?
 
+**Update for knalr 0.4.0.** The [latest comparison](v4.md) includes 1,477
+test files and a review of every finding that crossed the default limit.
+
 **Update for knalr 0.3.0.** We reran the [same sources and probes](recheck.md)
 after changing the scoring rules. The pipe and `fifelse()` discrepancies
 reported below are fixed. The rest of this page records the 0.2.0 baseline.
