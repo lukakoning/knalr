@@ -241,5 +241,5 @@ changed when several lines contribute equally to the score.
 
 knalr cannot tell whether a calculation is correct, a fallback is appropriate
 or two pieces of logic are duplicates. Keep tests for those behaviors.
-See the [sales example](../README.md#reading-monthly-sales-files) or the
+See the [sales example](../README.md#example) or the
 [full scoring rules](scoring.md).

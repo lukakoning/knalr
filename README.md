@@ -55,11 +55,14 @@ knalr check
 
 From R, use `system2("knalr", "check")`.
 
-You can also add `knalr check` to your [agent instructions](docs/setup.md#review-an-agents-edits).
-If a function the agent changed scores above 15, ask it to simplify the
-function and rerun knalr and your tests.
+You can add `knalr check` to your [agent instructions](docs/setup.md#review-an-agents-edits)
+and ask the agent to simplify flagged changes and rerun the tests.
 
-### Reading monthly sales files
+Use [GitHub Actions](docs/setup.md#github-pull-requests) to check pull requests
+or [testthat](docs/setup.md#optional-testthat-check) to enforce a complexity
+limit in your R package.
+
+## Example
 
 Suppose you have a function in `sales.R` that combines monthly CSV files.
 It skips missing files and files without a `store` column, with a warning
@@ -141,46 +144,19 @@ Both versions have 22 lines. The score drops from 16 to 9.
 See [more R examples](docs/checks.md), including
 [how to simplify a Shiny output](docs/checks.md#displaying-a-sales-total-in-shiny).
 
-## GitHub Actions
-
-To check pull requests, run the following in your R project and commit
-the resulting workflow file.
-
-```r
-usethis::use_github_action(
-  url = "https://github.com/lukakoning/knalr/blob/main/examples/knalr.yaml"
-)
-```
-
-The [GitHub Action](docs/setup.md#github-pull-requests) warns about new or
-increased scores above 15. Set `fail: 'true'` in the workflow to make these
-warnings fail the check.
-
-## testthat
-
-If your R package uses testthat, run this once to add a
-[complexity test](docs/setup.md#optional-testthat-check).
-
-```r
-usethis::use_github_file(
-  "lukakoning/knalr",
-  "examples/test-knalr.R",
-  save_as = "tests/testthat/test-knalr.R"
-)
-```
-
-The test fails if any code in `R/` scores above 15. It skips on CRAN and
-when knalr or the package sources are unavailable.
-
 ## How does knalr relate to jarl?
 
-[jarl](https://jarl.etiennebacher.com/rules/cyclomatic_complexity) checks
-cyclomatic complexity, which estimates the number of paths through a
-function. knalr gives more weight to nested conditions and loops.
+Use [jarl](https://jarl.etiennebacher.com/) alongside knalr.
+jarl is an R linter with rules for common mistakes and inefficient code.
+For example, it flags `x == NA` and suggests `is.na(x)`.
 
-Both versions of [`read_sales()`](#reading-monthly-sales-files) check the same
-conditions and score 10 in jarl 0.7.1. The knalr score drops from 16 to 9
-because the second version has less nesting.
+One of jarl's rules checks [cyclomatic complexity](https://jarl.etiennebacher.com/rules/cyclomatic_complexity),
+which estimates the number of paths through a function. knalr gives more
+weight to nested conditions and loops.
+
+Both versions of [`read_sales()`](#example) check the same conditions and
+score 10 in jarl 0.7.1. The knalr score drops from 16 to 9 because the
+second version has less nesting.
 
 See the [scoring rules](docs/scoring.md) and the
 [comparison across 30 R packages](docs/research/evaluation/README.md).

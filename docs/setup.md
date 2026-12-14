@@ -190,7 +190,7 @@ usage. Errors take precedence.
 ## Review an agent's edits
 
 Suppose you want to add the `stores` argument to
-[`read_sales()`](../README.md#reading-monthly-sales-files).
+[`read_sales()`](../README.md#example).
 Before the agent starts, record the output of `git rev-parse HEAD` and
 `knalr check --base HEAD`. If you already have local changes, save the
 starting diff and note untracked files too.
