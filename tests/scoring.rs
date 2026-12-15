@@ -800,3 +800,18 @@ fn data_table_grouping_and_updates_are_free_but_real_decisions_count() {
         [1, 2]
     );
 }
+
+#[test]
+fn generated_test_cases_keep_the_loop_and_computed_description_in_the_suite() {
+    let source = r#"describe("visibility", {
+        for (mode in modes) {
+            it(paste("handles", if (mode) "x" else "y"), {
+                if (ok) if (visible) check()
+            })
+        }
+    })"#;
+    let regions = analyze(source).unwrap();
+    assert_eq!(regions[0].score, 4);
+    assert_eq!(regions[1].name, "<it>");
+    assert_eq!(regions[1].score, 3);
+}

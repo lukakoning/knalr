@@ -124,9 +124,12 @@ fn block_name(call: &RCall, name: &str, formals: Formals, args: &[Argument]) -> 
             .replace(char::is_control, " ");
         return Some(format!("{name}({text})"));
     }
-    // describe(data, ...) is also a common statistical summary. Require
-    // a literal description for the short testthat names.
-    if matches!(name, "describe" | "it") {
+    // Generated test cases often build a description in a loop. A braced
+    // body distinguishes them from calls such as describe(data, stats).
+    if matches!(name, "describe" | "it")
+        && !parameter(args, formals, 1)
+            .is_some_and(|i| matches!(args[i].value, Some(Expr::RBracedStatements(_))))
+    {
         return None;
     }
     if name.starts_with("render")
