@@ -2,8 +2,9 @@
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    $version = '0.4.0'
-    $expected = '6a9dc26e218fcff76294b13f2ee7acc9adfa163af9f78ba355c76677aac2624b'
+    $version = '0.5.0'
+    $expected = 'de393e7b5d02e888f237f34e4d45cb158e82d0326da3f52beb0f11ff5a4cd0cf'
+    $previous = '6a9dc26e218fcff76294b13f2ee7acc9adfa163af9f78ba355c76677aac2624b'
     if ($env:OS -ne 'Windows_NT' -or 'AMD64' -notin @($env:PROCESSOR_ARCHITECTURE, $env:PROCESSOR_ARCHITEW6432)) {
         throw 'This installer requires x86-64 Windows. Use install.sh on Linux or macOS.'
     }
@@ -12,19 +13,35 @@
     if (!$bin) { $bin = Join-Path $env:LOCALAPPDATA 'knalr\bin' }
     $bin = [IO.Directory]::CreateDirectory($bin).FullName
     $exe = Join-Path $bin 'knalr.exe'
+    $current = $null
     if (Test-Path -LiteralPath $exe) {
-        if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) {
+        $item = Get-Item -LiteralPath $exe -Force
+        if (!$item.PSIsContainer -and !($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $current = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+        }
+        if ($current -notin @($expected, $previous)) {
             throw "A different file exists at $exe. Move it or set KNALR_INSTALL_DIR."
         }
-    } else {
-        $temp = Join-Path $bin ([IO.Path]::GetRandomFileName())
+    }
+    if ($current -ne $expected) {
+        $temp = Join-Path $bin ([IO.Path]::GetRandomFileName() + '.exe')
         try {
             $url = "https://github.com/lukakoning/knalr/releases/download/v$version/knalr-windows-x86_64.exe"
             Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $temp
             if ((Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash -ne $expected) {
                 throw 'SHA-256 mismatch for knalr.exe. Installation stopped.'
             }
-            [IO.File]::Move($temp, $exe)
+            if ($current -eq $previous) {
+                $null = & $temp --version
+                if ($LASTEXITCODE -ne 0) { throw 'Could not run the new knalr.exe.' }
+                if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $previous) {
+                    throw "File changed during installation at $exe."
+                }
+                [IO.File]::Replace($temp, $exe, "$temp.bak")
+                Remove-Item -LiteralPath "$temp.bak"
+            } else {
+                [IO.File]::Move($temp, $exe)
+            }
         } finally {
             if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
         }

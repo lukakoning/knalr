@@ -1,7 +1,12 @@
 # Install the standalone knalr CLI for the current user.
 (function() {
-  version <- "0.4.0"
+  version <- "0.5.0"
   checksums <- c(
+    "knalr-linux-x86_64" = "510176da5d106e2ba13b83425ba94e4367bab05bdd2f736b06442ca9ef568e1c",
+    "knalr-macos-arm64" = "6cd18768f5c0dab7e6faef63b7967c928bfb7113e47f44c8e6a6bacb40178e4e",
+    "knalr-windows-x86_64.exe" = "de393e7b5d02e888f237f34e4d45cb158e82d0326da3f52beb0f11ff5a4cd0cf"
+  )
+  previous <- c(
     "knalr-linux-x86_64" = "01afd18f3e7d6e67a6efbdc18ad8d781254c5eb159eb20d48913906ebd08a963",
     "knalr-macos-arm64" = "655dc13d7d8e2fe8f061118e5b0b581c6a886dfba62581176191190a51f5b4d4",
     "knalr-windows-x86_64.exe" = "6a9dc26e218fcff76294b13f2ee7acc9adfa163af9f78ba355c76677aac2624b"
@@ -25,17 +30,36 @@
     stop('Install digest with install.packages("digest") or use R 4.5 or newer.')
   }
 
+  current_hash <- function(exe) {
+    if (isTRUE(nzchar(Sys.readlink(exe), keepNA = TRUE))) return(NA_character_)
+    if (!file.exists(exe)) return(NULL)
+    if (!file_test("-f", exe)) return(NA_character_)
+    sha256(exe)
+  }
+
   install_binary <- function(exe, expected) {
-    if (file.exists(exe)) {
-      if (identical(sha256(exe), expected)) return(invisible(NULL))
+    current <- current_hash(exe)
+    if (identical(current, expected)) return(invisible(NULL))
+    if (!is.null(current) && !identical(current, previous[[asset]])) {
       stop("A different file already exists at ", exe, ". Move it or set KNALR_INSTALL_DIR.")
     }
     url <- paste0("https://github.com/lukakoning/knalr/releases/download/v", version, "/", asset)
-    temp <- tempfile("knalr-", tmpdir = dirname(exe))
+    temp <- tempfile(
+      "knalr-",
+      tmpdir = dirname(exe),
+      fileext = if (windows) ".exe" else ""
+    )
     on.exit(unlink(temp), add = TRUE)
     status <- utils::download.file(url, temp, mode = "wb", quiet = TRUE)
     if (status != 0L || !identical(sha256(temp), expected)) {
       stop("Could not verify the knalr download. Installation stopped.")
+    }
+    if (!windows && !Sys.chmod(temp, "0755")) stop("Could not make ", temp, " executable.")
+    if (!identical(system2(temp, "--version", stdout = TRUE), paste("knalr", version))) {
+      stop("Could not run the new knalr executable.")
+    }
+    if (!identical(current_hash(exe), current)) {
+      stop("File changed during installation at ", exe)
     }
     if (!file.rename(temp, exe)) stop("Could not install knalr at ", exe)
   }

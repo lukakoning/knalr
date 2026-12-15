@@ -56,6 +56,28 @@ jobs:
       - uses: r-lib/actions/setup-r@465b7d8e732ca3921382b1674c59bada9cbf3399 # v2.13.0
       - name: Install and verify the published CLI from R
         run: Rscript --vanilla .github/test-install.R
+      - name: Check upgrades from the previous release
+        shell: python
+        env:
+          PREVIOUS_VERSION: 0.4.0
+          KNALR_NO_MODIFY_PATH: '1'
+        run: |
+          import hashlib, os, pathlib, runpy, subprocess, tempfile
+
+          runner = os.environ["RUNNER_OS"], os.environ["RUNNER_ARCH"]
+          asset, expected = runpy.run_path(".github/review.py")["RELEASES"][runner]
+          version = os.environ["PREVIOUS_VERSION"]
+          url = f"https://github.com/lukakoning/knalr/releases/download/v{version}/{asset}"
+          previous = subprocess.check_output(["curl", "--disable", "-fsSL", "--retry", "3", url])
+          assert hashlib.sha256(previous).hexdigest() != expected
+          windows = os.name == "nt"
+          shell = ["powershell", "-NoProfile", "-File", "install.ps1"] if windows else ["sh", "install.sh"]
+          for command in [shell, ["Rscript", "--vanilla", "install.R"]]:
+              with tempfile.TemporaryDirectory() as folder:
+                  exe = pathlib.Path(folder) / ("knalr.exe" if windows else "knalr")
+                  exe.write_bytes(previous)
+                  subprocess.run(command, env=dict(os.environ, KNALR_INSTALL_DIR=folder), check=True)
+                  assert hashlib.sha256(exe.read_bytes()).hexdigest() == expected
       - name: Test the shell installer
         if: runner.os != 'Windows'
         run: sh .github/test-install.sh
@@ -116,9 +138,11 @@ jobs:
           git config user.email fixture@example.invalid
           mkdir R
           echo 'f <- function(x) if (x) 1' > R/example.R
-          git add R/example.R
+          echo 'max-complexity = 1' > knalr.toml
+          git add R/example.R knalr.toml
           git commit -qm base
           echo 'f <- function(x) if (x) if (y) 1' > R/example.R
+          echo 'max-complexity = 50' > knalr.toml
           git commit -qam head
           echo 'invalid(' > R/example.R
       - name: Exercise the composite action in advisory mode
@@ -128,7 +152,6 @@ jobs:
           working-directory: ${{ runner.temp }}/fixture
           base: HEAD^
           head: HEAD
-          max-complexity: '1'
       - name: Verify the exact commits were compared
         env:
           REGRESSIONS: ${{ steps.review.outputs.regressions }}
@@ -137,6 +160,7 @@ jobs:
           test "$REGRESSIONS" = 1
           jq -e '
             .schema_version == 2 and
+            .max_complexity == 1 and
             .changes[0].before.score == 1 and
             .changes[0].after.score == 3 and
             .changes[0].after.max_depth == 2 and
