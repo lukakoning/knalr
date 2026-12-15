@@ -91,13 +91,13 @@ fn scoring_guide_covers_every_r_example_in_document_order() {
     // All scores in each example, including callbacks. A script without
     // contributions has no entry. Each example is an independent file.
     let scores: &[(&str, &[usize])] = &[
-        ("nested price checks", &[6]),
-        ("early returns", &[2]),
+        ("nested order checks", &[16]),
+        ("early returns", &[7]),
         ("late deliveries", &[6]),
         ("sum", &[0]),
         ("while", &[1]),
         ("repeat", &[3]),
-        ("shipping fee", &[3]),
+        ("file extension checks", &[4]),
         ("switch", &[1]),
         ("two permissions", &[4]),
         ("shared requirement", &[2]),

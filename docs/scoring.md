@@ -25,60 +25,111 @@ This page shows **0** wherever jarl reported no score [with its limit set to 1](
 
 ## Nested conditions and early returns
 
-Each function starts at zero. An `if` adds 1 point plus one for
-each level of nesting. Here two checks have to pass before the
-function looks for negative prices.
+An orders file arrives each morning. Until it arrives, `read_orders()`
+returns `NULL`. Once it arrives, the function checks the columns,
+optionally filters for paid orders and checks the remaining IDs.
 
 ```r
-mean_price <- function(prices) {
-  if (length(prices) > 0) {
-    if (!all(is.na(prices))) {
-      if (any(prices < 0, na.rm = TRUE)) stop("Negative price")
-      return(mean(prices, na.rm = TRUE))
+read_orders <- function(path, paid_only = FALSE) {
+  if (file.exists(path)) {
+    orders <- read.csv(path)
+    if (all(c("id", "amount") %in% names(orders))) {
+      if (paid_only) {
+        if ("paid" %in% names(orders)) {
+          orders <- orders[orders$paid %in% TRUE, , drop = FALSE]
+        } else {
+          stop("Missing paid column")
+        }
+      }
+      if (anyNA(orders$id) || anyDuplicated(orders$id)) {
+        stop("Missing or duplicate order ID")
+      }
+      return(orders)
+    } else {
+      stop("Missing id or amount")
     }
   }
-  NA_real_
+  NULL
 }
 ```
 
 ```text
-price.R:1:15  mean_price
-  Cognitive complexity 6  (9 lines, depth 3)
-  2 | if (length(prices) > 0) {
-    | ^^ +1  if
-  3 |   if (!all(is.na(prices))) {
-    |   ^^ +2  if inside if at 2:3
-  4 |     if (any(prices < 0, na.rm = TRUE)) stop("Negative price")
-    |     ^^ +3  if inside if at 3:5
+orders.R:1:16  read_orders
+  Cognitive complexity 16 exceeds the limit of 15  (21 lines, depth 4)
+   2 | if (file.exists(path)) {
+     | ^^ +1  if
+     | …
+   4 |   if (all(c("id", "amount") %in% names(orders))) {
+     |   ^^ +2  if inside if at 2:3
+   5 |     if (paid_only) {
+     |     ^^ +3  if inside if at 4:5
+   6 |       if ("paid" %in% names(orders)) {
+     |       ^^ +4  if inside if at 5:7
+     | …
+   8 |       } else {
+     |         ^^^^ +1  else inside if at 5:7
+     | …
+  12 |     if (anyNA(orders$id) || anyDuplicated(orders$id)) {
+     |     ^^ +3  if inside if at 4:5
+     |                          ^^ +1  || inside if at 4:5
+     | …
+  16 |   } else {
+     |     ^^^^ +1  else inside if at 2:3
 ```
 
-The `+3` marks the cost of the third `if`. The `4:5` points to the
-enclosing `if` on line 4, column 5.
+knalr flags `read_orders()` at **16**, just over the default limit of
+15. jarl scores it **8**.
 
-Removing missing prices first leaves just one empty case to handle.
-The two remaining checks can then sit side by side.
+Each `if` adds 1 point plus one per level of nesting. By the time
+the function checks for a `paid` column on line 6, three other
+checks have already passed. That gives this line 4 points.
+The `5:7` points to the enclosing `if` on line 5, column 7.
+
+The rewrite handles a missing file or column immediately. Only the
+`paid` column check needs to stay inside `if (paid_only)`.
 
 ```r
-mean_price <- function(prices) {
-  prices <- prices[!is.na(prices)]
-  if (length(prices) == 0) return(NA_real_)
-  if (any(prices < 0)) stop("Negative price")
-  mean(prices)
+read_orders <- function(path, paid_only = FALSE) {
+  if (!file.exists(path)) return(NULL)
+  orders <- read.csv(path)
+  if (!all(c("id", "amount") %in% names(orders))) {
+    stop("Missing id or amount")
+  }
+
+  if (paid_only) {
+    if (!"paid" %in% names(orders)) stop("Missing paid column")
+    orders <- orders[orders$paid %in% TRUE, , drop = FALSE]
+  }
+  if (anyNA(orders$id) || anyDuplicated(orders$id)) {
+    stop("Missing or duplicate order ID")
+  }
+  orders
 }
 ```
 
 ```text
-price.R:1:15  mean_price
-  Cognitive complexity 2  (6 lines, depth 1)
-  3 | if (length(prices) == 0) return(NA_real_)
-    | ^^ +1  if
-  4 | if (any(prices < 0)) stop("Negative price")
-    | ^^ +1  if
+orders.R:1:16  read_orders
+  Cognitive complexity 7  (16 lines, depth 2)
+   2 | if (!file.exists(path)) return(NULL)
+     | ^^ +1  if
+     | …
+   4 | if (!all(c("id", "amount") %in% names(orders))) {
+     | ^^ +1  if
+     | …
+   8 | if (paid_only) {
+     | ^^ +1  if
+   9 |   if (!"paid" %in% names(orders)) stop("Missing paid column")
+     |   ^^ +2  if inside if at 8:3
+     | …
+  12 | if (anyNA(orders$id) || anyDuplicated(orders$id)) {
+     | ^^ +1  if
+     |                      ^^ +1  ||
 ```
 
-Removing the nesting brings knalr's score **from 6 to 2**.
-Neither `return()` nor `stop()` adds points in knalr. jarl counts
-the early return, so its score drops **from 5 to 4**.
+knalr's score drops **from 16 to 7**. The `paid` check now costs
+2 points. Neither `return()` nor `stop()` adds points in knalr.
+jarl scores both versions **8** because they check the same
+conditions and each has one explicit `return()`.
 
 ## Loops
 
@@ -186,42 +237,48 @@ and `read_batches()` **4**.
 
 ## `else if` and `else`
 
-The three shipping fees are alternatives in a single list. Each
-`else if` and the final `else` add one point without increasing the
-nesting depth.
+This function chooses a reader based on the file extension. Each
+`else if` and the final `else` add one point at the same depth.
 
 ```r
-shipping_fee <- function(total, pickup) {
-  if (pickup) {
-    0
-  } else if (total >= 50) {
-    2.50
+read_table <- function(path) {
+  ext <- tolower(tools::file_ext(path))
+  if (ext == "csv") {
+    read.csv(path)
+  } else if (ext == "tsv") {
+    read.delim(path)
+  } else if (ext == "rds") {
+    readRDS(path)
   } else {
-    4.95
+    stop("Unknown file type")
   }
 }
 ```
 
 ```text
-fees.R:1:17  shipping_fee
-  Cognitive complexity 3  (9 lines, depth 1)
-  2 | if (pickup) {
+import.R:1:15  read_table
+  Cognitive complexity 4  (12 lines, depth 1)
+  3 | if (ext == "csv") {
     | ^^ +1  if
     | …
-  4 | } else if (total >= 50) {
+  5 | } else if (ext == "tsv") {
     |        ^^ +1  else if
     | …
-  6 | } else {
+  7 | } else if (ext == "rds") {
+    |        ^^ +1  else if
+    | …
+  9 | } else {
     |   ^^^^ +1  else
 ```
 
-Writing `else { if (...) ... }` instead of `else if` would raise
-knalr's score **from 3 to 5**. The second check would sit one level
-deeper, with an extra `else`. jarl scores both versions **3**.
+knalr and jarl both score `read_table()` **4**. Putting the last
+`if` inside a separate `else { ... }` would raise knalr's score
+**from 4 to 6**. jarl's score would stay at **4**.
 
 ## `switch()`
 
-All the alternatives depend on a single value, the file extension.
+Every check above compares the same value. With `switch()`, the
+extension appears just once, next to the list of readers.
 
 ```r
 read_table <- function(path) {
@@ -241,9 +298,9 @@ import.R:1:15  read_table
     | ^^^^^^ +1  switch
 ```
 
-knalr counts the whole `switch()` once, so adding another file type
-would leave the score at **1**. jarl counts each alternative, including
-the fallback, so its score would rise **from 4 to 5**.
+knalr's score drops **from 4 to 1** because there's one choice to
+follow. jarl counts each alternative, including the fallback, so
+both versions score **4**.
 
 An `if` inside a branch adds 2 points in knalr. An `if` in the
 expression that selects the file type adds 1.
