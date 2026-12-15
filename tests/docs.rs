@@ -53,15 +53,37 @@ fn sales_example_shows_a_finding_and_its_rewrite() {
     assert!(after.contains("Cognitive complexity 9  ("), "{after}");
 }
 
-#[test]
-fn scoring_guide_shows_real_excerpts() {
-    let sources = examples(GUIDE, "r");
-    let reports = examples(GUIDE, "text");
-    for (name, code) in [("price.R", 0), ("late.R", 2), ("edit.R", 8)] {
-        let expected = reports.iter().find(|r| r.starts_with(name)).unwrap();
-        let actual = run(name, &sources[code], true);
-        assert!(actual.starts_with(expected), "{name}: {actual}");
+// Each source block is immediately followed by its full --explain report.
+// Only the final file summary is left out of the guide.
+fn check_reports(open: &str, close: &str) {
+    let guide = GUIDE.replace("\r\n", "\n");
+    assert!(guide.contains(open));
+    for example in guide.split(open).skip(1) {
+        let (source, rest) = example.split_once(close).unwrap();
+        let report = rest
+            .trim_start()
+            .strip_prefix("```text\n")
+            .unwrap_or_else(|| panic!("missing --explain output for {source}"))
+            .split_once("\n```")
+            .unwrap()
+            .0;
+        let (name, _) = report.split_once(':').unwrap();
+        assert!(!name.contains(['/', '\\']));
+        let actual = run(name, source, true);
+        let (details, _) = actual.rsplit_once("Files scored: ").unwrap();
+        assert_eq!(report, details.trim_end(), "{name}: {source}");
     }
+}
+
+#[test]
+fn scoring_guide_shows_explain_output_for_every_r_example() {
+    check_reports("```r\n", "\n```");
+}
+
+#[test]
+fn survey_example_reports_the_original_document_lines() {
+    check_reports("````markdown\n", "\n````");
+    assert!(GUIDE.contains("survey.qmd:4:1  <chunk estimate>"));
 }
 
 #[test]
@@ -81,13 +103,13 @@ fn scoring_guide_covers_every_r_example_in_document_order() {
         ("shared requirement", &[2]),
         ("filter", &[2]),
         ("data.table filter", &[2]),
-        ("three equivalent filters", &[6]),
+        ("filter and filter_out", &[4]),
         ("nested if_else", &[3]),
         ("flat delivery status", &[0]),
         ("nested discounts", &[2]),
-        ("flat discounts", &[]),
+        ("flat discounts", &[0]),
         ("fifelse", &[3]),
-        ("fcase and replace_when", &[]),
+        ("fcase and replace_when", &[0]),
         ("if_else inside case_when", &[2]),
         ("pipe", &[1]),
         ("lapply", &[0, 1]),
@@ -120,23 +142,4 @@ fn scoring_guide_covers_every_r_example_in_document_order() {
         let actual: Vec<_> = regions.iter().map(|r| r.score).collect();
         assert_eq!(actual, expected, "{label}: {source}");
     }
-}
-
-#[test]
-fn survey_example_reports_the_original_document_lines() {
-    let guide = GUIDE.replace("\r\n", "\n");
-    let source = guide
-        .split_once("````markdown\n")
-        .unwrap()
-        .1
-        .split_once("\n````")
-        .unwrap()
-        .0;
-    let reports = examples(&guide, "text");
-    let expected = reports
-        .iter()
-        .find(|r| r.starts_with("survey.qmd:"))
-        .unwrap();
-    let actual = run("survey.qmd", source, true);
-    assert!(actual.starts_with(expected), "{actual}");
 }
