@@ -14,6 +14,8 @@ struct Context {
     region: usize,
     // Only the immediate argument of a known evaluator can unwrap a capture.
     evaluated: bool,
+    // Stay on the model terms of a two-sided formula, stopping at calls.
+    model_term: bool,
     depth: usize,
     parent: Option<&'static str>,
     parent_at: Option<Position>,
@@ -26,6 +28,7 @@ impl Context {
         Self {
             logic: None,
             evaluated: false,
+            model_term: false,
             ..self
         }
     }
@@ -208,7 +211,32 @@ impl Walker<'_> {
                     return self.call(call, incoming, Some((binary.left()?, placeholder)));
                 }
                 let mut child = ctx;
-                let kind = match token.text_trimmed() {
+                let op = token.text_trimmed();
+                if op == "~" {
+                    // Formula callbacks and case table rows are handled at their call site.
+                    self.push(binary.left()?, ctx);
+                    self.push(
+                        binary.right()?,
+                        Context {
+                            model_term: true,
+                            ..ctx
+                        },
+                    );
+                    return Ok(());
+                }
+                child.model_term =
+                    incoming.model_term && matches!(op, "+" | "-" | "*" | ":" | "/" | "^");
+                let kind = match op {
+                    // In a model term (slope || group) specifies independent
+                    // random effects. A logical test inside I(), if(), etc.
+                    // has its own context and keeps the normal operator cost.
+                    "||" if incoming.model_term
+                        && node.parent().is_some_and(|p| {
+                            air_r_syntax::RParenthesizedExpression::can_cast(p.kind())
+                        }) =>
+                    {
+                        None
+                    }
                     "&&" => Some("&&"),
                     "||" => Some("||"),
                     "&" => Some("&"),

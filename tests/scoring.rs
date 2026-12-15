@@ -615,3 +615,53 @@ fn condition_handlers_share_a_cost_but_only_trycatch_has_a_finally_argument() {
             .all(|p| p.kind == "calling handler")
     );
 }
+
+#[test]
+fn model_syntax_does_not_count_as_branching_but_conditions_still_do() {
+    for model in [
+        "lm(y ~ (a + b)^2 + I(x^2), data = df)",
+        "stats::glm(y ~ a * b + offset(log(t)), family = poisson(), data = df)",
+        "lme4::lmer(y ~ x + (x || site), data = df)",
+        "lmer(y ~ x + (1 | site) + (0 + x | site), data = df)",
+        "fit <- y ~ time + (1 + time || site) + (x || id)",
+        "survival::coxph(Surv(time, status) ~ age + strata(site), data = df)",
+    ] {
+        assert_eq!(scores(&format!("function() {model}")), [0], "{model}");
+    }
+    for expr in [
+        "if (a || b) fit()",
+        "lm(y ~ I(a || b))",
+        "lm(y ~ ifelse(a || b, x, z))",
+        "lmer(y ~ x + (x || group), subset = a || b)",
+        "case_when(x ~ (a || b))",
+        "map(rows, ~ (.x || fallback))",
+    ] {
+        let regs = analyze(expr).unwrap();
+        assert_eq!(
+            regs.iter()
+                .flat_map(|r| &r.contributions)
+                .filter(|p| p.kind == "||")
+                .count(),
+            1,
+            "{expr}"
+        );
+    }
+}
+
+#[test]
+fn survey_formulas_select_variables_and_only_real_decisions_cost_points() {
+    let source = "fit <- function(df) {
+        d <- survey::svydesign(ids=~cluster, strata=~stratum, weights=~w, data=df)
+        survey::svyby(~income, ~region + year, d, survey::svymean)
+        survey::svyglm(y ~ age * sex, design=d, family=quasibinomial())
+    }";
+    assert_eq!(scores(source), [0]);
+    assert_eq!(
+        scores("function(d) svyglm(y ~ x, design=d, subset=ok & (a | b))"),
+        [2]
+    );
+    assert_eq!(
+        scores("function(d) svyby(~x, ~g, d, FUN=function(f, d) if(ok) svymean(f,d))"),
+        [0, 1]
+    );
+}
