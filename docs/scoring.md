@@ -806,21 +806,33 @@ can add up to a high score.
 
 ### Render functions
 
-The tax calculation in `output$total` sits inside a check for an
-empty selection.
+Two outputs use the same filtered sales data. One counts orders.
+The other shows a total or an average per order, with or without
+tax. An empty selection and a selection with missing prices get
+different messages.
 
 ```r
 server <- function(input, output, session) {
-  output$total <- renderText({
+  output$count <- renderText({
+    n <- nrow(filtered_sales())
+    if (n == 1) "1 order" else paste(n, "orders")
+  })
+
+  output$amount <- renderText({
     x <- filtered_sales()
     if (nrow(x) > 0) {
-      if (input$include_tax) {
-        sprintf("%.2f", sum(x$gross))
+      amount <- if (input$include_tax) x$gross else x$net
+      if (any(!is.na(amount))) {
+        if (input$per_order) {
+          sprintf("%.2f per order", mean(amount, na.rm = TRUE))
+        } else {
+          sprintf("%.2f total", sum(amount, na.rm = TRUE))
+        }
       } else {
-        sprintf("%.2f", sum(x$net))
+        "No prices"
       }
     } else {
-      "No sales"
+      "No orders"
     }
   })
 }
@@ -828,53 +840,98 @@ server <- function(input, output, session) {
 
 ```text
 app.R:1:11  server
-  Cognitive complexity 0  (14 lines, depth 0)
-app.R:2:19  output$total <renderText> in server (line 1)
-  Cognitive complexity 5  (12 lines, depth 2)
-   4 | if (nrow(x) > 0) {
+  Cognitive complexity 0  (24 lines, depth 0)
+app.R:2:19  output$count <renderText> in server (line 1)
+  Cognitive complexity 2  (4 lines, depth 1)
+  4 | if (n == 1) "1 order" else paste(n, "orders")
+    | ^^ +1  if
+    |                       ^^^^ +1  else
+
+app.R:7:20  output$amount <renderText> in server (line 1)
+  Cognitive complexity 12  (17 lines, depth 3)
+   9 | if (nrow(x) > 0) {
      | ^^ +1  if
-   5 |   if (input$include_tax) {
-     |   ^^ +2  if inside if at 4:5
+  10 |   amount <- if (input$include_tax) x$gross else x$net
+     |             ^^ +2  if inside if at 9:5
+     |                                            ^^^^ +1  else inside if at 9:5
+  11 |   if (any(!is.na(amount))) {
+     |   ^^ +2  if inside if at 9:5
+  12 |     if (input$per_order) {
+     |     ^^ +3  if inside if at 11:7
      | …
-   7 |   } else {
-     |     ^^^^ +1  else inside if at 4:5
+  14 |     } else {
+     |       ^^^^ +1  else inside if at 11:7
      | …
-  10 | } else {
+  17 |   } else {
+     |     ^^^^ +1  else inside if at 9:5
+     | …
+  20 | } else {
      |   ^^^^ +1  else
 ```
 
-Returning early for an empty selection leaves one choice of column.
-The calculation and formatting now appear only once.
+knalr scores `output$count` **2**, `output$amount` **12** and
+`server()` **0**. jarl gives `server()` a single score of **6**.
+The report points to the `per_order` check, three levels deep
+inside `output$amount`.
+
+Handling “No orders” and “No prices” first leaves the choice
+between a mean and a sum at the top level.
 
 ```r
 server <- function(input, output, session) {
-  output$total <- renderText({
+  output$count <- renderText({
+    n <- nrow(filtered_sales())
+    if (n == 1) "1 order" else paste(n, "orders")
+  })
+
+  output$amount <- renderText({
     x <- filtered_sales()
-    if (nrow(x) == 0) return("No sales")
+    if (nrow(x) == 0) return("No orders")
 
     amount <- if (input$include_tax) x$gross else x$net
-    sprintf("%.2f", sum(amount))
+    amount <- amount[!is.na(amount)]
+    if (length(amount) == 0) return("No prices")
+
+    if (input$per_order) {
+      sprintf("%.2f per order", mean(amount))
+    } else {
+      sprintf("%.2f total", sum(amount))
+    }
   })
 }
 ```
 
 ```text
 app.R:1:11  server
-  Cognitive complexity 0  (9 lines, depth 0)
-app.R:2:19  output$total <renderText> in server (line 1)
-  Cognitive complexity 3  (7 lines, depth 1)
-  4 | if (nrow(x) == 0) return("No sales")
+  Cognitive complexity 0  (21 lines, depth 0)
+app.R:2:19  output$count <renderText> in server (line 1)
+  Cognitive complexity 2  (4 lines, depth 1)
+  4 | if (n == 1) "1 order" else paste(n, "orders")
     | ^^ +1  if
-    | …
-  6 | amount <- if (input$include_tax) x$gross else x$net
-    |           ^^ +1  if
-    |                                          ^^^^ +1  else
+    |                       ^^^^ +1  else
+
+app.R:7:20  output$amount <renderText> in server (line 1)
+  Cognitive complexity 6  (14 lines, depth 1)
+   9 | if (nrow(x) == 0) return("No orders")
+     | ^^ +1  if
+     | …
+  11 | amount <- if (input$include_tax) x$gross else x$net
+     |           ^^ +1  if
+     |                                          ^^^^ +1  else
+     | …
+  13 | if (length(amount) == 0) return("No prices")
+     | ^^ +1  if
+     | …
+  15 | if (input$per_order) {
+     | ^^ +1  if
+     | …
+  17 | } else {
+     |   ^^^^ +1  else
 ```
 
-With one less level of nesting, knalr's score for `output$total`
-drops **from 5 to 3**. The score for `server()` stays at **0**.
-In jarl the early return adds a path, raising the score for
-`server()` **from 3 to 4**.
+knalr's score for `output$amount` drops **from 12 to 6**.
+`output$count` stays at **2** and `server()` at **0**. In jarl,
+the two early returns raise the score for `server()` **from 6 to 8**.
 
 ### Reactive expressions and observers
 
@@ -1044,33 +1101,67 @@ It doesn't trace cycles through other functions.
 
 ### `test_that()`
 
-The loop sits directly inside a test, outside any function.
-knalr reports the test by name.
+This test calls [`read_orders()`](#nested-conditions-and-early-returns)
+on two files. In `mixed.csv`, orders 101 and 103 are paid and order
+102 is unpaid. In `unpaid.csv`, no orders are paid.
 
 ```r
-test_that("a missing file uses the default settings", {
-  expect_equal(read_settings(tempfile()), default_settings())
-})
-
-test_that("each store gets an export", {
-  for (store in stores) {
-    expect_true(file.exists(file.path(folder, paste0(store, ".csv"))))
+test_that("paid_only filters the example files", {
+  for (path in c("mixed.csv", "unpaid.csv")) {
+    orders <- read_orders(path, paid_only = TRUE)
+    if (!is.null(orders)) {
+      if (nrow(orders) > 0) {
+        expect_true(all(orders$paid))
+      }
+    }
   }
 })
 ```
 
 ```text
-test-export.R:1:1  test_that("a missing file uses the default settings")
-  Cognitive complexity 0  (3 lines, depth 0)
-test-export.R:5:1  test_that("each store gets an export")
-  Cognitive complexity 1  (5 lines, depth 1)
-  6 | for (store in stores) {
+test-orders.R:1:1  test_that("paid_only filters the example files")
+  Cognitive complexity 6  (10 lines, depth 3)
+  2 | for (path in c("mixed.csv", "unpaid.csv")) {
     | ^^^ +1  for
+    | …
+  4 |   if (!is.null(orders)) {
+    |   ^^ +2  if inside for at 2:3
+  5 |     if (nrow(orders) > 0) {
+    |     ^^ +3  if inside if at 4:5
 ```
 
-knalr scores the first test **0** and the second **1** for the loop.
-jarl scores both tests **0**. A loop outside the tests would count
-towards `<script>` in knalr.
+The test checks that every returned order is paid. It would still
+pass if the reader returned only order 101. The second file normally
+produces zero rows, so the test skips its only expectation.
+
+With one test per file, the expected result is explicit in each case.
+
+```r
+test_that("paid_only keeps both paid orders", {
+  orders <- read_orders("mixed.csv", paid_only = TRUE)
+  expect_equal(orders$id, c(101, 103))
+  expect_true(all(orders$paid))
+})
+
+test_that("a file of unpaid orders gives zero rows", {
+  orders <- read_orders("unpaid.csv", paid_only = TRUE)
+  expect_equal(nrow(orders), 0L)
+})
+```
+
+```text
+test-orders.R:1:1  test_that("paid_only keeps both paid orders")
+  Cognitive complexity 0  (5 lines, depth 0)
+test-orders.R:7:1  test_that("a file of unpaid orders gives zero rows")
+  Cognitive complexity 0  (4 lines, depth 0)
+```
+
+knalr scores the original test **6** and each new test **0**.
+jarl scores the original and both new tests **0** because the loop
+and checks sit outside any function.
+
+knalr highlights the nested checks. The expectation about order IDs
+is what catches the missing order.
 
 ### `describe()` and `it()`
 
