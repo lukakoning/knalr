@@ -12,7 +12,10 @@ Sys.setenv(KNALR_INSTALL_DIR = bin, KNALR_NO_MODIFY_PATH = "1")
 source("install.R")
 path <- Sys.which("knalr")[[1]]
 stopifnot(identical(normalizePath(dirname(path)), normalizePath(bin)))
-stopifnot(identical(system2("knalr", "--version", stdout = TRUE), "knalr 0.5.0"))
+stopifnot(identical(
+  system2("knalr", "--version", stdout = TRUE),
+  "knalr 0.5.0"
+))
 args <- c("check", "docs/research/cases.R", "--fail", "--max-complexity", "6")
 stopifnot(system2("knalr", args) == 0L)
 
@@ -38,12 +41,23 @@ if (.Platform$OS.type != "windows") {
   }
   Sys.setenv(PATH = initial)
   stopifnot(readRenviron(profile), Sys.getenv("KNALR_KEEP") == "yes")
-  stopifnot(identical(normalizePath(Sys.which("knalr")[[1]]), normalizePath(path)))
-  stopifnot(sum(strsplit(Sys.getenv("PATH"), ":", fixed = TRUE)[[1]] == normalizePath(bin)) == 1L)
+  stopifnot(identical(
+    normalizePath(Sys.which("knalr")[[1]]),
+    normalizePath(path)
+  ))
+  stopifnot(
+    sum(
+      strsplit(Sys.getenv("PATH"), ":", fixed = TRUE)[[1]] == normalizePath(bin)
+    ) ==
+      1L
+  )
 
   Sys.setenv(PATH = initial, R_ENVIRON_USER = file.path(home, "custom"))
   source("install.R")
-  stopifnot(!file.exists(Sys.getenv("R_ENVIRON_USER")), Sys.which("knalr")[[1]] == path)
+  stopifnot(
+    !file.exists(Sys.getenv("R_ENVIRON_USER")),
+    Sys.which("knalr")[[1]] == path
+  )
 }
 
 # A second install must never overwrite another program.

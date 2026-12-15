@@ -13,12 +13,17 @@
   )
 
   platform <- paste(Sys.info()[["sysname"]], R.version$arch)
-  asset <- switch(platform,
+  asset <- switch(
+    platform,
     "Linux x86_64" = "knalr-linux-x86_64",
-    "Darwin aarch64" =,
+    "Darwin aarch64" = ,
     "Darwin arm64" = "knalr-macos-arm64",
     "Windows x86_64" = "knalr-windows-x86_64.exe",
-    stop("No knalr binary for ", platform, ". See docs/setup.md to build from source.")
+    stop(
+      "No knalr binary for ",
+      platform,
+      ". See docs/setup.md to build from source."
+    )
   )
   sha256 <- function(file) {
     if ("sha256sum" %in% getNamespaceExports("tools")) {
@@ -27,23 +32,42 @@
     if (requireNamespace("digest", quietly = TRUE)) {
       return(digest::digest(file = file, algo = "sha256", serialize = FALSE))
     }
-    stop('Install digest with install.packages("digest") or use R 4.5 or newer.')
+    stop(
+      'Install digest with install.packages("digest") or use R 4.5 or newer.'
+    )
   }
 
   current_hash <- function(exe) {
-    if (isTRUE(nzchar(Sys.readlink(exe), keepNA = TRUE))) return(NA_character_)
-    if (!file.exists(exe)) return(NULL)
-    if (!file_test("-f", exe)) return(NA_character_)
+    if (isTRUE(nzchar(Sys.readlink(exe), keepNA = TRUE))) {
+      return(NA_character_)
+    }
+    if (!file.exists(exe)) {
+      return(NULL)
+    }
+    if (!file_test("-f", exe)) {
+      return(NA_character_)
+    }
     sha256(exe)
   }
 
   install_binary <- function(exe, expected) {
     current <- current_hash(exe)
-    if (identical(current, expected)) return(invisible(NULL))
-    if (!is.null(current) && !identical(current, previous[[asset]])) {
-      stop("A different file already exists at ", exe, ". Move it or set KNALR_INSTALL_DIR.")
+    if (identical(current, expected)) {
+      return(invisible(NULL))
     }
-    url <- paste0("https://github.com/lukakoning/knalr/releases/download/v", version, "/", asset)
+    if (!is.null(current) && !identical(current, previous[[asset]])) {
+      stop(
+        "A different file already exists at ",
+        exe,
+        ". Move it or set KNALR_INSTALL_DIR."
+      )
+    }
+    url <- paste0(
+      "https://github.com/lukakoning/knalr/releases/download/v",
+      version,
+      "/",
+      asset
+    )
     temp <- tempfile(
       "knalr-",
       tmpdir = dirname(exe),
@@ -54,8 +78,15 @@
     if (status != 0L || !identical(sha256(temp), expected)) {
       stop("Could not verify the knalr download. Installation stopped.")
     }
-    if (!windows && !Sys.chmod(temp, "0755")) stop("Could not make ", temp, " executable.")
-    if (!identical(system2(temp, "--version", stdout = TRUE), paste("knalr", version))) {
+    if (!windows && !Sys.chmod(temp, "0755")) {
+      stop("Could not make ", temp, " executable.")
+    }
+    if (
+      !identical(
+        system2(temp, "--version", stdout = TRUE),
+        paste("knalr", version)
+      )
+    ) {
       stop("Could not run the new knalr executable.")
     }
     if (!identical(current_hash(exe), current)) {
@@ -92,19 +123,40 @@ function Add-KnalrUserPath($bin) {
     }
 }
 )---"
-    shell <- file.path(Sys.getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    shell <- file.path(
+      Sys.getenv("SystemRoot"),
+      "System32",
+      "WindowsPowerShell",
+      "v1.0",
+      "powershell.exe"
+    )
     old <- Sys.getenv("KNALR_INSTALL_DIR", unset = NA_character_)
     on.exit({
-      if (is.na(old)) Sys.unsetenv("KNALR_INSTALL_DIR") else Sys.setenv(KNALR_INSTALL_DIR = old)
+      if (is.na(old)) {
+        Sys.unsetenv("KNALR_INSTALL_DIR")
+      } else {
+        Sys.setenv(KNALR_INSTALL_DIR = old)
+      }
     })
     Sys.setenv(KNALR_INSTALL_DIR = bin)
-    command <- c("& {", "$ErrorActionPreference = 'Stop'", script,
-                 "Add-KnalrUserPath $env:KNALR_INSTALL_DIR", "}", "")
+    command <- c(
+      "& {",
+      "$ErrorActionPreference = 'Stop'",
+      script,
+      "Add-KnalrUserPath $env:KNALR_INSTALL_DIR",
+      "}",
+      ""
+    )
     out <- suppressWarnings(system2(
-      shell, c("-NoProfile", "-NonInteractive", "-Command", "-"),
-      input = command, stdout = TRUE, stderr = TRUE
+      shell,
+      c("-NoProfile", "-NonInteractive", "-Command", "-"),
+      input = command,
+      stdout = TRUE,
+      stderr = TRUE
     ))
-    if (!is.null(attr(out, "status"))) stop("PowerShell could not update PATH.")
+    if (!is.null(attr(out, "status"))) {
+      stop("PowerShell could not update PATH.")
+    }
     if (length(out)) message(paste(out, collapse = "\n"))
   }
 
@@ -114,10 +166,14 @@ function Add-KnalrUserPath($bin) {
     if (nzchar(Sys.getenv("R_ENVIRON_USER")) || linked) {
       stop("A custom R environment file is in use.")
     }
-    if (grepl('[\r\n"$\\\\]', bin)) stop("This folder needs manual quoting.")
+    if (grepl('[\r\n"$\\\\]', bin)) {
+      stop("This folder needs manual quoting.")
+    }
     line <- sprintf('PATH="${PATH}:%s"', bin)
     if (file.exists(profile)) {
-      if (!file_test("-f", profile)) stop("~/.Renviron isn't a regular file.")
+      if (!file_test("-f", profile)) {
+        stop("~/.Renviron isn't a regular file.")
+      }
       if (line %in% readLines(profile, warn = FALSE)) return(invisible(NULL))
     }
     cat("\n# knalr\n", line, "\n", file = profile, append = TRUE, sep = "")
@@ -126,26 +182,41 @@ function Add-KnalrUserPath($bin) {
 
   update_path <- function(bin, exe) {
     if (grepl(.Platform$path.sep, bin, fixed = TRUE)) {
-      message("This folder contains a PATH separator. Choose a different KNALR_INSTALL_DIR.")
+      message(
+        "This folder contains a PATH separator. Choose a different KNALR_INSTALL_DIR."
+      )
       return(invisible(NULL))
     }
     current <- normalizePath(Sys.which("knalr")[[1]], mustWork = FALSE)
     available <- identical(current, normalizePath(exe))
     if (!available) {
-      dirs <- strsplit(Sys.getenv("PATH"), .Platform$path.sep, fixed = TRUE)[[1]]
-      Sys.setenv(PATH = paste(c(bin, dirs[dirs != bin]), collapse = .Platform$path.sep))
+      dirs <- strsplit(Sys.getenv("PATH"), .Platform$path.sep, fixed = TRUE)[[
+        1
+      ]]
+      Sys.setenv(
+        PATH = paste(c(bin, dirs[dirs != bin]), collapse = .Platform$path.sep)
+      )
       message("Added knalr to this R session.")
     }
-    if (Sys.getenv("KNALR_NO_MODIFY_PATH") == "1") return(invisible(NULL))
-    tryCatch({
-      if (windows) {
-        persist_windows(bin)
-      } else if (!available) {
-        persist_r_path(bin)
+    if (Sys.getenv("KNALR_NO_MODIFY_PATH") == "1") {
+      return(invisible(NULL))
+    }
+    tryCatch(
+      {
+        if (windows) {
+          persist_windows(bin)
+        } else if (!available) {
+          persist_r_path(bin)
+        }
+      },
+      error = function(e) {
+        message(
+          conditionMessage(e),
+          "\nFor future sessions, add this folder to PATH:\n",
+          bin
+        )
       }
-    }, error = function(e) {
-      message(conditionMessage(e), "\nFor future sessions, add this folder to PATH:\n", bin)
-    })
+    )
   }
 
   windows <- .Platform$OS.type == "windows"
@@ -155,15 +226,21 @@ function Add-KnalrUserPath($bin) {
     "~/.local/bin"
   }
   bin <- Sys.getenv("KNALR_INSTALL_DIR", default)
-  if (!nzchar(bin)) stop("KNALR_INSTALL_DIR is empty.")
+  if (!nzchar(bin)) {
+    stop("KNALR_INSTALL_DIR is empty.")
+  }
   dir.create(bin, recursive = TRUE, showWarnings = FALSE)
   bin <- normalizePath(bin, mustWork = TRUE)
   exe <- file.path(bin, if (windows) "knalr.exe" else "knalr")
   install_binary(exe, checksums[[asset]])
-  if (!windows && !Sys.chmod(exe, "0755")) stop("Could not make ", exe, " executable.")
+  if (!windows && !Sys.chmod(exe, "0755")) {
+    stop("Could not make ", exe, " executable.")
+  }
 
   output <- system2(exe, "--version", stdout = TRUE)
-  if (!identical(output, paste("knalr", version))) stop("Could not run ", exe)
+  if (!identical(output, paste("knalr", version))) {
+    stop("Could not run ", exe)
+  }
   update_path(bin, exe)
   message("Installed knalr ", version, " in ", bin)
   invisible(exe)
