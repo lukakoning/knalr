@@ -18,9 +18,7 @@ decisions or inflating scores. For example, it recognises
 Each example shows the output of `knalr check --explain` without the
 file summary. By default, `knalr check` only reports scores above 15.
 
-The examples use the [development version of knalr](setup.md#development-version)
-and jarl 0.7.1. The installers and GitHub Action use
-[knalr 0.4.0](https://github.com/lukakoning/knalr/blob/v0.4.0/docs/scoring.md).
+The examples use knalr 0.5.0 and jarl 0.7.1.
 
 This page shows **0** wherever jarl reported no score [with its limit set to 1](research/jarl.toml).
 
@@ -761,7 +759,7 @@ to the outer function even though the same checks run per site.
 This applies to purrr's map and walk functions, including `map_if()`
 and `map_at()`, as well as `modify()`, `modify_if()`, `modify_at()`,
 `reduce()`, `accumulate()`, `keep()`, `discard()`, `detect()`, `some()`
-and `every()`. The development version also recognises `safely()`,
+and `every()`. knalr also recognises `safely()`,
 `possibly()`, `quietly()`, `as_mapper()` and
 [`rlang::as_function()`](https://rlang.r-lib.org/reference/as_function.html).
 
@@ -795,7 +793,7 @@ regardless of how many columns match. jarl scores the outer function
 **2** and the callback **0**.
 
 The same rule applies to `if_any()` and `if_all()`, including a direct
-`list()` of functions in `.fns`. The development version also scores
+`list()` of functions in `.fns`. knalr also scores
 callbacks in [`group_map()`, `group_modify()` and `group_walk()`](https://dplyr.tidyverse.org/reference/group_map.html)
 separately. Column selectors stay in the surrounding function.
 
@@ -981,7 +979,7 @@ knalr also recognises `observe()`, `eventReactive()`, `renderPlot()`,
 DT's `renderDT()` and `renderDataTable()`, `plotly::renderPlotly()`
 and `leaflet::renderLeaflet()`.
 
-On `main`, the report keeps the output name through a pipe to
+The report keeps the output name through a pipe to
 [`bindCache()` or `bindEvent()`](https://shiny.posit.co/r/reference/shiny/latest/bindevent.html).
 
 ## Errors and warnings
@@ -1166,7 +1164,7 @@ is what catches the missing order.
 
 ### `describe()` and `it()`
 
-The development version of knalr scores the `describe()` group **0**
+knalr scores the `describe()` group **0**
 and the `it()` test **1**. jarl scores both blocks **0**.
 
 ```r
@@ -1211,7 +1209,7 @@ survey.R:1:1  <script>
     |                              ^ +1  |
 ```
 
-The development version of knalr scores this script **2** for the
+knalr scores this script **2** for the
 filter in `subset`. That's down from **3** in knalr 0.4.0, which
 also counted `||`. jarl scores the script **0**.
 
@@ -1242,7 +1240,7 @@ sales.R:5:14  labels
     |            ^^^^^^ +1  ifelse
 ```
 
-The development version of knalr scores `data` **0** and `labels`
+knalr scores `data` **0** and `labels`
 **1** for the `ifelse()`. jarl scores both callbacks **0**. Layers
 and mappings in `aes()` add nothing.
 
@@ -1560,8 +1558,7 @@ inside `!!` and `!!!` because those expressions run immediately.
 
 ## R Markdown and Quarto
 
-The [development version of knalr](setup.md#development-version)
-scores each R chunk separately. The `estimate` chunk scores **3** for
+knalr scores each R chunk separately. The `estimate` chunk scores **3** for
 the two nested checks. The report keeps the chunk label and the
 document's original line numbers.
 

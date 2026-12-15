@@ -17,8 +17,8 @@ max-complexity = 12
 exclude = ["R/generated/", "reports/*.qmd"]
 ```
 
-Both settings are optional. The limit must be a whole number of zero or
-more. Exclusions use gitignore patterns relative to `knalr.toml`, without
+Both settings are optional. The limit must be a whole number, zero or higher.
+Exclusions use gitignore patterns relative to `knalr.toml`, without
 `!` exceptions. Use forward slashes on Windows too.
 
 - For one file or folder, knalr looks for the nearest `knalr.toml` starting
@@ -48,8 +48,11 @@ usethis::use_github_action(
 `.github/workflows/knalr.yaml`. Review the changes, commit the workflow and
 push it. You can also copy [the workflow](../examples/knalr.yaml) yourself.
 It works for scripts and packages. No local knalr installation is needed.
-If you installed an earlier version, copy the new `uses: lukakoning/knalr@…`
-line from the workflow into yours.
+To update an existing workflow, copy the `uses: lukakoning/knalr@…` line
+from the [current example](../examples/knalr.yaml). The Action gets the
+new CLI's checksums after the CLI release is tagged. Keep the example's
+commit ID and remove any `max-complexity: '15'` line if you want the
+limit to come from `knalr.toml`.
 
 Open a pull request and look for **Check R complexity** under **Checks**.
 The summary lists new findings. Annotations point to the source lines.
@@ -77,7 +80,7 @@ See [action.yml](../action.yml) for the interface.
 
 ## Run locally
 
-Choose one installer. Each downloads the same knalr 0.4.0 executable for your
+Choose one installer. Each downloads the same knalr 0.5.0 executable for your
 system and checks its SHA-256 checksum. You don't need administrator rights.
 
 After verifying knalr, the R, PowerShell and shell installers try to add
@@ -172,22 +175,23 @@ or `Sys.which("knalr")` in a new R session.
 To choose a different folder, set
 `Sys.setenv(KNALR_INSTALL_DIR = "path/to/bin")` before running the R installer. Both shell
 installers also respect the `KNALR_INSTALL_DIR` environment variable.
-If a different executable is already there, move it first. You can also
-[download a binary and checksums](https://github.com/lukakoning/knalr/releases/tag/v0.4.0)
+Rerunning an installer upgrades a verified 0.4.0 binary. For an older
+version or a different executable, move it first or choose another
+folder. You can also
+[download a binary and checksums](https://github.com/lukakoning/knalr/releases/tag/v0.5.0)
 without R. Rename it to `knalr.exe` on Windows or `knalr` elsewhere and run
 `chmod +x knalr` on macOS or Linux.
 
 For other systems, build from source with Git and Rust 1.94 or newer.
 
 ```sh
-cargo install --locked --git https://github.com/lukakoning/knalr.git --tag v0.4.0 knalr
+cargo install --locked --git https://github.com/lukakoning/knalr.git --tag v0.5.0 knalr
 ```
 
 ### Development version
 
-The installers and GitHub Action use 0.4.0. To try the
-[R Markdown and Quarto support](scoring.md#r-markdown-and-quarto)
-on `main`, use Git and Rust 1.94 or newer. From a checkout of this repository, run
+To try changes on `main`, use Git and Rust 1.94 or newer. From a checkout
+of this repository, run
 
 ```sh
 cargo run --locked -- check path/to/report.qmd --explain

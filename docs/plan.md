@@ -8,9 +8,10 @@ Use the same scoring policy locally and in CI.
 
 ## Progress
 
-The installers and GitHub Action use [0.4.0](https://github.com/lukakoning/knalr/releases/tag/v0.4.0).
-The [development version](setup.md#development-version) also checks
-R Markdown and Quarto and recognises more R formulas and callbacks. The default
+[knalr 0.5.0](https://github.com/lukakoning/knalr/releases/tag/v0.5.0)
+checks R scripts, R Markdown and Quarto. The CLI, GitHub Action and
+testthat example share [project settings](setup.md#project-settings)
+for the complexity limit and excluded files. The default
 report highlights up to three decisions per finding. Git marks the largest
 added cost. `--explain` expands the same check. Length and depth
 provide context. Only cognitive complexity has a limit. See the [setup guide](setup.md), [scoring rules](scoring.md)
