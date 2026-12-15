@@ -44,7 +44,7 @@ fn sales_example_shows_a_finding_and_its_rewrite() {
     let page = include_str!("../README.md");
     let sources: Vec<_> = examples(page, "r")
         .into_iter()
-        .filter(|s| s.starts_with("read_sales <-"))
+        .filter(|s| s.contains("read_sales <-"))
         .collect();
     assert_eq!(sources.len(), 2);
     let before = run("sales.R", &sources[0], false);
