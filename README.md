@@ -141,7 +141,7 @@ read_sales <- function(files, stores = NULL) {
 
 Both versions have 22 lines. The score drops from 16 to 9.
 
-See [more R examples](docs/checks.md).
+See [how knalr scores other R examples](docs/scoring.md).
 
 ## How does knalr relate to jarl?
 
@@ -160,9 +160,9 @@ second version has less nesting.
 In a Shiny app, jarl 0.7.1 counts `if` statements inside `reactive()` and
 `renderText()` towards the score of the surrounding `server()` function.
 knalr scores each of these expressions separately, so you can see which
-[Shiny output](docs/checks.md#displaying-a-sales-total-in-shiny) or reactive
+[Shiny output](docs/scoring.md#displaying-a-sales-total-in-shiny) or reactive
 expression might need simplifying.
 
 knalr also counts nested calls to `ifelse()`, `dplyr::if_else()` and
-`data.table::fifelse()`. See the [R-specific scoring rules](docs/scoring.md#how-r-calls-are-read)
+`data.table::fifelse()`. See the [R-specific scoring rules](docs/scoring.md#vectorised-choices)
 and the [comparison across 30 R packages](docs/research/evaluation/README.md).
