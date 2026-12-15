@@ -86,7 +86,8 @@ function Add-KnalrUserPath($bin) {
 
   persist_r_path <- function(bin) {
     profile <- path.expand("~/.Renviron")
-    if (nzchar(Sys.getenv("R_ENVIRON_USER")) || nzchar(Sys.readlink(profile), keepNA = FALSE)) {
+    linked <- isTRUE(nzchar(Sys.readlink(profile), keepNA = TRUE))
+    if (nzchar(Sys.getenv("R_ENVIRON_USER")) || linked) {
       stop("A custom R environment file is in use.")
     }
     if (grepl('[\r\n"$\\\\]', bin)) stop("This folder needs manual quoting.")

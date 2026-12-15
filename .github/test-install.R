@@ -28,6 +28,9 @@ if (.Platform$OS.type != "windows") {
   Sys.unsetenv(c("R_ENVIRON_USER", "KNALR_NO_MODIFY_PATH"))
   profile <- file.path(home, ".Renviron")
   stopifnot(identical(path.expand("~/.Renviron"), profile))
+  Sys.setenv(PATH = initial)
+  source("install.R")
+  stopifnot(file.exists(profile))
   cat("KNALR_KEEP=yes", file = profile)
   for (i in 1:2) {
     Sys.setenv(PATH = initial)
