@@ -76,6 +76,7 @@ in either case. You've asked a coding agent to add an optional `stores` argument
 so you can import sales for a selection of stores.
 
 ```r
+# sales.R
 read_sales <- function(files, stores = NULL) {
   sales <- list()
   for (path in files) {
@@ -121,6 +122,7 @@ next file as soon as a check fails. The store filter then only needs
 to be inside the loop.
 
 ```r
+# sales.R
 read_sales <- function(files, stores = NULL) {
   sales <- list()
   for (path in files) {
