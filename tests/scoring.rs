@@ -665,3 +665,46 @@ fn survey_formulas_select_variables_and_only_real_decisions_cost_points() {
         [0, 1]
     );
 }
+
+#[test]
+fn ggplot_layer_data_and_scale_callbacks_are_distinct_from_plot_specifications() {
+    for call in [
+        "geom_point(data = BODY)",
+        "ggplot2::stat_summary(data = BODY, fun = mean)",
+        "ggplot2::layer(geom = 'point', data = BODY)",
+        "scale_colour_discrete(labels = BODY)",
+        "ggplot2::scale_x_continuous(breaks = BODY)",
+    ] {
+        for body in ["~ if(ok) .x else NULL", r"\(.x) if(ok) .x else NULL"] {
+            let code = format!(
+                "plot <- function() if(show) p + {}",
+                call.replace("BODY", body)
+            );
+            assert_eq!(scores(&code), [1, 2], "{code}");
+        }
+    }
+    assert_eq!(
+        scores("if(show) p + scale_y_continuous(labels=~ if(x) y, limits=~ if(z) a)"),
+        [1, 1, 1]
+    );
+    for call in [
+        "ggplot2::facet_wrap(~ if(x) y)",
+        "geom_smooth(formula = y ~ if(x) z)",
+        "stat_summary(mapping = ~ if(x) y)",
+        "other::geom_point(data = ~ if(x) y)",
+        "scale_x_continuous(name = ~ if(x) y)",
+        "geom_point(data = y ~ if(x) z)",
+    ] {
+        assert_eq!(scores(&format!("if(show) {call}")), [3], "{call}");
+    }
+    assert_eq!(
+        scores("function(geom_point) if(show) geom_point(data = ~ if(x) y)"),
+        [3]
+    );
+    assert_eq!(
+        scores(
+            "function() ggplot(df, aes(x, y)) + geom_point() + geom_smooth(formula = y ~ x) + facet_grid(a ~ b)"
+        ),
+        [0]
+    );
+}

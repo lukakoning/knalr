@@ -9,10 +9,11 @@ type Formals = &'static [&'static str];
 pub(super) enum Callback {
     Block(Formals),
     Formula(Formals),
+    NamedFormulas(Formals),
 }
 
 pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
-    use Callback::{Block, Formula};
+    use Callback::{Block, Formula, NamedFormulas};
 
     // List formals up to and including the deferred argument.
     Some(match (package, name) {
@@ -29,6 +30,15 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
         | ("" | "DT", "renderDT")
         | ("" | "plotly", "renderPlotly")
         | ("" | "leaflet", "renderLeaflet") => Block(&["expr"]),
+        // ggplot2 layer constructors vary in argument order. Only named
+        // callbacks qualify. Model and facet formulas describe the plot.
+        ("" | "ggplot2", f) if f.starts_with("geom_") || f.starts_with("stat_") => {
+            NamedFormulas(&["data"])
+        }
+        ("ggplot2", "layer") => NamedFormulas(&["data"]),
+        ("" | "ggplot2", f) if f.starts_with("scale_") => {
+            NamedFormulas(&["labels", "breaks", "minor_breaks", "limits"])
+        }
         ("" | "dplyr", "across" | "if_any" | "if_all") => Formula(&[".cols", ".fns"]),
         (
             "" | "purrr",
@@ -115,6 +125,17 @@ impl Walker<'_> {
         let (formals, label) = match callback {
             Callback::Block(f) => (f, Some(block_name(&call, name, &args))),
             Callback::Formula(f) => (f, None),
+            Callback::NamedFormulas(names) => {
+                for arg in args {
+                    let Some(value) = arg.value else { continue };
+                    if arg.name.as_deref().is_some_and(|n| names.contains(&n)) {
+                        self.formula(value, ctx)?;
+                    } else {
+                        self.push(value, ctx);
+                    }
+                }
+                return Ok(());
+            }
         };
         let slot = parameter(&args, formals, formals.len() - 1);
         // The predicate, transformation and named fallback can each be functions.
