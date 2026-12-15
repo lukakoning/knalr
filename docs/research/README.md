@@ -1,10 +1,5 @@
 # Evidence behind knalr
 
-The [30-package comparison](evaluation/README.md) shows what knalr
-0.4.0 flags, how often jarl picks the same functions and how much
-difference the limit makes. The [interactive table](evaluation/explore.html)
-lets you try six limits. Download it and open it in a browser.
-
 The December 2026 investigation asked which existing tools could solve the
 problem and what feedback would help a reviewer spot an unhelpful refactor.
 These are exploratory measurements. The original reports include draft CLI

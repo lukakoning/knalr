@@ -163,6 +163,4 @@ knalr scores each of these expressions separately, so you can see which
 [Shiny output](docs/scoring.md#shiny) or reactive
 expression might need simplifying.
 
-knalr also counts nested calls to `ifelse()`, `dplyr::if_else()` and
-`data.table::fifelse()`. See the [R-specific scoring rules](docs/scoring.md#vectorised-choices)
-and the [comparison across 30 R packages](docs/research/evaluation/README.md).
+See the [scoring rules](docs/scoring.md).

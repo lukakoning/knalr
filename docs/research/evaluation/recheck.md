@@ -76,5 +76,4 @@ Rscript --vanilla docs/research/evaluation/verify-methods.R
 
 The [comparison script](recheck.py) matches existing scores by file, line
 and column on identical sources. The Git checks use different snapshots
-and match by name, role and syntax. The [current comparison](README.md)
-uses knalr 0.4.0.
+and match by name, role and syntax.

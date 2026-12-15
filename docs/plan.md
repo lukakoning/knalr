@@ -109,10 +109,7 @@ moves, a copied function and a callback extraction.
 
 The [Git pilot](research/README.md#checking-the-v2-report) measures how many
 changes trigger review and how often the Git matcher is unsure. The
-[30-package evaluation](research/evaluation/README.md) compares
-the 504 functions knalr 0.4.0 flagged with the top 504 by length,
-depth, jarl and cyclocomp. The [test file comparison](research/evaluation/v4.md)
-covers another 1,477 files.
+[test file comparison](research/evaluation/v4.md) covers 1,477 files.
 
 Ask independent R reviewers blinded to scores and authorship which changes
 they would act on. Record ties, false positives, review time and correctness.
