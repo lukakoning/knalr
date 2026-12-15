@@ -47,13 +47,13 @@ systems and how to add knalr to your PATH.
 
 ## Usage
 
-Run this command in a terminal in your project folder to check its R files.
+Run this command in a terminal in your project folder to check its R files:
 
 ```sh
 knalr check .
 ```
 
-Or run it from your R console.
+Or run it from your R console:
 
 ```r
 system("knalr check .")
