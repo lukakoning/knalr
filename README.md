@@ -104,19 +104,19 @@ read_sales <- function(files, stores = NULL) {
 Running `knalr check sales.R` gives the following report.
 
 ```text
-sales.R:1:15  read_sales
+sales.R:2:15  read_sales
   Cognitive complexity 16 exceeds the limit of 15  (22 lines, depth 4)
-   6 | if ("store" %in% names(x)) {
-     | ^^ +3  if inside if at 4:5
-   7 |   if (!is.null(stores)) {
-     |   ^^ +4  if inside if at 6:7
+   7 | if ("store" %in% names(x)) {
+     | ^^ +3  if inside if at 5:5
+   8 |   if (!is.null(stores)) {
+     |   ^^ +4  if inside if at 7:7
      | …
-  10 |   if (nrow(x) > 0) {
-     |   ^^ +4  if inside if at 6:7
+  11 |   if (nrow(x) > 0) {
+     |   ^^ +4  if inside if at 7:7
   … 4 more (use --explain)
 ```
 
-The filter on line 7 adds four points because it sits inside a loop and
+The filter on line 8 adds four points because it sits inside a loop and
 two other `if` statements. With `next`, you can warn and skip to the
 next file as soon as a check fails. The store filter then only needs
 to be inside the loop.
@@ -165,10 +165,9 @@ Both versions of [`read_sales()`](#example) check the same conditions and
 score 10 in jarl 0.7.1. The knalr score drops from 16 to 9 because the
 second version has less nesting.
 
-In a Shiny app, jarl 0.7.1 counts `if` statements inside `reactive()` and
-`renderText()` towards the score of the surrounding `server()` function.
-knalr scores each of these expressions separately, so you can see which
-[Shiny output](docs/scoring.md#shiny) or reactive
-expression might need simplifying.
+knalr also takes into account some R-specific patterns that jarl does not.
+For example, jarl scores `server()` functions in Shiny apps as a single function, 
+while knalr scores each Shiny output block and reactive expression separately.
 
-See the [scoring rules](docs/scoring.md).
+See the [scoring rules](docs/scoring.md) for more information on how knalr
+calculates cognitive complexity scores and how they differ from jarl's cyclomatic complexity scores.
