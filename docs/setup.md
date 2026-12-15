@@ -51,7 +51,11 @@ See [action.yml](../action.yml) for the interface.
 
 Choose one installer. Each downloads the same knalr 0.4.0 executable for your
 system and checks its SHA-256 checksum. You don't need administrator rights.
-You can inspect the scripts before running them.
+
+After verifying knalr, the R, PowerShell and shell installers try to add
+the installation folder to your PATH. To skip permanent changes, set
+`KNALR_NO_MODIFY_PATH=1` before installing. In R, that's
+`Sys.setenv(KNALR_NO_MODIFY_PATH = "1")`.
 
 ### Windows
 
@@ -61,8 +65,9 @@ Run the [PowerShell installer](../install.ps1) in PowerShell.
 Invoke-RestMethod https://raw.githubusercontent.com/lukakoning/knalr/main/install.ps1 | Invoke-Expression
 ```
 
-You can now run `knalr check` in this window. For future sessions, add the
-folder printed by the installer to your user PATH.
+You can run `knalr check .` in the same window. The installer also adds
+the folder to your Windows user PATH. Restart other terminals and editors
+to pick up the change. If they still can't find knalr, sign out and back in.
 
 ### Linux and macOS
 
@@ -72,8 +77,18 @@ Run the [shell installer](../install.sh) in Bash, zsh or sh.
 curl -fsSL https://raw.githubusercontent.com/lukakoning/knalr/main/install.sh | sh
 ```
 
-If your shell can't find `knalr`, run `export PATH="$HOME/.local/bin:$PATH"`.
-Add that line to `~/.bashrc` or `~/.zshrc` to keep it for future sessions.
+Open a new terminal or run the `export` command the installer prints
+to use knalr in the current one. The installer checks `$SHELL` to
+choose your startup file.
+
+| Shell | Where the installer adds knalr |
+| --- | --- |
+| Bash | `~/.bashrc` and the first existing file among `~/.bash_profile`, `~/.bash_login` and `~/.profile` (defaults to `~/.profile`) |
+| zsh | `~/.zshrc`, or `$ZDOTDIR/.zshrc` if set |
+| sh or dash | `~/.profile` |
+
+For other shells, add the folder printed by the installer to PATH
+in your shell's startup file.
 
 ### uv
 
@@ -105,10 +120,12 @@ system("knalr check .")
 system("knalr check R --explain")
 ```
 
-For a terminal or future R sessions, put the folder printed by the
-installer on your PATH and restart your terminal or RStudio. Check
-`knalr --version` in the terminal or `Sys.which("knalr")` in R.
-The installer leaves your startup files alone.
+knalr is available in the current R session. On Windows, the R installer
+also updates your user PATH through PowerShell. On Linux and macOS, it
+adds a line to `~/.Renviron` for future R sessions. A project with its
+own `.Renviron` can override that file. For terminal access on Linux or
+macOS, run the [shell installer](#linux-and-macos) too. It reuses the
+verified executable.
 
 ### Installation folders
 
@@ -120,7 +137,11 @@ The R and shell installers use these folders by default.
 | macOS on Apple silicon | `~/.local/bin` |
 | Linux x86-64 with glibc 2.34 or newer | `~/.local/bin` |
 
-To choose a different folder already on PATH, set
+If the installer can't save the PATH change, add the folder it prints
+to your user PATH manually. Check with `knalr --version` in a new terminal
+or `Sys.which("knalr")` in a new R session.
+
+To choose a different folder, set
 `Sys.setenv(KNALR_INSTALL_DIR = "path/to/bin")` before running the R installer. Both shell
 installers also respect the `KNALR_INSTALL_DIR` environment variable.
 If a different executable is already there, move it first. You can also
