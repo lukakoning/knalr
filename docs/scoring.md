@@ -1,7 +1,24 @@
 # How knalr scores R code
 
-Suppose you ask a coding agent to reject negative prices. It adds one
-`if` to a function that already checks for empty input and missing values.
+knalr calculates a cognitive complexity score for each R function.
+The score starts at zero. Decisions and loops add points, and they
+cost more when nested. Code outside functions gets a separate score
+called `<script>`.
+
+By default, `knalr check` reports scores **above 15**. The report shows
+up to three of the decisions that contributed most. With `--explain`,
+it shows every point, including scores below the limit.
+
+The examples use the [development version of knalr](setup.md#development-version)
+and [jarl 0.7.1's cyclomatic complexity rule](https://jarl.etiennebacher.com/rules/cyclomatic_complexity).
+The installers and GitHub Action use
+[knalr 0.4.0](https://github.com/lukakoning/knalr/blob/v0.4.0/docs/scoring.md).
+
+## Nested conditions and early returns
+
+An `if` costs 1 plus one point for each level of nesting.
+In `mean_price()`, the check for negative prices sits inside two
+other checks, so that line alone adds 3 points.
 
 ```r
 mean_price <- function(prices) {
@@ -15,10 +32,7 @@ mean_price <- function(prices) {
 }
 ```
 
-Why does that one line add **3 points**? By the time you get to it, you
-have to remember what the first two checks ruled out.
-
-Save this as `price.R` and run `knalr check price.R --explain`.
+The report for `price.R` shows how the points add up.
 
 ```text
 price.R:1:15  mean_price
@@ -31,12 +45,12 @@ price.R:1:15  mean_price
     |     ^^ +3  if inside if at 3:5
 ```
 
-An `if` costs 1 plus one point for each surrounding check or loop.
-That gives **1 + 2 + 3 = 6**. The last line refers back to the `if` on line 4,
-column 5.
+The total is **1 + 2 + 3 = 6**. On the last line, `4:5` refers to
+the enclosing `if` on line 4, column 5.
 
-Try removing missing prices first. That leaves just one check for an
-empty vector, even if every price was missing.
+Removing missing prices first leaves just two checks. An empty vector
+and a vector of missing prices now take the same path through the
+function.
 
 ```r
 mean_price <- function(prices) {
@@ -47,55 +61,21 @@ mean_price <- function(prices) {
 }
 ```
 
-Both checks now cost 1. Try `mean_price(c(NA, 10, 20))` and you should
-get 15. An empty vector still gives `NA`, and a negative price still
-raises an error.
-
-| Version | knalr | jarl |
-| --- | ---: | ---: |
-| Nested checks | 6 | 5 |
-| Early returns | 2 | 4 |
-
-[jarl's cyclomatic complexity rule](https://jarl.etiennebacher.com/rules/cyclomatic_complexity)
-counts paths through a function. Early returns can add paths even when
-they make the code easier to read. knalr gives more weight to nesting
-and adds nothing for `return()` itself. A dash in the tables means
-jarl didn't report a score.
-
-By default, knalr reports scores **above 15**. A score of 15 passes.
-The report shows up to three decisions. Use `--explain` to see every
-point, even below the limit. Line count and depth don't trigger a
-warning.
-
-| If you're working on… | Jump to |
-| --- | --- |
-| Functions | [Loops](#loops), [alternatives](#choosing-between-alternatives), [conditions](#combining-conditions), [recursion](#recursion) |
-| Data analysis | [Filters](#filtering-rows), [vectorised choices](#vectorised-choices), [callbacks](#callbacks), [models and plots](#models-and-plots) |
-| Apps and packages | [Shiny](#displaying-a-sales-total-in-shiny), [errors](#errors-and-warnings), [tests](#tests), [methods and quoted code](#other-r-examples) |
-| Reports and reviews | [R Markdown and Quarto](#r-markdown-and-quarto), [agent edits](#reviewing-an-agents-changes) |
-
-<details>
-<summary>Which versions do these examples use?</summary>
-
-The examples use the [development version](setup.md#development-version)
-on `main`. The [0.4.0 release](https://github.com/lukakoning/knalr/blob/v0.4.0/docs/scoring.md)
-ships with the installers and GitHub Action. The sections below point
-out the additions on `main`.
-
-The jarl scores come from running jarl 0.7.1 on the same code, with
-[only its complexity rule enabled](research/jarl.toml) and the lowest
-limit it accepts, 1. Compare how each score changes after an edit.
-The two tools use different scales.
-
-knalr takes inspiration from [complexipy](https://github.com/rohaquinlop/complexipy)
-and [cognitive complexity](https://www.sonarsource.com/resources/cognitive-complexity/).
-
-</details>
+Both checks cost 1. The knalr score drops **from 6 to 2**.
+jarl's score drops **from 5 to 4**. jarl counts paths through the
+function, including early returns. In knalr, `return()` and `stop()`
+add no points of their own.
 
 ## Loops
 
-How many deliveries arrived late? A positive number means days late.
-A missing delivery date shouldn't count.
+A `for`, `while` or `repeat` loop costs 1 plus its nesting depth.
+Checks inside the loop sit one level deeper. Neither `break` nor
+`next` adds points.
+
+### `for` loops
+
+In `count_late()`, positive values are days late. The loop skips missing
+values and counts the remaining values above zero.
 
 ```r
 count_late <- function(days) {
@@ -109,9 +89,6 @@ count_late <- function(days) {
 }
 ```
 
-<details>
-<summary>Show the report for the loop</summary>
-
 ```text
 late.R:1:15  count_late
   Cognitive complexity 6  (9 lines, depth 3)
@@ -123,11 +100,8 @@ late.R:1:15  count_late
     |     ^^ +3  if inside if at 4:5
 ```
 
-</details>
-
-The loop costs 1, just like an `if`. The two checks inside it cost 2 and
-3. Since the loop only counts, `sum()` can do the same job by counting
-the `TRUE` values.
+The loop costs 1 and the two checks cost 2 and 3. Since the only
+result is a count, `sum()` can count the `TRUE` values directly.
 
 ```r
 count_late <- function(days) {
@@ -135,16 +109,18 @@ count_late <- function(days) {
 }
 ```
 
-| Version | knalr | jarl |
-| --- | ---: | ---: |
-| Loop with two checks | 6 | 7 |
-| `sum(days > 0, na.rm = TRUE)` | 0 | – |
+knalr scores the loop **6** and the vectorised version **0**.
+jarl scores the loop **7** and reports no score for the second version.
 
-<details>
-<summary>How do <code>while</code> and <code>repeat</code> score?</summary>
+In the [monthly sales example](../README.md#example), each iteration
+also reads a file. The loop stays, but `next` skips unsuitable files
+before the store filter. That brings knalr's score down from 16 to 9.
+jarl scores both versions 10.
 
-If each page tells you which URL to fetch next, a loop makes sense.
-This `while` costs **1** in knalr and **3** in jarl.
+### `while` and `repeat` loops
+
+A `while` loop includes the stopping condition in the loop itself.
+Here each page of results supplies the URL for the next page.
 
 ```r
 read_pages <- function(url) {
@@ -158,8 +134,10 @@ read_pages <- function(url) {
 }
 ```
 
-Reading batches with `repeat` moves the stopping condition into the
-loop. knalr scores 1 for `repeat` and 2 for `if`. jarl scores **4**.
+knalr scores `read_pages()` **1** and jarl scores it **3**.
+
+With `repeat`, the stopping condition often needs a separate `if`
+inside the loop.
 
 ```r
 read_batches <- function(con) {
@@ -171,16 +149,13 @@ read_batches <- function(con) {
 }
 ```
 
-</details>
+The `repeat` costs 1 and the `if` costs 2. That gives `read_batches()`
+**3** in knalr and **4** in jarl.
 
-Neither `break` nor `next` adds points in knalr. In the
-[monthly sales example](../README.md#example), `next` lets the function
-skip a bad file before getting to the store filter. The knalr score
-drops from 16 to 9, while jarl scores both versions 10.
+## `else if` and `else`
 
-## Choosing between alternatives
-
-A shop charges less for shipping on orders of €50 or more. Pickup is free.
+Each `else if` and the final `else` add one point. All the alternatives
+in the chain have the same nesting depth.
 
 ```r
 shipping_fee <- function(total, pickup) {
@@ -194,12 +169,14 @@ shipping_fee <- function(total, pickup) {
 }
 ```
 
-Both tools score this **3**. In knalr that's one point each for `if`,
-`else if` and the final `else`. Writing `else { if (...) ... }` puts the
-second check one level deeper. Use `else if` when the options belong
-together.
+Both tools score `shipping_fee()` **3**. In knalr, writing
+`else { if (...) ... }` would add a separate `else` and put the
+second `if` one level deeper.
 
-For a choice based on one value, `switch()` is often easier to scan.
+## `switch()`
+
+knalr counts a `switch()` once, regardless of how many alternatives
+it offers. jarl counts each alternative.
 
 ```r
 read_table <- function(path) {
@@ -212,14 +189,20 @@ read_table <- function(path) {
 }
 ```
 
-knalr scores **1** for the choice. jarl scores **4**, counting each
-alternative including the fallback. A check inside one of the alternatives would cost 2
-in knalr. A check in the expression that selects the file type would cost 1.
+Choosing a reader by file extension costs **1** in knalr and **4**
+in jarl, including the fallback. An `if` inside one of the alternatives
+would cost 2 in knalr. An `if` in the expression that selects the file
+type would cost 1.
 
-## Combining conditions
+## Logical operators
 
-An owner or an admin can edit a document if the account is active and
-the document is unlocked. Assume each input is a single `TRUE` or `FALSE`.
+### Short-circuit operators `&&` and `||`
+
+knalr adds one point for a sequence of the same operator. Switching
+between `&&` and `||` starts a new sequence. Parentheses alone don't.
+
+In `can_edit()`, an owner or admin can edit an unlocked document
+if the account is active. Each input is a single `TRUE` or `FALSE`.
 
 ```r
 can_edit <- function(owner, admin, active, locked) {
@@ -228,9 +211,6 @@ can_edit <- function(owner, admin, active, locked) {
   FALSE
 }
 ```
-
-<details>
-<summary>Show the report for both permission checks</summary>
 
 ```text
 edit.R:1:13  can_edit
@@ -243,11 +223,8 @@ edit.R:1:13  can_edit
     |            ^^ +1  &&
 ```
 
-</details>
-
-Each line costs 2. One point comes from `if` and one from the whole
-sequence of `&&` operators. Both lines check `active` and `!locked`.
-Writing that requirement once makes it easier to see who can edit.
+Each line costs 2, one point for `if` and one for the whole sequence
+of `&&` operators. Both lines check `active` and `!locked`.
 
 ```r
 can_edit <- function(owner, admin, active, locked) {
@@ -255,28 +232,18 @@ can_edit <- function(owner, admin, active, locked) {
 }
 ```
 
-| Version | knalr | jarl |
-| --- | ---: | ---: |
-| Two separate checks | 4 | 9 |
-| Shared check | 2 | 4 |
+With the shared conditions in one place, only two sequences remain.
+knalr's score drops **from 4 to 2**. jarl counts each operator
+separately and its score drops **from 9 to 4**.
 
-knalr counts one sequence of `&&` and one of `||`. Parentheses don't
-start a new sequence. jarl counts each operator. If your inputs can be
-`NA`, decide what that means for permission before making this edit.
+The two versions can behave differently with missing inputs. An `if`
+condition of `NA` raises an error, whereas a logical expression can
+return `NA`.
 
-### Filtering rows
+### Vectorised conditions with `&` and `|`
 
-Keep paid orders that have shipped or been collected.
-
-```r
-paid_orders <- function(orders) {
-  orders |> dplyr::filter(paid, shipped | collected)
-}
-```
-
-In `filter()`, the comma after `paid` means “and”. knalr marks it as
-`implicit &`. The `|` means “or”, so the filter scores **2**. jarl
-doesn't report a score for this function.
+For vectors, knalr counts sequences only when the expression mixes
+`&` and `|`.
 
 | Condition | knalr |
 | --- | ---: |
@@ -285,12 +252,23 @@ doesn't report a score for this function.
 | `paid & (shipped \| collected)` | 2 |
 | `(paid & shipped) \| (prepaid & collected)` | 3 |
 
-With vectors, knalr only counts sequences when you mix `&` and `|`.
-If you need to read the last row twice, names like `paid_shipments`
-and `prepaid_pickups` can help.
+The last row combines two groups of orders. Names like
+`paid_shipments` and `prepaid_pickups` make the distinction explicit.
 
-In data.table the same filter scores **2**. Counting orders by store
-adds nothing. jarl doesn't report a score here either.
+### Row filters in dplyr and data.table
+
+In `dplyr::filter()`, a comma between conditions means “and”.
+The report marks it as `implicit &`.
+
+```r
+paid_orders <- function(orders) {
+  orders |> dplyr::filter(paid, shipped | collected)
+}
+```
+
+The comma after `paid` and the `|` together cost **2**. The equivalent
+filter in data.table also scores **2**. jarl reports no score for
+either function.
 
 ```r
 by_store <- function(orders) {
@@ -298,10 +276,13 @@ by_store <- function(orders) {
 }
 ```
 
-<details>
-<summary>Other ways to write a filter</summary>
+Counting orders by store adds nothing. Joins, `by`, `:=` and `.SD`
+have no cost of their own.
 
-In dplyr 1.2 or newer, these versions of the condition all score 2.
+### `when_all()`, `when_any()` and `filter_out()`
+
+In dplyr 1.2 or newer, `when_all()` combines conditions with “and”
+and `when_any()` combines them with “or”. Each of these filters scores 2.
 
 ```r
 dplyr::filter(orders, paid, shipped | collected)
@@ -309,18 +290,16 @@ dplyr::filter(orders, paid, dplyr::when_any(shipped, collected))
 dplyr::filter(orders, dplyr::when_all(paid, dplyr::when_any(shipped, collected)))
 ```
 
+Together the three calls give `<script>` a score of 6.
 `filter_out()` also combines conditions with “and”. The data argument
-and options like `.by` stay separate. Run all three lines together
-and the report shows a total of 6 for `<script>`.
-
-In data.table, joins, `by`, `:=` and `.SD` add no points by themselves.
-
-</details>
+and options like `.by` stay separate.
 
 ## Vectorised choices
 
-For a delivery report, each missing date means “Pending”. Otherwise
-the sign of `days` tells you whether a delivery ran late.
+### `ifelse()`, `if_else()` and `fifelse()`
+
+Each call costs 1 plus its nesting depth. The condition stays at the
+current depth. A decision in one of the results sits one level deeper.
 
 ```r
 delivery_status <- function(days) {
@@ -331,9 +310,13 @@ delivery_status <- function(days) {
 }
 ```
 
-The first `if_else()` costs 1. The second sits inside the first one's
-“no” branch, so it costs 2. With `case_when()` you can read the
-labels in order.
+The first `if_else()` costs 1. The second costs 2 because it supplies
+the result when `days` isn't missing.
+
+### `case_when()`
+
+A flat `case_when()` adds no points. Each row gives a condition and
+the corresponding result.
 
 ```r
 delivery_status <- function(days) {
@@ -351,16 +334,18 @@ delivery_status <- function(days) {
 | Same calls with `ifelse()` or `data.table::fifelse()` | 3 | – |
 | Flat `case_when()` | 0 | – |
 
-Check `delivery_status(c(NA, -1, 0, 2))` after the edit. The missing
-value needs its own row or the default would call it “On time”.
+A dash means jarl didn't report a score with its
+[reporting limit set to 1](research/jarl.toml).
 
-Try an empty vector too. Both versions above return `character(0)` for
-`numeric(0)`. Base R's `ifelse(logical(0), "Late", "On time")` returns
-`logical(0)`. The score won't tell you that the type changed.
+The missing-value row matters. Without it, the default would label
+a missing delivery date “On time”. Both dplyr versions return
+`character(0)` for empty input. Base R's
+`ifelse(logical(0), "Late", "On time")` returns `logical(0)`.
 
-### A decision inside a case
+### Nested `case_when()` calls
 
-A member gets a 10% discount, or 15% for orders of 100 or more.
+A second `case_when()` inside a result counts as a nested decision.
+Here the discount depends on membership and, for members, the order total.
 
 ```r
 discount <- dplyr::case_when(
@@ -369,9 +354,8 @@ discount <- dplyr::case_when(
 )
 ```
 
-The outer `case_when()` costs zero. The inner one costs **2** for
-the second decision about members. Put the more specific
-case first and the score drops to **0**.
+The inner `case_when()` costs **2**. Listing the higher discount
+first lets both membership rules sit in one table.
 
 ```r
 discount <- dplyr::case_when(
@@ -381,14 +365,13 @@ discount <- dplyr::case_when(
 )
 ```
 
-That order matters. If `member` came first, members would never get 15%.
-Both orders score zero.
+This scores **0**. Reversing the rows would also score zero, even
+though the first match would then give every member 10%.
 
-<details>
-<summary>How do data.table, pipes and missing values affect the score?</summary>
+### `fcase()` and `replace_when()`
 
-In data.table the nested choice still costs 3. These examples assume
-you've loaded data.table and `orders` is a data.table.
+In a data.table update, the `:=` assignment adds nothing. The nested
+`fifelse()` calls still cost 3.
 
 ```r
 orders[, status := data.table::fifelse(
@@ -396,17 +379,17 @@ orders[, status := data.table::fifelse(
 )]
 ```
 
-Both updates below score zero. `fcase()` pairs each condition with
-a result and `replace_when()` changes just the matching values.
+A flat `fcase()` pairs each condition with a result.
+`replace_when()` changes only the matching values. Both updates
+below score zero.
 
 ```r
 orders[, fee := fcase(pickup, 0, total >= 50, 2.50, default = 4.95)]
 orders[, fee := dplyr::replace_when(fee, cancelled ~ 0)]
 ```
 
-In a case table, the condition keeps the current depth. A decision
-in the result or default sits one level deeper. Here the `if_else()`
-costs 2.
+In all three case functions, a decision in a result or the default
+sits one level deeper. For example, the `if_else()` below costs 2.
 
 ```r
 net_sales <- function(paid, refunded, amount) {
@@ -417,10 +400,10 @@ net_sales <- function(paid, refunded, amount) {
 }
 ```
 
-For `ifelse()`, `if_else()` and `fifelse()`, the test stays at the
-current depth. The alternatives include `missing` in `if_else()` and
-`na` in `fifelse()`. Options like `ptype` and `size` stay at the
-current depth.
+### Pipes and named arguments
+
+A pipe adds no points. knalr counts the input once, in the argument
+where it belongs.
 
 ```r
 flag_late <- function(days) {
@@ -428,17 +411,22 @@ flag_late <- function(days) {
 }
 ```
 
-This costs 1, just like `ifelse(days > 0, "Late", "On time")`. A
-pipe adds nothing. knalr recognises direct `|>` and `%>%` inputs,
-including a direct `_` or `.` placeholder. It matches named arguments
-first. More elaborate uses of the magrittr placeholder can be ambiguous.
+This scores 1, just like `ifelse(days > 0, "Late", "On time")`.
+knalr matches named arguments first and recognises direct `_` and `.`
+placeholders in `|>` and `%>%` calls.
 
-</details>
+A decision in the `missing` argument of `if_else()` or the `na`
+argument of `fifelse()` counts as a decision in a result. Options
+like `ptype` and `size` stay at the surrounding depth.
+
+knalr recognises direct calls such as `if_else()` and `dplyr::if_else()`.
+It reads the source without running R, so it can't reliably identify
+aliases or functions created at runtime.
 
 ## Callbacks
 
-A callback is a function you pass to another function. Here `lapply()`
-calls it once per file.
+A function passed to another function gets its own score. Here
+`lapply()` calls the same function once per file.
 
 ```r
 read_files <- function(paths) {
@@ -449,11 +437,12 @@ read_files <- function(paths) {
 }
 ```
 
-knalr gives `read_files()` **0** and the callback **1**. The report
-points to the check inside the callback. Writing `function(path)` in
-place of `\(path)` makes no difference.
+knalr gives `read_files()` **0** and the callback **1**.
+Writing `function(path)` in place of `\(path)` makes no difference.
 
-The same job in purrr can use a formula.
+### Formula callbacks in purrr
+
+In `purrr::map()`, a one-sided formula can serve as the callback.
 
 ```r
 read_files <- function(paths) {
@@ -469,10 +458,20 @@ read_files <- function(paths) {
 | `lapply()` with a function | 0 | 1 | – | 3 |
 | `purrr::map()` with a formula | 0 | 1 | 3 | – |
 
-jarl counts the check in the formula towards `read_files()`. knalr
-gives it the same score either way.
+jarl counts the check in the formula towards `read_files()`.
+knalr assigns it to the callback in both versions.
 
-In dplyr, one callback can handle a whole set of columns.
+This applies to purrr's map and walk functions, including `map_if()`
+and `map_at()`, as well as `modify()`, `modify_if()`, `modify_at()`,
+`reduce()`, `accumulate()`, `keep()`, `discard()`, `detect()`, `some()`
+and `every()`. The development version also recognises `safely()`,
+`possibly()`, `quietly()`, `as_mapper()` and
+[`rlang::as_function()`](https://rlang.r-lib.org/reference/as_function.html).
+
+### Formula callbacks in dplyr
+
+In `across()`, the function in `.fns` gets its own score, regardless
+of how many columns match.
 
 ```r
 summarise_scores <- function(df) {
@@ -484,33 +483,26 @@ summarise_scores <- function(df) {
 }
 ```
 
-The callback scores **2** for `if` and `else`, regardless of how many
-columns match. knalr gives `summarise_scores()` zero. jarl gives it 2.
-Keep the check if an all-missing column should return `NA` instead of
-the `NaN` you'd get from `mean()`.
+The callback scores **2** for `if` and `else`. knalr gives
+`summarise_scores()` zero and jarl gives it 2. The check makes an
+all-missing column return `NA` instead of the `NaN` that
+`mean(x, na.rm = TRUE)` would return.
 
-<details>
-<summary>Which formula callbacks does knalr recognise?</summary>
+The same rule applies to `if_any()` and `if_all()`, including a direct
+`list()` of functions in `.fns`. The development version also scores
+callbacks in [`group_map()`, `group_modify()` and `group_walk()`](https://dplyr.tidyverse.org/reference/group_map.html)
+separately. Column selectors stay in the surrounding function.
 
-- In dplyr, `across()`, `if_any()` and `if_all()` accept a function or a
-  direct `list()` of functions in `.fns`. On `main`, [`group_map()`,
-  `group_modify()` and `group_walk()`](https://dplyr.tidyverse.org/reference/group_map.html)
-  also get separate callback scores.
-- In purrr, this covers map and walk functions, `map_if()`, `map_at()`,
-  `modify()`, `modify_if()`, `modify_at()`, `reduce()`, `accumulate()`,
-  `keep()`, `discard()`, `detect()`, `some()` and `every()`. On `main`,
-  it also covers `safely()`, `possibly()`, `quietly()`, `as_mapper()` and
-  [`rlang::as_function()`](https://rlang.r-lib.org/reference/as_function.html).
+## Shiny
 
-knalr checks the argument where the function belongs. A column selector
-or a model formula stays in the surrounding code.
+knalr scores each reactive expression, observer and render expression
+separately. The report includes the output name when it appears in the
+assignment, as in `output$total`.
 
-</details>
+### Render functions
 
-## Displaying a sales total in Shiny
-
-A checkbox determines whether to include tax. Suppose `filtered_sales()`
-returns the sales for the selected stores.
+In this `renderText()` call, the first check handles an empty selection.
+The second determines whether the total includes tax.
 
 ```r
 server <- function(input, output, session) {
@@ -529,8 +521,11 @@ server <- function(input, output, session) {
 }
 ```
 
-Only the column changes. Handle an empty selection first, then format
-the total once.
+The two `if` statements cost 1 and 2. Each `else` adds 1, bringing
+the output's score to **5**.
+
+An early return handles the empty selection. The remaining condition
+selects a column, so the calculation and formatting appear only once.
 
 ```r
 server <- function(input, output, session) {
@@ -549,12 +544,14 @@ server <- function(input, output, session) {
 | Nested checks | 0 | 5 | 3 |
 | Early return | 0 | 3 | 4 |
 
-jarl counts the checks in `server()`, including the extra return.
-knalr names the output that changed. In a server with dozens of
-outputs, that tells you where to look.
+jarl counts both checks in `server()` and adds a path for the early
+return. In knalr, only the score for `output$total` changes.
 
-<details>
-<summary>What about reactive expressions, observers and widgets?</summary>
+### Reactive expressions and observers
+
+In `observeEvent()`, the code that runs when the event occurs gets its
+own score. A condition in the event expression itself still counts
+towards the enclosing function.
 
 ```r
 server <- function(input, output, session) {
@@ -569,26 +566,28 @@ server <- function(input, output, session) {
 }
 ```
 
-knalr scores `server()` 0 and gives `reactive()` and `observeEvent()`
-1 each. jarl scores `server()` 5. A condition in the event that triggers Save
-would still count towards `server()`.
+knalr scores `server()` **0**, with **1** each for `reactive()` and
+`observeEvent()`. jarl scores `server()` **5**. The individual scores
+don't measure how the observers interact.
 
-The same principle applies to `observe()`, `eventReactive()` and Shiny's
-`renderPlot()`, `renderCachedPlot()`, `renderUI()`, `renderText()`,
-`renderPrint()`, `renderImage()`, `renderTable()` and `renderDataTable()`.
-knalr also recognises DT's `renderDT()` and `renderDataTable()`,
-`plotly::renderPlotly()` and `leaflet::renderLeaflet()`.
+### Supported Shiny functions and widgets
+
+knalr also recognises `observe()`, `eventReactive()`, `renderPlot()`,
+`renderCachedPlot()`, `renderUI()`, `renderPrint()`, `renderImage()`,
+`renderTable()` and `renderDataTable()`. Widget support includes
+DT's `renderDT()` and `renderDataTable()`, `plotly::renderPlotly()`
+and `leaflet::renderLeaflet()`.
 
 On `main`, the report keeps the output name through a pipe to
 [`bindCache()` or `bindEvent()`](https://shiny.posit.co/r/reference/shiny/latest/bindevent.html).
-The score can't tell you how several observers interact.
-
-</details>
 
 ## Errors and warnings
 
-An optional cache can go missing. If the file exists but can't be read,
-`strict = TRUE` lets the caller see the original error.
+### `tryCatch()`
+
+Each named handler adds 1 plus its nesting depth. The handler
+function gets its own score. Cleanup in `finally` adds nothing
+on its own.
 
 ```r
 read_cache <- function(path, strict = FALSE) {
@@ -604,14 +603,14 @@ read_cache <- function(path, strict = FALSE) {
 ```
 
 knalr gives `read_cache()` **2**, one for the file check and one for
-the error handler. The handler function starts at zero and scores **1**
-for the `strict` check. jarl scores the two functions **3** and **2**.
+the error handler. The handler function scores **1** for the check
+that decides whether to rethrow the error. jarl scores the two
+functions **3** and **2**.
 
-Each named handler adds 1 plus its nesting depth. Cleanup in
-`finally` adds nothing on its own.
+### `try_fetch()` and `withCallingHandlers()`
 
-<details>
-<summary>Recovering from an error and logging a warning</summary>
+The error handler in `try_fetch()` supplies a fallback when a date
+can't be parsed.
 
 ```r
 parse_date <- function(x) {
@@ -619,8 +618,7 @@ parse_date <- function(x) {
 }
 ```
 
-The error handler in `try_fetch()` supplies a fallback. In
-`withCallingHandlers()`, a handler can log a warning and let the
+A handler in `withCallingHandlers()` can log a warning and let the
 calculation continue.
 
 ```r
@@ -632,16 +630,14 @@ fit_model <- function(data, log_path) {
 }
 ```
 
-Each outer function scores 1 in knalr and each handler function scores
-zero. jarl reports no scores here. The label `calling handler` helps
-distinguish the warning log from a recovery step.
+Each outer function scores 1 in knalr and each handler function
+scores zero. jarl reports no scores here. The label `calling handler`
+distinguishes the warning log from the recovery step.
 
-</details>
+## Direct recursion
 
-## Recursion
-
-To find a product's top-level category, follow the parent IDs until
-one has no parent. Assume `parents` is a named vector with `NA` at each root.
+A function that calls itself gets one extra point, even if it makes
+that call in several places.
 
 ```r
 root_category <- function(id, parents) {
@@ -651,16 +647,17 @@ root_category <- function(id, parents) {
 }
 ```
 
+Each category has a parent ID in `parents`, with `NA` at the root.
 knalr scores **2**, one for the stopping condition and one for the
-call back to `root_category()`. jarl scores **3**. Even if a function
-calls itself in several places, knalr adds the recursion point only
-once. It doesn't trace a cycle through other functions.
+call back to `root_category()`. jarl scores **3**. knalr doesn't trace
+cycles through other functions.
 
-## Tests
+## testthat
 
-A file can contain dozens of short tests. knalr scores each
-`test_that()` block separately so the report can name the test that
-needs attention.
+### `test_that()`
+
+Each test gets its own score. A loop outside the tests counts towards
+`<script>`, the score for code outside functions.
 
 ```r
 test_that("a missing file uses the default settings", {
@@ -675,8 +672,9 @@ test_that("each store gets an export", {
 ```
 
 The first test scores **0** and the second **1** for the loop. jarl
-doesn't report a function score for either block. A loop outside the
-tests counts towards `<script>`, the score for code outside functions.
+doesn't report a function score for either block.
+
+### `describe()` and `it()`
 
 On `main`, the same rule applies to `describe()` and `it()` when
 there's a literal description or a braced body.
@@ -689,14 +687,14 @@ describe("import", {
 })
 ```
 
-The outer group scores 0 and the test scores 1. Git uses a literal
-description to identify the test after edits. Code that builds the
-description still counts in the surrounding group.
+The outer group scores 0 and the test scores 1. Git comparisons use
+a literal description to identify the test after edits. Code that
+builds the description still counts in the surrounding group.
 
-## Models and plots
+## Model formulas and survey designs
 
-In a model, `~` describes the relationship you're fitting. On `main`,
-only the survey subset adds points in these examples.
+A model formula describes the relationship between variables.
+In these examples, only the survey subset adds points on `main`.
 
 ```r
 fit <- lme4::lmer(Reaction ~ Days + (Days || Subject), data = sleepstudy)
@@ -717,10 +715,11 @@ model <- survey::svyglm(income ~ age * education, design = design,
 
 jarl has no enclosing function to score in this script.
 
-### ggplot2
+## ggplot2
 
-With ggplot2 loaded and sales in date order, label the last observation
-on a line chart and display zero as “Free”.
+Adding a layer or mapping a variable in `aes()` costs nothing. On
+`main`, a formula that supplies data or formats axis labels gets its
+own callback score.
 
 ```r
 ggplot(sales, aes(month, amount)) +
@@ -729,18 +728,22 @@ ggplot(sales, aes(month, amount)) +
   scale_y_continuous(labels = ~ ifelse(.x == 0, "Free", paste0("$", .x)))
 ```
 
-On `main`, knalr gives the `data` callback **0** and the `labels`
-callback **1** for `ifelse()`. Adding a layer or mapping a variable in
-`aes()` costs nothing. jarl reports no function scores here.
+The `data` callback selects the last row and scores **0**. The
+`labels` callback scores **1** for the `ifelse()` that displays zero
+as “Free”. jarl reports no function scores here.
 
-knalr recognises named `data` callbacks in [`geom_*()` and `stat_*()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
-and `ggplot2::layer()`, and for named `labels`, `breaks`, `minor_breaks`
-and `limits` in [`scale_*()`](https://ggplot2.tidyverse.org/reference/scale_continuous.html).
+knalr recognises the named `data` argument in
+[`geom_*()` and `stat_*()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+and in `ggplot2::layer()`. For
+[`scale_*()`](https://ggplot2.tidyverse.org/reference/scale_continuous.html),
+the named callback arguments are `labels`, `breaks`, `minor_breaks`
+and `limits`.
 
 ## R Markdown and Quarto
 
-The [development version](setup.md#development-version) checks each
-R chunk separately. Save this as `survey.qmd`.
+The [development version](setup.md#development-version) scores
+each R chunk separately. A function inside a chunk still gets its
+own score.
 
 ````markdown
 # Survey results
@@ -755,7 +758,8 @@ if (nrow(responses) > 0) {
 ```
 ````
 
-`knalr check survey.qmd --explain` points to the original document lines.
+In `survey.qmd`, the chunk named `estimate` scores **3** for the two
+nested checks. The report uses the original document's line numbers.
 
 ```text
 survey.qmd:4:1  <chunk estimate>
@@ -766,20 +770,21 @@ survey.qmd:4:1  <chunk estimate>
     |   ^^ +2  if inside if at 5:1
 ```
 
-In `.Rmd` you can put the label in the chunk header, `{r estimate}`. A function inside a chunk gets its own score.
-Adding another chunk leaves this one at 3.
-
-knalr skips chunks with `eval=FALSE` or `#| eval: false`. Hidden setup
-chunks still count. It reads simple labels and options in
+In an `.Rmd` file, the chunk label can also appear in the header,
+as in `{r estimate}`. knalr reads simple labels and options in
 [knitr headers](https://yihui.org/knitr/options/) and
 [Quarto cells](https://quarto.org/docs/computations/execution-options.html).
-It skips inline R and other languages and never renders the document.
-An invalid R chunk or missing closing fence makes the check incomplete.
 
-## Other R examples
+Chunks with `eval=FALSE` or `#| eval: false` don't count. Hidden setup
+chunks do. knalr skips inline R and other languages and never renders
+the document. Invalid R in a checked chunk or a missing closing fence
+makes the check incomplete.
 
-<details>
-<summary>Default arguments and functions inside functions</summary>
+## Default arguments and nested functions
+
+A decision in a default argument counts towards the function that
+declares it. In `format_price()`, the default number of decimal places
+depends on the input type.
 
 ```r
 format_price <- function(x, digits = if (is.integer(x)) 0 else 2) {
@@ -787,18 +792,16 @@ format_price <- function(x, digits = if (is.integer(x)) 0 else 2) {
 }
 ```
 
-The default for `digits` belongs to `format_price()`. The `if` and
-`else` give it 2 points. jarl reports no score. If a default is itself
-a function, it starts a separate score, just like a function defined
-inside a loop.
+The `if` and `else` give `format_price()` **2** points. jarl reports
+no score. A function defined inside another function starts at zero,
+even if it appears inside a loop or as a default argument.
 
-</details>
+## S3, S4, S7 and R6 methods
 
-<details>
-<summary>S3, S4, S7 and R6 methods</summary>
+Each method gets a separate score. The report identifies it by the
+S3 name, the S4 signature or the S7 assignment.
 
-Suppose an invoice should show “Paid” above the total. These S3, S4
-and S7 methods each score **1** in knalr and **2** in jarl.
+### S3
 
 ```r
 print.invoice <- function(x, ...) {
@@ -808,12 +811,16 @@ print.invoice <- function(x, ...) {
 }
 ```
 
+### S4
+
 ```r
 setMethod("show", "Invoice", function(object) {
   if (object@paid) cat("Paid\n")
   cat("Total", object@total, "\n")
 })
 ```
+
+### S7
 
 ```r
 S7::method(print, Invoice) <- function(x, ...) {
@@ -823,14 +830,14 @@ S7::method(print, Invoice) <- function(x, ...) {
 }
 ```
 
-The report uses the S3 name, the S4 signature or the S7 assignment
-to identify the method. knalr also recognises `registerS3method()`.
-S7 validators and constructors get separate scores when you write them
-as functions. The [runnable class examples](../tests/fixtures/methods.R)
-include a method that takes two classes.
+Each of these three methods scores **1** in knalr for the check on
+payment status and **2** in jarl. knalr also recognises
+`registerS3method()`.
+S7 validators and constructors written as functions get their own
+scores. The [class examples](../tests/fixtures/methods.R) include
+a method that takes two classes.
 
-In R6, the check belongs to `add()`. The method scores 1 in knalr
-and 2 in jarl.
+### R6
 
 ```r
 Cart <- R6::R6Class("Cart", public = list(
@@ -842,26 +849,40 @@ Cart <- R6::R6Class("Cart", public = list(
 ))
 ```
 
-</details>
+The negative-price check belongs to `add()`. The method scores **1**
+in knalr and **2** in jarl.
 
-<details>
-<summary>Quoted R code and rlang</summary>
+## Quoted R code and rlang
+
+### Stored and evaluated expressions
+
+Storing a quoted expression costs zero. When `eval()` wraps
+`quote()` directly, knalr counts the decisions inside it.
 
 ```r
 rule <- quote(if (include_tax) gross else net)
 amount <- eval(quote(if (include_tax) gross else net))
 ```
 
-Storing the expression costs zero. The second line evaluates it
-directly, so the `if` and `else` contribute 2 to `<script>`.
+The second line adds 2 to `<script>` for `if` and `else`. The same
+distinction applies to `rlang::expr()` and `rlang::eval_tidy()`.
 
 ```r
 rule <- rlang::expr(if (include_tax) gross else net)
 amount <- rlang::eval_tidy(rlang::expr(if (include_tax) gross else net))
 ```
 
-The same distinction applies to rlang. With `!!`, the choice of column
-happens while you build the expression.
+knalr skips stored code in `quote()`, `expression()`, `alist()`,
+`substitute()`, `rlang::expr()`, `quo()`, `exprs()` and `quos()`.
+It checks the environment argument of `substitute()` and recognises
+one layer of direct evaluation with `eval()`, `eval.parent()`,
+`rlang::eval_bare()` or `rlang::eval_tidy()`. It can't follow a stored
+expression through a variable.
+
+### Injection with `!!` and `!!!`
+
+knalr counts decisions inside `!!` and `!!!` because those expressions
+run while R builds the surrounding expression.
 
 ```r
 make_total <- function(include_tax) {
@@ -869,36 +890,5 @@ make_total <- function(include_tax) {
 }
 ```
 
-Both tools score `make_total()` **2**. knalr counts the decision
-inside `!!`, even though the sum will run later.
-
-knalr skips stored code in `quote()`, `expression()`, `alist()`,
-`substitute()`, `rlang::expr()`, `quo()`, `exprs()` and `quos()`.
-It checks the environment argument of `substitute()` and the code
-inside `!!` and `!!!`. It recognises one layer of direct evaluation
-with `eval()`, `eval.parent()`, `rlang::eval_bare()` or `rlang::eval_tidy()`.
-It can't follow a stored expression through a variable.
-
-</details>
-
-## Reviewing an agent's changes
-
-In the [sales example](setup.md#review-an-agents-edits), adding the
-store filter takes `read_sales()` from 12 to 16. With
-`knalr check --base HEAD`, the report marks the new check with
-`[new]`. It also flags a change from 25 to 26 and leaves an
-unchanged score of 25 alone.
-
-You can put this in your agent instructions.
-
-> Run `knalr check --base HEAD`. For each finding, explain which inputs
-> reach the flagged line. Simplify the code where you can, keep the same
-> behaviour for missing values and errors, and run the relevant tests.
-
-knalr reads the code without running it. It recognises direct calls
-like `if_else()` and `dplyr::if_else()`. A function argument with the same
-name can hide a bare call. Aliases and functions created at runtime can
-escape the check.
-
-See [what knalr flagged in 30 R packages](research/evaluation/README.md)
-for examples where leaving the code alone made sense.
+The choice between `gross` and `net` happens when `make_total()` builds
+the expression. The sum runs later. Both tools score `make_total()` **2**.

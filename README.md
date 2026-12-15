@@ -160,7 +160,7 @@ second version has less nesting.
 In a Shiny app, jarl 0.7.1 counts `if` statements inside `reactive()` and
 `renderText()` towards the score of the surrounding `server()` function.
 knalr scores each of these expressions separately, so you can see which
-[Shiny output](docs/scoring.md#displaying-a-sales-total-in-shiny) or reactive
+[Shiny output](docs/scoring.md#shiny) or reactive
 expression might need simplifying.
 
 knalr also counts nested calls to `ifelse()`, `dplyr::if_else()` and
