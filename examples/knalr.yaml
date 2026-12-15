@@ -14,7 +14,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: lukakoning/knalr@ad6951a6f02d58a44840cde540b0eb1da4a49d45 # CLI 0.4.0
+      - uses: lukakoning/knalr@df93acec60ae8355dc5df8fd887b77adaeaa62a8 # CLI 0.5.0
         with:
           # The limit comes from knalr.toml and defaults to 15.
           # Set to 'true' to block new or increased scores above the limit.
