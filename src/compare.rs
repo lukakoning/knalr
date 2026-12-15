@@ -53,8 +53,21 @@ pub struct Change {
 
 impl Snapshot {
     pub fn add(&mut self, path: &Path, source: &str) -> Result<(), AnalysisError> {
-        let (tree, lines) = parse(source)?;
-        let regions = score_file(&tree, &lines)?;
+        let mut file = Self::default();
+        for unit in crate::source::units(path, source)? {
+            file.add_unit(path, unit)?;
+        }
+        self.entries.extend(file.entries);
+        Ok(())
+    }
+
+    fn add_unit(
+        &mut self,
+        path: &Path,
+        unit: crate::source::Unit<'_>,
+    ) -> Result<(), AnalysisError> {
+        let (tree, lines) = parse(&unit)?;
+        let regions = score_file(&tree, &lines, unit.chunk.as_deref())?;
         let definitions: BTreeMap<_, _> = tree
             .syntax()
             .descendants()
@@ -82,7 +95,12 @@ impl Snapshot {
                 .enclosing
                 .and_then(|at| sites.get(&at).cloned())
                 .unwrap_or_default();
-            let syntax = if region.name == "<script>" {
+            if region.enclosing.is_none()
+                && let Some(label) = &unit.chunk
+            {
+                site.push(label.clone());
+            }
+            let syntax = if region.is_script() {
                 scope.push(region.name.clone());
                 normalized(tree.syntax())
             } else {
@@ -234,9 +252,7 @@ pub fn compare(base: Snapshot, head: Snapshot, limit: usize) -> Vec<Change> {
             0 => match_unique(&old, &new, |e| (&e.item.path, &e.scope, &e.site)),
             1 => match_unique(&old, &new, |e| (&e.item.path, &e.scope, &e.syntax)),
             2 => match_unique(&old, &new, |e| (&e.item.path, &e.scope)),
-            _ => match_unique(&old, &new, |e| {
-                (e.item.region.name == "<script>", &e.syntax)
-            }),
+            _ => match_unique(&old, &new, |e| (e.item.region.is_script(), &e.syntax)),
         };
         if pass >= 2 {
             uncertain_old.extend(matches.uncertain_old);

@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ignore::{DirEntry, WalkBuilder};
-use knalr::{AnalysisError, Region, analyze};
+use knalr::{AnalysisError, Region, analyze_path, supports};
 use serde::Serialize;
 
 use crate::output;
@@ -68,13 +68,12 @@ pub fn check(paths: &[PathBuf], max_complexity: usize, explain: bool) -> Report 
             if entry.file_type().is_some_and(|ty| ty.is_dir()) {
                 continue;
             }
-            if !entry.file_type().is_some_and(|ty| ty.is_file())
-                || !path
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("r"))
-            {
+            if !entry.file_type().is_some_and(|ty| ty.is_file()) || !supports(path) {
                 if entry.depth() == 0 {
-                    errors.push(Failure::new(path, "expected a regular .R or .r file"));
+                    errors.push(Failure::new(
+                        path,
+                        "expected a regular .R, .Rmd or .qmd file",
+                    ));
                 }
                 continue;
             }
@@ -100,8 +99,9 @@ pub fn check(paths: &[PathBuf], max_complexity: usize, explain: bool) -> Report 
                 continue;
             }
         };
-        match analyze(&source) {
-            Ok(mut regions) => {
+        match analyze_path(&path, &source) {
+            Ok(None) => continue,
+            Ok(Some(mut regions)) => {
                 files_scored += 1;
                 regions.retain_mut(|region| {
                     let finding = region.score > max_complexity;

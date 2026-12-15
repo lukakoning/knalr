@@ -187,3 +187,52 @@ fn callback_regression_reaches_the_gate_with_a_second_lapply_in_scope() {
     assert_eq!(report["changes"][0]["before"]["score"], 1);
     assert_eq!(report["changes"][0]["after"]["score"], 21);
 }
+
+#[test]
+fn labeled_chunks_follow_prose_edits_and_reordering_in_git() {
+    let repo = Repo::new(FLAT);
+    let doc = "analysis.QmD";
+    repo.write(
+        doc,
+        "Intro\n```{r setup}\nif (x) y\n```\n```{r}\n#| label: fit\nif (y) z\n```\n",
+    );
+    repo.commit();
+    repo.write(doc, "New intro\nMore text\n```{r}\n#| label: fit\nif (y) z\n```\n```{r setup}\nif (x) if (a) y\n```");
+    repo.git(&["add", doc]);
+    repo.write(doc, "Broken\n```{r}\n}\n```");
+    let r = repo.check(&["--staged", "--fail"], 1);
+    assert_eq!(r["regressions"], 1);
+    let change = &r["changes"][0];
+    assert_eq!(change["kind"], "increased");
+    assert_eq!(change["before"]["name"], "<chunk setup>");
+    assert_eq!(change["before"]["at"]["line"], 3);
+    assert_eq!(change["after"]["at"]["line"], 8);
+    assert_eq!(change["largest_new_contribution"]["at"]["line"], 8);
+    let bad = repo.check(&["--base", "HEAD"], 2);
+    assert!(
+        bad["errors"][0]
+            .as_str()
+            .unwrap()
+            .contains("analysis.QmD:3:")
+    );
+    assert_eq!(bad["regressions"], 0);
+}
+
+#[test]
+fn untracked_rmarkdown_and_changed_functions_use_the_same_limit_as_scripts() {
+    let repo = Repo::new(FLAT);
+    repo.write(
+        "notes.Rmd",
+        &format!("# Report\n\n```{{r model}}\n{NESTED}```"),
+    );
+    let added = repo.check(&["--base", "HEAD", "--fail"], 1);
+    assert_eq!(added["changes"][0]["after"]["name"], "check");
+    assert_eq!(added["changes"][0]["after"]["at"]["line"], 4);
+    repo.commit();
+    repo.write(
+        "notes.Rmd",
+        &format!("Other text\n```{{r model}}\n{NESTED}```"),
+    );
+    let same = repo.check(&["--base", "HEAD", "--fail"], 0);
+    assert_eq!(same["regressions"], 0);
+}

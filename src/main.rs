@@ -19,7 +19,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Score R files without executing them
+    /// Score .R files and R chunks in .Rmd and .qmd documents without executing them
     Check(Options),
 }
 

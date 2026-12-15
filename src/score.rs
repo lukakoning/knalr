@@ -59,7 +59,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
         work: vec![(root, Context::default())],
         regions: vec![Region {
             name: "<script>".into(),
-            at: Position { line: 1, column: 1 },
+            at: lines.position(0),
             enclosing: None,
             enclosing_name: None,
             callback: None,

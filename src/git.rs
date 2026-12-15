@@ -144,11 +144,11 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
 }
 
 fn r_path(bytes: &[u8]) -> Result<Option<PathBuf>, String> {
-    if !bytes.ends_with(b".R") && !bytes.ends_with(b".r") {
+    let name = String::from_utf8_lossy(bytes);
+    if !knalr::supports(Path::new(name.as_ref())) {
         return Ok(None);
     }
-    let name = std::str::from_utf8(bytes).map_err(|_| "non-UTF-8 R file path")?;
-    let path = PathBuf::from(name);
+    let path = PathBuf::from(std::str::from_utf8(bytes).map_err(|_| "non-UTF-8 R file path")?);
     if path
         .components()
         .any(|part| !matches!(part, std::path::Component::Normal(_)))

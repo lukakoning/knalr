@@ -2,6 +2,9 @@
 
 pub mod compare;
 mod score;
+mod source;
+pub use source::supports;
+use std::path::Path;
 
 use air_r_syntax::RRoot;
 use biome_diagnostics::{Diagnostic, PrintDescription};
@@ -66,15 +69,28 @@ pub struct AnalysisError {
 /// Score one UTF-8 source file. Reject recovered syntax trees to prevent
 /// invalid source from looking like a successful reduction in complexity.
 pub fn analyze(source: &str) -> Result<Vec<Region>, AnalysisError> {
-    let (tree, lines) = parse(source)?;
-    let mut regions = score_file(&tree, &lines)?;
-    regions.sort_by_key(|region| region.at);
-    Ok(regions)
+    Ok(analyze_path(Path::new("source.R"), source)?.unwrap_or_default())
 }
 
-fn parse(source: &str) -> Result<(RRoot, Lines<'_>), AnalysisError> {
-    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let lines = Lines::new(source);
+/// Documents without R chunks are skipped, including in mixed-language projects.
+pub fn analyze_path(path: &Path, text: &str) -> Result<Option<Vec<Region>>, AnalysisError> {
+    let units = source::units(path, text)?;
+    if units.is_empty() {
+        return Ok(None);
+    }
+    let mut regions = Vec::new();
+    for unit in units {
+        let (tree, lines) = parse(&unit)?;
+        regions.extend(score_file(&tree, &lines, unit.chunk.as_deref())?);
+    }
+    regions.sort_by_key(|region| region.at);
+    Ok(Some(regions))
+}
+
+fn parse<'a>(unit: &'a source::Unit<'_>) -> Result<(RRoot, Lines<'a>), AnalysisError> {
+    let source = unit.code.as_ref();
+    let mut lines = Lines::new(source);
+    lines.offset = unit.offset;
     let parsed = air_r_parser::parse(source, Default::default());
     if parsed.has_errors() {
         let diagnostic = &parsed.diagnostics()[0];
@@ -89,33 +105,53 @@ fn parse(source: &str) -> Result<(RRoot, Lines<'_>), AnalysisError> {
     Ok((parsed.tree(), lines))
 }
 
-fn score_file(tree: &RRoot, lines: &Lines<'_>) -> Result<Vec<Region>, AnalysisError> {
-    score::regions(tree.syntax().clone(), lines).map_err(|error| AnalysisError {
-        at: None,
-        message: format!("Incomplete R syntax tree: {error:?}"),
-    })
+fn score_file(
+    tree: &RRoot,
+    lines: &Lines<'_>,
+    chunk: Option<&str>,
+) -> Result<Vec<Region>, AnalysisError> {
+    let mut regions =
+        score::regions(tree.syntax().clone(), lines).map_err(|error| AnalysisError {
+            at: None,
+            message: format!("Incomplete R syntax tree: {error:?}"),
+        })?;
+    if let Some(chunk) = chunk
+        && let Some(script) = regions.first_mut()
+        && script.name == "<script>"
+    {
+        script.name = chunk.into();
+    }
+    Ok(regions)
+}
+
+impl Region {
+    fn is_script(&self) -> bool {
+        self.name == "<script>" || self.name.starts_with("<chunk")
+    }
 }
 
 // Air uses UTF-8 byte offsets. Report one-based Unicode scalar columns.
 struct Lines<'a> {
     source: &'a str,
     starts: Vec<usize>,
+    offset: usize,
 }
 
 impl<'a> Lines<'a> {
     fn new(source: &'a str) -> Self {
         let mut starts = vec![0];
         starts.extend(source.match_indices('\n').map(|(i, _)| i + 1));
-        Self { source, starts }
+        Self {
+            source,
+            starts,
+            offset: 0,
+        }
     }
 
     fn excerpt(&self, at: Position) -> (String, usize, usize) {
-        let start = self.starts[at.line - 1];
-        let end = self
-            .starts
-            .get(at.line)
-            .copied()
-            .unwrap_or(self.source.len());
+        let line = at.line - self.offset;
+        let start = self.starts[line - 1];
+        let end = self.starts.get(line).copied().unwrap_or(self.source.len());
         let line = self.source[start..end].trim_end();
         let content = line.trim_start();
         let indent = line[..line.len() - content.len()].chars().count();
@@ -145,7 +181,7 @@ impl<'a> Lines<'a> {
         let line = self.starts.partition_point(|&start| start <= byte);
         let prefix = &self.source[self.starts[line - 1]..byte];
         Position {
-            line,
+            line: self.offset + line,
             column: prefix.chars().count() + 1,
         }
     }

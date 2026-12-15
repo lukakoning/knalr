@@ -217,3 +217,109 @@ fn report_groups_same_line_points_and_aligns_unicode() {
     assert!(text.contains("|       ^^ +1  if"), "{text}");
     assert!(text.contains("|             ^^ +1  &&"), "{text}");
 }
+
+#[test]
+fn rmarkdown_and_quarto_score_independent_chunks_at_document_positions() {
+    let dir = tempfile::tempdir().unwrap();
+    let rmd = r#"---
+title: "Example"
+---
+Inline `r if(x) y`.
+```{r setup, include=FALSE}
+if (x) y
+```
+```{r, label='later', fig.cap="a, eval=FALSE, b"}
+if (a) if (b) x
+```
+```{r, eval = FALSE}
+> output
+```
+```r
+not R(
+```
+````markdown
+```{r}
+not R(
+```
+````
+"#;
+    let qmd = r#"# Results
+```{python}
+def foo():
+```
+~~~{r}
+#| label: fit
+if (ok) fit()
+model <- function(x) if (x) if (y) 1
+~~~
+```{r}
+#| eval: false
+step_{X}(data)
+```
+"#;
+    fs::write(
+        dir.path().join("a.Rmd"),
+        format!("\u{feff}{}", rmd.replace('\n', "\r\n")),
+    )
+    .unwrap();
+    fs::write(dir.path().join("b.QMD"), qmd).unwrap();
+    fs::write(dir.path().join("notes.qmd"), "No R code").unwrap();
+    let result = run(
+        dir.path(),
+        &[
+            "--explain",
+            "--format",
+            "json",
+            "--max-complexity",
+            "2",
+            "--fail",
+        ],
+        1,
+    );
+    let json: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(json["files_scored"], 2);
+    assert_eq!(json["above_limit"], 2);
+    let a = &json["files"][0]["regions"];
+    assert_eq!(a[0]["name"], "<chunk setup>");
+    assert_eq!(a[0]["at"]["line"], 6);
+    assert_eq!(a[0]["score"], 1);
+    assert_eq!(a[1]["name"], "<chunk later>");
+    assert_eq!(a[1]["score"], 3);
+    assert_eq!(a[1]["contributions"][1]["parent_at"]["line"], 9);
+    let b = &json["files"][1]["regions"];
+    assert_eq!(b[0]["name"], "<chunk fit>");
+    assert_eq!(b[0]["contributions"][0]["at"]["line"], 7);
+    assert_eq!(b[1]["name"], "model");
+    assert_eq!(b[1]["at"]["line"], 8);
+    assert_eq!(b[1]["lines"], 1);
+    let result = run(dir.path(), &["a.Rmd", "--explain"], 0);
+    assert!(
+        String::from_utf8(result.stdout)
+            .unwrap()
+            .contains("9 | if (a) if (b) x")
+    );
+}
+
+#[test]
+fn chunks_preserve_quoted_columns_and_do_not_complete_one_anothers_syntax() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("report.qmd");
+    fs::write(&file, "> ```{r}\n> if (a) x\n> ```\n").unwrap();
+    let out = run(dir.path(), &["--format", "json", "--explain"], 0);
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        json["files"][0]["regions"][0]["contributions"][0]["at"]["column"],
+        3
+    );
+    for (source, line) in [
+        ("Intro\n```{r}\nif (x) {\n```\n```{r}\n}\n```", 4),
+        ("Intro\n```{r}\nif (x) 1\n", 2),
+        ("Intro\n```{r}\nif (a) 1\n```\n```{r}\n}\n```", 6),
+    ] {
+        fs::write(&file, source).unwrap();
+        let out = run(dir.path(), &["--format", "json", "--explain"], 2);
+        let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(json["errors"][0]["at"]["line"], line, "{json}");
+        assert_eq!(json["files_scored"], 0);
+    }
+}
