@@ -1,6 +1,6 @@
 # knalr
 
-[![CI](https://github.com/lukakoning/knalr/actions/workflows/ci.yml/badge.svg)](https://github.com/lukakoning/knalr/actions/workflows/ci.yml)
+[![CI](https://github.com/lukakoning/knalr/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/lukakoning/knalr/actions/workflows/ci.yml)
 ![Experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)
 
 knalr is a command-line tool for assessing the cognitive complexity of R
