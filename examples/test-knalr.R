@@ -10,7 +10,7 @@ testthat::test_that("R functions stay within the complexity limit", {
   # This is an absolute limit for the whole package, including existing code.
   output <- suppressWarnings(system2(
     knalr,
-    c("check", shQuote(source_dir), "--max-complexity", "15", "--fail"),
+    c("check", shQuote(source_dir), "--fail"),
     stdout = TRUE,
     stderr = TRUE
   ))

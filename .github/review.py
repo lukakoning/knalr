@@ -114,15 +114,17 @@ def main():
     if not env["KNALR_BASE"] or not env["KNALR_HEAD"]:
         sys.exit("knalr requires base and head revisions outside pull_request events")
     limit = env["KNALR_LIMIT"]
-    if not limit.isascii() or not limit.isdecimal():
+    if limit and (not limit.isascii() or not limit.isdecimal()):
         sys.exit("max-complexity must be a nonnegative integer")
     fail = env["KNALR_FAIL"].lower()
     if fail not in ("true", "false"):
         sys.exit("knalr fail must be true or false")
     args = [
-        download_checker(), "check", "--format=json", f"--max-complexity={limit}",
+        download_checker(), "check", "--format=json",
         f"--base={env['KNALR_BASE']}", f"--head={env['KNALR_HEAD']}",
     ]
+    if limit:
+        args.append(f"--max-complexity={limit}")
     if fail == "true":
         args.append("--fail")
     result = subprocess.run(args, cwd=env["KNALR_DIRECTORY"], capture_output=True)

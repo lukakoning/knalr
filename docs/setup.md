@@ -5,6 +5,34 @@ to read in a pull request. Run the CLI locally for faster feedback while you
 edit. The optional testthat check suits packages that already meet a fixed
 limit and want to keep it that way.
 
+## Project settings
+
+By default, knalr flags scores above 15. An optional `knalr.toml` in the
+project folder sets a different limit or skips files. For example, this
+project allows scores up to 12 and skips generated code and Quarto reports
+directly under `reports/`.
+
+```toml
+max-complexity = 12
+exclude = ["R/generated/", "reports/*.qmd"]
+```
+
+Both settings are optional. The limit must be a whole number of zero or
+more. Exclusions use gitignore patterns relative to `knalr.toml`, without
+`!` exceptions. Use forward slashes on Windows too.
+
+- For one file or folder, knalr looks for the nearest `knalr.toml` starting
+  there and going up to the Git root. For several paths, it starts in the
+  current folder. One file applies to the whole check.
+- Git comparisons start in the working directory. Both versions use the
+  settings committed in `--base`, or in `HEAD` for `--staged`. A pull
+  request that raises the limit still has to meet the original limit.
+- `--max-complexity` overrides the project limit for one run. A high score
+  only makes the command fail with `--fail`.
+
+For an R package, `usethis::use_build_ignore("knalr.toml")` keeps the
+settings out of the package tarball.
+
 ## GitHub pull requests
 
 In the R console at the root of your GitHub project, run
@@ -31,7 +59,7 @@ To change the policy, edit the workflow's `with` settings.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `max-complexity` | `'15'` | Flag a new or increased score strictly above this value. |
+| `max-complexity` | Base branch's `knalr.toml` or 15 | Override the limit for new or increased scores. |
 | `fail` | `'false'` | Set to `'true'` to make the check fail for these scores. |
 | `working-directory` | `'.'` | Set a subfolder when a repository contains several projects. |
 | `artifact-name` | `knalr-report` | Choose distinct names for multiple checks in one workflow run. |
@@ -184,8 +212,8 @@ devtools::test(filter = "knalr")
 
 If your package doesn't have `tests/testthat/` yet, run
 `usethis::use_testthat()` first. The [test file](../examples/test-knalr.R)
-runs `knalr check R --max-complexity 15 --fail`. Adjust the limit in the
-file. It skips on CRAN and when the executable or sources are unavailable.
+runs `knalr check R --fail` with the [project settings](#project-settings).
+It skips on CRAN and when the executable or sources are unavailable.
 A skipped test gives no assurance that the code passed. Keep ordinary
 tests for your actual R results.
 
@@ -204,7 +232,8 @@ Combine a command with `--explain` to see every score, `--max-complexity 10`
 to change the limit, `--fail` to enforce it, or `--format json` for an editor,
 agent or CI job. Both formats show findings and a summary by default.
 
-Directory scans include `.R` and `.r`, respect local ignore files and skip
+Directory scans include `.R`, `.Rmd` and `.qmd` files regardless of the
+case of the extension. They respect local ignore files and skip
 hidden entries, symlinks, `renv`, `packrat`, `node_modules` and `target`.
 Git comparisons use Git's file selection. No changed R files is a valid
 comparison. A local scan with no R files reports an input error.

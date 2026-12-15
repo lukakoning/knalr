@@ -46,8 +46,8 @@ curl -fsSL https://raw.githubusercontent.com/lukakoning/knalr/main/install.sh | 
 uv tool install git+https://github.com/lukakoning/knalr
 ```
 
-See the [installation instructions](docs/setup.md#run-locally) for supported
-systems and how to add knalr to your PATH.
+The R, PowerShell and shell installers try to add knalr to your PATH.
+See the [installation instructions](docs/setup.md#run-locally) for details.
 
 ## Usage
 
@@ -62,6 +62,9 @@ Or run it from your R console:
 ```r
 system("knalr check .")
 ```
+
+By default, knalr flags scores above 15. You can change the limit or
+exclude files in [`knalr.toml`](docs/setup.md#project-settings).
 
 You can also [ask your coding agent](docs/setup.md#review-an-agents-edits)
 to run `knalr check .` and simplify any code it flags.
