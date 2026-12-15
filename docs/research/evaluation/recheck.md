@@ -1,31 +1,32 @@
-# R scoring follow-up for knalr 0.3.0
+# What changed in knalr 0.3.0?
 
-We reran all 2,377 files and 40 R probes from the [original evaluation](README.md).
-The limit remains 15. Shiny bodies and purrr mapping formulas can now have
-their own scores, so the number of scored regions has grown.
+A Shiny server can contain several small observers. Version 0.3.0
+started scoring them separately, so a report can point to the observer
+that needs attention. The same applies to formulas in purrr calls.
 
-| Group | Regions in 0.2.0 | Regions in 0.3.0 | Existing scores changed | Above 15 before → after |
+Both versions checked the same [2,377 R files](reproduce.md) at a
+limit of 15. The table counts functions and callbacks.
+
+| Code | Scores in 0.2.0 | Scores in 0.3.0 | Existing scores that changed | Above 15 before → after |
 | --- | ---: | ---: | ---: | ---: |
 | Package R code | 20,533 | 20,684 | 47 | 500 → 501 |
 | Shiny examples | 206 | 664 | 41 | 1 → 0 |
 | Vignette scripts | 332 | 336 | 0 | 0 → 0 |
 
-Counts exclude top-level script scores. Three script findings remained.
-Two previously scored regions crossed the limit.
+Three scripts also exceeded 15 in both versions. Two of the functions
+that already had a score crossed the limit.
 
 - In `rlang/R/nse-defuse.R:444`, `endots()` rose from 14 to 18. Two vector
-  masks repeat the same group of alternatives. Each switches between
-  `&` and `|`. A single operator family stays free.
+  filters repeat the same alternatives. Each mixes `&` and `|`.
 - In bslib’s `build-a-box` example, `server_value_box()` fell from 17 to
-  zero in the enclosing function. Its deferred bodies scored 4, 11 and 2
-  for the observer, reactive and render logic that contributed those points.
-  This makes separate decisions easier to find. It cannot measure dependencies
-  between observers.
+  zero. The observer scored 4, the reactive expression 11 and the
+  output 2. Those scores tell you little about how the parts interact.
 
-## Changes in the probes
+## Examples that changed score
 
-Scores below are the highest individual score in each example, including
-its children. [Source](patterns.R) · [Original scores](patterns.csv)
+Each row shows the highest score in one [R example](patterns.R),
+including any functions inside it. The [original results](patterns.csv)
+cover all 40 examples.
 
 | Pattern | Before | After |
 | --- | ---: | ---: |
@@ -39,8 +40,8 @@ its children. [Source](patterns.R) · [Original scores](patterns.csv)
 | Immediately evaluated `quote()` | 0 | 21 |
 | Stored `rlang::expr()` | 21 | 0 |
 
-The direct version of the CI example scores 16 in both builds. Changing
-the pipe spelling now has no effect on a Git comparison. The nested
+The direct version of the CI example scores 16 in both builds.
+With 0.3.0, adding a pipe leaves that score unchanged. The nested
 `ifelse()`, `if_else()` and `fifelse()` examples all score 21. Flat lookups,
 simple filters and flat `case_when()` mappings stay cheap.
 
@@ -55,28 +56,25 @@ also parsed successfully in a separate check outside the 30-package cohort.
 This verifies example syntax and naming. Methods generated only at runtime
 have no direct definition for a source checker to inspect.
 
-The CLI reports enclosing locations and shows each highlighted line once.
-A tip is optional. There were 118 tips for the 501 package findings, down
-from 500 tips for 500 findings. None of the 355 prior early-return suggestions
-survived the stricter test for terminal guards. The rule still offers that
-tip for a nested guard at the end of a function. Independent review is needed
-to judge whether the remaining advice is useful.
+Version 0.2.0 suggested a rewrite for all 500 findings, including 355
+suggestions to return early. That advice could be wrong if the function
+still had work to do. Version 0.3.0 only suggests an early return for
+nested checks at the end of a function. It offered 118 tips in total
+for 501 findings.
 
 ## Reproduce
 
 First [build the original cache](reproduce.md) with the pinned 0.2.0
-checker. Keep its JSON and source tree. Build the new checker and run
-the following commands from the project root. The R smoke test requires
-S7. Only the small fixture supplied by knalr is executed.
+binary. Keep its JSON and source tree. Use the path to the
+[0.3.0 binary](https://github.com/lukakoning/knalr/releases/tag/v0.3.0)
+below. The R examples require S7.
 
 ```sh
-cargo build --release --locked
-python docs/research/evaluation/recheck.py target/eval target/release/knalr
+python docs/research/evaluation/recheck.py target/eval /path/to/knalr-0.3.0
 Rscript --vanilla docs/research/evaluation/verify-methods.R
-cargo test --locked
 ```
 
 The [comparison script](recheck.py) matches existing scores by file, line
 and column on identical sources. The Git checks use different snapshots
-and match by name, role and syntax. The older tables and interactive chart
-remain fixed at the original 0.2.0 results.
+and match by name, role and syntax. The [current comparison](README.md)
+uses knalr 0.4.0.

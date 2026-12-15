@@ -1,10 +1,9 @@
 # Evidence behind knalr
 
-Start with the [0.3.0 follow-up](evaluation/recheck.md) and the original
-[scoring evaluation](evaluation/README.md) for knalr 0.2.0.
-It covers 30 CRAN packages, Shiny examples, vignette scripts and 40 R probes.
-The [interactive comparison](evaluation/explore.html) shows how the limit
-changes the number of findings. Download the HTML file and open it locally.
+The [30-package comparison](evaluation/README.md) shows what knalr
+0.4.0 flags, how often jarl picks the same functions and how much
+difference the limit makes. The [interactive table](evaluation/explore.html)
+lets you try six limits. Download it and open it in a browser.
 
 The December 2026 investigation asked which existing tools could solve the
 problem and what feedback would help a reviewer spot an unhelpful refactor.
@@ -26,7 +25,7 @@ source. The tables and instructions are also readable directly on GitHub.
 
 ## What R users can use today
 
-- [Jarl](https://jarl.etiennebacher.com/rules/cyclomatic_complexity),
+- [jarl](https://jarl.etiennebacher.com/rules/cyclomatic_complexity),
   [cyclocomp](https://cran.r-project.org/package=cyclocomp) and
   [lintr](https://lintr.r-lib.org/reference/cyclocomp_linter.html) offer cyclomatic
   checks. [cleanr](https://cran.r-project.org/package=cleanr) and
@@ -52,9 +51,9 @@ source. The tables and instructions are also readable directly on GitHub.
 a dedicated R parser. The [parser](https://github.com/posit-dev/air/blob/0.13.0/crates/air_r_parser/Cargo.toml)
 and [syntax](https://github.com/posit-dev/air/blob/0.13.0/crates/air_r_syntax/Cargo.toml)
 crates provide typed nodes, ranges and diagnostics. A Git pin means maintaining
-an adapter and distributing compiled binaries. [Jarl's plugin discussion](https://github.com/etiennebacher/jarl/issues/464)
+an adapter and distributing compiled binaries. [jarl's plugin discussion](https://github.com/etiennebacher/jarl/issues/464)
 explains the integration tradeoff. Its diagnostics cannot reconstruct every
-function, branch and score. A standalone tool can still complement Jarl.
+function, branch and score. A standalone tool can still complement jarl.
 
 [tree-sitter-r](https://github.com/r-lib/tree-sitter-r) remains a viable alternative.
 Its probe found all 7,531 function starts, including a default argument the first
@@ -67,7 +66,7 @@ An R package or lintr rule remains attractive for interactive experimentation.
 
 - Across 741 direct R files from eight codebases, 176 of 7,531 definitions
   scored above 15. The rate ranged from about 0.94% to 10.22% across projects.
-  At comparable volumes, 136 of the 176 overlapped with Jarl's 174 scores
+  At comparable volumes, 136 of the 176 overlapped with jarl's 174 scores
   above 15. The reports list package versions and the separate default-limit run.
 - Replaying 30 non-merge commits through
   [shinyOAuthDB 18d085d](https://github.com/lukakoning/shinyOAuthDB/commit/18d085d),

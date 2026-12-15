@@ -109,11 +109,10 @@ moves, a copied function and a callback extraction.
 
 The [Git pilot](research/README.md#checking-the-v2-report) measures how many
 changes trigger review and how often the Git matcher is unsure. The
-[30-package evaluation](research/evaluation/README.md) compares length,
-depth, Jarl, cyclocomp and knalr at equal alert volume. The
-[0.3.0 follow-up](research/evaluation/recheck.md) checks those results
-after the scoring changes. The [0.4.0 comparison](research/evaluation/v4.md)
-adds 1,477 test files and reviews every score that crossed 15.
+[30-package evaluation](research/evaluation/README.md) compares
+the 504 functions knalr 0.4.0 flagged with the top 504 by length,
+depth, jarl and cyclocomp. The [test file comparison](research/evaluation/v4.md)
+covers another 1,477 files.
 
 Ask independent R reviewers blinded to scores and authorship which changes
 they would act on. Record ties, false positives, review time and correctness.
