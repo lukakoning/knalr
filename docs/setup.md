@@ -236,7 +236,9 @@ Directory scans include `.R`, `.Rmd` and `.qmd` files regardless of the
 case of the extension. They respect local ignore files and skip
 hidden entries, symlinks, `renv`, `packrat`, `node_modules` and `target`.
 Git comparisons use Git's file selection. No changed R files is a valid
-comparison. A local scan with no R files reports an input error.
+comparison. A local scan with no source files reports an input error.
+If `knalr.toml` excludes every source file, the check passes with zero
+files scored.
 
 Git matching uses file, enclosing scope and name or callback role. Unique
 bodies can identify moves. Renaming and editing a function at once can

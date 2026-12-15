@@ -137,7 +137,9 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
     }
     let raw = checked(diff.arg("--").args(paths).output())?;
     let local = matches!(request, Request::Worktree(_));
-    let mut edits = parse_diff(&raw, local)?;
+    let root = PathBuf::from(line(&["rev-parse", "--show-toplevel"])?);
+    let policy = base_policy(&root, policy_rev.as_deref().unwrap_or(&base))?;
+    let mut edits = parse_diff(&raw, local, &policy)?;
     if local {
         let untracked = checked(
             git()
@@ -153,15 +155,13 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
                 .output(),
         )?;
         for path in untracked.split(|&b| b == 0).filter(|p| !p.is_empty()) {
-            if let Some(path) = r_path(path)? {
+            if let Some(path) = r_path(path, &policy)? {
                 // A staged deletion may have been recreated as an untracked file.
                 edits.entry(path).or_default().local = true;
             }
         }
     }
-    let root = PathBuf::from(line(&["rev-parse", "--show-toplevel"])?);
-    let policy = base_policy(&root, policy_rev.as_deref().unwrap_or(&base))?;
-    edits.retain(|path, _| !policy.excludes(path));
+
     let ids = edits
         .values()
         .flat_map(|edit| edit.old.iter().chain(&edit.new))
@@ -189,7 +189,7 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
     })
 }
 
-fn r_path(bytes: &[u8]) -> Result<Option<PathBuf>, String> {
+fn r_path(bytes: &[u8], policy: &Policy) -> Result<Option<PathBuf>, String> {
     let name = String::from_utf8_lossy(bytes);
     if !knalr::supports(Path::new(name.as_ref())) {
         return Ok(None);
@@ -201,7 +201,7 @@ fn r_path(bytes: &[u8]) -> Result<Option<PathBuf>, String> {
     {
         return Err(format!("unexpected repository path {name:?}"));
     }
-    Ok(Some(path))
+    Ok((!policy.excludes(&path)).then_some(path))
 }
 
 fn read_local(root: &Path, path: &Path) -> Result<Vec<u8>, String> {
@@ -216,13 +216,15 @@ fn read_local(root: &Path, path: &Path) -> Result<Vec<u8>, String> {
     fs::read(&full).map_err(|e| format!("{}: {e}", full.display()))
 }
 
-fn parse_diff(raw: &[u8], local: bool) -> Result<BTreeMap<PathBuf, Edit>, String> {
+fn parse_diff(raw: &[u8], local: bool, policy: &Policy) -> Result<BTreeMap<PathBuf, Edit>, String> {
     let mut edits = BTreeMap::new();
     let mut fields = raw.split(|&b| b == 0);
     // --raw -z --no-renames emits one header and one literal path per entry.
     while let Some(header) = fields.next().filter(|h| !h.is_empty()) {
         let path = fields.next().ok_or("truncated Git diff")?;
-        let Some(path) = r_path(path)? else { continue };
+        let Some(path) = r_path(path, policy)? else {
+            continue;
+        };
         let header = std::str::from_utf8(header).map_err(|e| e.to_string())?;
         let parts: Vec<_> = header
             .trim_start_matches(':')

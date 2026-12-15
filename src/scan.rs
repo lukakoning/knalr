@@ -63,6 +63,7 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
     let max_complexity = limit.or(policy.limit).unwrap_or(DEFAULT_LIMIT);
     let mut errors = Vec::new();
     let mut sources = BTreeMap::new();
+    let mut found_source = false;
     for root in paths {
         let walker = WalkBuilder::new(root)
             .git_global(false)
@@ -94,6 +95,7 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
                 }
                 continue;
             }
+            found_source = true;
             match path.canonicalize() {
                 Ok(key) if policy.excludes(&key) => continue,
                 Ok(key) => {
@@ -103,7 +105,7 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
             }
         }
     }
-    if sources.is_empty() && errors.is_empty() {
+    if !found_source && errors.is_empty() {
         errors.push(Failure::new(&paths[0], "no R source files found"));
     }
     let mut files = Vec::new();

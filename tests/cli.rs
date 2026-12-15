@@ -360,6 +360,22 @@ fn project_settings_apply_to_files_directories_and_overrides() {
 }
 
 #[test]
+fn excluding_all_sources_is_a_successful_empty_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("knalr.toml"), "exclude = ['generated/']").unwrap();
+    fs::create_dir(root.join("generated")).unwrap();
+    fs::write(root.join("generated/broken.R"), "invalid(").unwrap();
+    for target in [".", "generated", "generated/broken.R"] {
+        let out = run(root, &[target, "--format=json", "--fail"], 0);
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["files_scored"], 0);
+        assert_eq!(report["above_limit"], 0);
+        assert_eq!(report["errors"], serde_json::json!([]));
+    }
+}
+
+#[test]
 fn invalid_policy_is_an_input_error_even_with_an_explicit_limit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

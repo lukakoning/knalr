@@ -295,3 +295,37 @@ fn nested_review_reads_the_latest_base_policy_even_if_the_merge_base_is_older() 
     let bad = configured(&path, &["--base", "HEAD", "--head", &head], 2);
     assert!(bad["errors"][0].as_str().unwrap().contains("knalr.toml"));
 }
+
+#[test]
+fn excluded_links_do_not_break_git_review() {
+    let repo = Repo::new(FLAT);
+    repo.write("knalr.toml", "exclude = ['generated/']");
+    repo.commit();
+    // Stage a symbolic link without requiring symlink support on the host.
+    let id = repo.git(&["rev-parse", &format!("HEAD:{FILE}")]);
+    repo.git(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        "120000",
+        &id,
+        "generated/link.R",
+    ]);
+    let result = configured(repo.0.path(), &["--staged"], 0);
+    assert_eq!(result["files_changed"], 0);
+    repo.git(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        "120000",
+        &id,
+        "link.R",
+    ]);
+    let result = configured(repo.0.path(), &["--staged"], 2);
+    assert!(
+        result["errors"][0]
+            .as_str()
+            .unwrap()
+            .contains("non-regular")
+    );
+}
