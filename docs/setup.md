@@ -101,8 +101,8 @@ The [R installer](../install.R) uses base R on R 4.5 or newer. On older versions
 `install.packages("digest")` first. Try it in the same R session.
 
 ```r
-system2("knalr", "check")
-system2("knalr", c("check", "R", "--explain"))
+system("knalr check .")
+system("knalr check R --explain")
 ```
 
 For a terminal or future R sessions, put the folder printed by the
@@ -172,7 +172,7 @@ tests for your actual R results.
 
 | Command | What it checks |
 | --- | --- |
-| `knalr check` | All R files under the current folder |
+| `knalr check .` | All R files under the current folder |
 | `knalr check analysis.R` | One file |
 | `knalr check R tests` | Both folders |
 | `knalr check --base HEAD` | Local changes since the last commit, including new files Git would add |

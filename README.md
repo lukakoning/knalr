@@ -12,7 +12,7 @@ a few rounds of edits, when agents tend to keep adding small bits of code
 without simplifying what's already there. Over time, the code becomes
 more complex and harder to maintain.
 
-To keep agents (and humans) in check, you can run `knalr check`. It
+To keep agents (and humans) in check, you can run `knalr check .`. It
 calculates a cognitive complexity score for each function and a separate
 score for the code outside functions in each R file. The report shows
 which parts of your code may be too complex. knalr uses the R parser
@@ -47,20 +47,26 @@ systems and how to add knalr to your PATH.
 
 ## Usage
 
-Run this command in your project folder to check its R files.
+Run this command in a terminal in your project folder to check its R files.
 
 ```sh
-knalr check
+knalr check .
 ```
 
-From R, use `system2("knalr", "check")`.
+Or run it from your R console.
 
-You can add `knalr check` to your [agent instructions](docs/setup.md#review-an-agents-edits)
-and ask the agent to simplify flagged changes and rerun the tests.
+```r
+system("knalr check .")
+```
 
-Use [GitHub Actions](docs/setup.md#github-pull-requests) to check pull requests
-or [testthat](docs/setup.md#optional-testthat-check) to enforce a complexity
-limit in your R package.
+You can also [ask your coding agent](docs/setup.md#review-an-agents-edits)
+to run `knalr check .` and simplify any code it flags.
+
+To flag complex code in pull requests, you can run knalr in CI with
+[GitHub Actions](docs/setup.md#github-pull-requests).
+
+For an R package, you can add a [testthat test](docs/setup.md#optional-testthat-check)
+that fails when the code exceeds your complexity limit.
 
 ## Example
 
