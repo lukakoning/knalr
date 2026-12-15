@@ -708,3 +708,31 @@ fn ggplot_layer_data_and_scale_callbacks_are_distinct_from_plot_specifications()
         [0]
     );
 }
+
+#[test]
+fn group_and_mapper_formulas_reset_only_in_callback_slots() {
+    for call in [
+        "df |> dplyr::group_map(~ if(ok) .x)",
+        "group_modify(.f=~ if(ok) .x, .data=df)",
+        "group_walk(df, ~ if(ok) print(.y))",
+        "rlang::as_function(x=~ if(ok) .x)",
+        "purrr::as_mapper(~ if(ok) .x)",
+        "purrr::safely(~ if(ok) read(.x))",
+        "possibly(.f=~ if(ok) .x, otherwise=NULL)",
+        "quietly(~ if(ok) .x)",
+    ] {
+        assert_eq!(scores(&format!("if(a) {call}")), [1, 1], "{call}");
+    }
+    for call in [
+        "possibly(fn, otherwise=~ if(ok) .x)",
+        "other::as_function(~ if(ok) .x)",
+        "as_function(x ~ if(ok) .x)",
+        "group_modify(~ if(ok) .x, f)",
+    ] {
+        assert_eq!(scores(&format!("if(a) {call}")), [3], "{call}");
+    }
+    assert_eq!(
+        scores("function(as_mapper) if(a) as_mapper(~ if(ok) .x)"),
+        [3]
+    );
+}

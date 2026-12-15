@@ -40,6 +40,9 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
             NamedFormulas(&["labels", "breaks", "minor_breaks", "limits"])
         }
         ("" | "dplyr", "across" | "if_any" | "if_all") => Formula(&[".cols", ".fns"]),
+        ("" | "dplyr", "group_map" | "group_modify" | "group_walk") => Formula(&[".data", ".f"]),
+        ("" | "rlang", "as_function") => Formula(&["x"]),
+        ("" | "purrr", "as_mapper" | "safely" | "possibly" | "quietly") => Formula(&[".f"]),
         (
             "" | "purrr",
             "map" | "map_lgl" | "map_int" | "map_dbl" | "map_chr" | "map_vec" | "map_dfr"
