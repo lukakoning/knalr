@@ -6,13 +6,14 @@ complexity in R and how its scores compare with jarl's.
 knalr gives more weight to nested checks to reflect how many
 conditions a reader has to keep in mind at once.
 [jarl's cyclomatic complexity rule](https://jarl.etiennebacher.com/rules/cyclomatic_complexity)
-estimates the number of paths through a function. Two functions can
-have the same number of paths, yet one may be harder to follow.
+estimates the number of paths through a function. Both versions of
+the [CSV import](#nested-conditions-and-early-returns) check the same
+conditions, but one has four levels of nesting and the other has two.
 
 knalr also accounts for R-specific patterns to avoid missing
-decisions or inflating scores. For example, it recognises nested
-conditions in dplyr and scores each Shiny output and each testthat
-test separately.
+decisions or inflating scores. For example, it recognises
+[nested conditions in dplyr](#vectorised-choices) and scores each
+[Shiny output](#shiny) and each [testthat test](#testthat) separately.
 
 Each example shows the output of `knalr check --explain` without the
 file summary. By default, `knalr check` only reports scores above 15.
@@ -1288,13 +1289,24 @@ nesting contributes to its score.
 
 ### S3
 
-An invoice is overdue if it's unpaid and its due date has passed.
+The `print()` method for an invoice shows the outstanding balance
+and, if available, the due date. A paid invoice needs neither.
 
 ```r
 print.invoice <- function(x, ...) {
-  cat("Total", x$total, "\n")
-  if (!x$paid) {
-    if (x$due < Sys.Date()) cat("Overdue\n")
+  balance <- x$total - x$amount_paid
+  cat("Invoice", x$id, "\n")
+  if (balance > 0) {
+    cat("Amount due:", balance, "\n")
+    if (!is.na(x$due)) {
+      if (x$due < Sys.Date()) {
+        cat("Overdue since", format(x$due), "\n")
+      } else {
+        cat("Due on", format(x$due), "\n")
+      }
+    }
+  } else {
+    cat("Paid\n")
   }
   invisible(x)
 }
@@ -1302,33 +1314,61 @@ print.invoice <- function(x, ...) {
 
 ```text
 invoice.R:1:18  print.invoice
-  Cognitive complexity 3  (7 lines, depth 2)
-  3 | if (!x$paid) {
-    | ^^ +1  if
-  4 |   if (x$due < Sys.Date()) cat("Overdue\n")
-    |   ^^ +2  if inside if at 3:3
+  Cognitive complexity 8  (17 lines, depth 3)
+   4 | if (balance > 0) {
+     | ^^ +1  if
+     | …
+   6 |   if (!is.na(x$due)) {
+     |   ^^ +2  if inside if at 4:3
+   7 |     if (x$due < Sys.Date()) {
+     |     ^^ +3  if inside if at 6:5
+     | …
+   9 |     } else {
+     |       ^^^^ +1  else inside if at 6:5
+     | …
+  13 | } else {
+     |   ^^^^ +1  else
 ```
 
-Both conditions describe the same status, so they can share one `if`.
+The date comparison only matters for an unpaid invoice with a known
+due date. Returning early for the other two cases makes that clear.
+Each return still gives back the invoice invisibly, as a `print()`
+method usually does.
 
 ```r
 print.invoice <- function(x, ...) {
-  cat("Total", x$total, "\n")
-  if (!x$paid && x$due < Sys.Date()) cat("Overdue\n")
+  balance <- x$total - x$amount_paid
+  cat("Invoice", x$id, "\n")
+  if (balance <= 0) {
+    cat("Paid\n")
+    return(invisible(x))
+  }
+
+  cat("Amount due:", balance, "\n")
+  if (is.na(x$due)) return(invisible(x))
+
+  label <- if (x$due < Sys.Date()) "Overdue since" else "Due on"
+  cat(label, format(x$due), "\n")
   invisible(x)
 }
 ```
 
 ```text
 invoice.R:1:18  print.invoice
-  Cognitive complexity 2  (5 lines, depth 1)
-  3 | if (!x$paid && x$due < Sys.Date()) cat("Overdue\n")
-    | ^^ +1  if
-    |             ^^ +1  &&
+  Cognitive complexity 4  (15 lines, depth 1)
+   4 | if (balance <= 0) {
+     | ^^ +1  if
+     | …
+  10 | if (is.na(x$due)) return(invisible(x))
+     | ^^ +1  if
+     | …
+  12 | label <- if (x$due < Sys.Date()) "Overdue since" else "Due on"
+     |          ^^ +1  if
+     |                                                  ^^^^ +1  else
 ```
 
-knalr's score drops **from 3 to 2** because the date check is no
-longer nested. jarl scores both versions **3**.
+knalr's score drops **from 8 to 4**. All three checks now sit at the
+same level. The two early returns take jarl's score **from 4 to 6**.
 
 knalr also recognises methods registered with `registerS3method()`.
 
