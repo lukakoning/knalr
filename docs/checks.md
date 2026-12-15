@@ -224,6 +224,40 @@ output$total <- renderText({
 This version scores 3. Both display "No sales" for an empty selection
 and "0.00" for sales that add up to zero.
 
+## Checking a Quarto report
+
+The [development version](setup.md#development-version) checks R chunks
+in Quarto and R Markdown files. Save this as `survey.qmd`.
+
+````markdown
+# Survey results
+
+```{r}
+#| label: estimate
+if (nrow(responses) > 0) {
+  if (weighted) {
+    print(survey::svymean(~income, design))
+  }
+}
+```
+````
+
+With `knalr check survey.qmd --explain`, the report points back to the
+two conditions in the document.
+
+```text
+survey.qmd:4:1  <chunk estimate>
+  Cognitive complexity 3  (6 lines, depth 2)
+  5 | if (nrow(responses) > 0) {
+    | ^^ +1  if
+  6 |   if (weighted) {
+    |   ^^ +2  if inside if at 5:1
+```
+
+A score of 3 is well below the limit. The `~income` formula selects a
+survey variable and costs nothing. Adding another chunk leaves this
+score unchanged.
+
 ## Read a pull request
 
 In the [sales import example](setup.md#review-an-agents-edits), adding the

@@ -134,6 +134,16 @@ For other systems, build from source with Git and Rust 1.94 or newer.
 cargo install --locked --git https://github.com/lukakoning/knalr.git --tag v0.4.0 knalr
 ```
 
+### Development version
+
+The installers and GitHub Action use 0.4.0. To try the
+[R Markdown and Quarto support](scoring.md#r-markdown-and-quarto)
+on `main`, use Git and Rust 1.94 or newer. From a checkout of this repository, run
+
+```sh
+cargo run --locked -- check path/to/report.qmd --explain
+```
+
 ## Optional testthat check
 
 Use this only if you want to test the **whole package** against a limit,

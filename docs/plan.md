@@ -8,7 +8,9 @@ Use the same scoring policy locally and in CI.
 
 ## Progress
 
-The CLI and GitHub Action use [R scoring v4](scoring.md). The default
+The installers and GitHub Action use [0.4.0](https://github.com/lukakoning/knalr/releases/tag/v0.4.0).
+The [development version](setup.md#development-version) also checks
+R Markdown and Quarto and recognises more R formulas and callbacks. The default
 report highlights up to three decisions per finding. Git marks the largest
 added cost. `--explain` expands the same check. Length and depth
 provide context. Only cognitive complexity has a limit. See the [setup guide](setup.md), [scoring rules](scoring.md)

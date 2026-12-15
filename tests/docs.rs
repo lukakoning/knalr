@@ -73,3 +73,22 @@ fn guides_quote_real_output_and_show_the_effect_of_each_rewrite() {
         }
     }
 }
+
+#[test]
+fn survey_example_reports_the_original_document_lines() {
+    let guide = include_str!("../docs/checks.md").replace("\r\n", "\n");
+    let source = guide
+        .split_once("````markdown\n")
+        .unwrap()
+        .1
+        .split_once("\n````")
+        .unwrap()
+        .0;
+    let reports = examples(&guide, "text");
+    let expected = reports
+        .iter()
+        .find(|r| r.starts_with("survey.qmd:"))
+        .unwrap();
+    let actual = run("survey.qmd", source, true);
+    assert!(actual.starts_with(expected), "{actual}");
+}

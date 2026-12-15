@@ -1,4 +1,8 @@
-# R cognitive complexity v4
+# R cognitive complexity
+
+This page follows the development version on `main`. See the
+[0.4.0 rules](https://github.com/lukakoning/knalr/blob/v0.4.0/docs/scoring.md)
+for the current installers and GitHub Action.
 
 The unit of review is one function. Each explicit closure starts at zero,
 including `function(...)`, `\(...)`, callbacks and functions defined in
@@ -62,6 +66,21 @@ of 15 a score of 15 passes. The limit is a starting point for calibration.
 The [pilot](research/README.md) measured alert volume, without validating
 a universal threshold.
 
+## R Markdown and Quarto
+
+`knalr check` also finds `.Rmd` and `.qmd` files. Each fenced `{r}` chunk
+starts a separate score. A function inside a chunk still gets its own
+score. The report uses the document's line numbers. Git comparisons use
+the chunk label when one is available. See the [survey example](checks.md#checking-a-quarto-report).
+
+knalr reads [knitr chunk headers](https://yihui.org/knitr/options/) and
+[Quarto cell options](https://quarto.org/docs/computations/execution-options.html)
+for simple labels and explicit opt-outs. It skips `eval=FALSE` and
+`#| eval: false`. Hidden setup chunks still count. Inline R, plain code
+samples without braces and other languages are skipped. knalr never
+renders the document, evaluates options or loads child documents.
+An invalid R chunk or missing closing fence makes the check incomplete.
+
 ## How R calls are read
 
 For direct calls with `|>` or `%>%`, match the pipe input as the first
@@ -95,16 +114,25 @@ This syntax rule cannot follow a stored expression through a variable.
 Each `testthat::test_that()` body starts a new score. Its description
 identifies the test in reports and Git comparisons when it is a string
 literal. Setup outside the test and computed descriptions stay in the
-caller. R6 methods and explicit handler functions also start their own scores.
+caller. The same rule applies to testthat's `describe()` and `it()` when
+the description is a string or the body is a braced block. R6 methods
+and explicit handler functions also start their own scores.
 
 A one-sided formula supplied as a callback gets the same treatment as
 `function(x)` or `\(x)`. This applies to
 
 - dplyr's `across()`, `if_any()` and `if_all()`, including a direct
-  `list()` of functions in `.fns`
+  `list()` of functions in `.fns`, plus [`group_map()`, `group_modify()` and
+  `group_walk()`](https://dplyr.tidyverse.org/reference/group_map.html)
 - purrr's map and walk families, `map_if()`, `map_at()`, `modify()`,
   `modify_if()`, `modify_at()`, `reduce()`, `accumulate()`, `keep()`,
-  `discard()`, `detect()`, `some()` and `every()`
+  `discard()`, `detect()`, `some()`, `every()`, `safely()`, `possibly()`,
+  `quietly()` and `as_mapper()`
+- [`rlang::as_function()`](https://rlang.r-lib.org/reference/as_function.html)
+- the named `data` argument of [ggplot2 layers](https://ggplot2.tidyverse.org/reference/geom_point.html)
+  in `geom_*()`, `stat_*()` and `ggplot2::layer()`, and the named
+  `labels`, `breaks`, `minor_breaks` and `limits` arguments of
+  [`scale_*()`](https://ggplot2.tidyverse.org/reference/scale_continuous.html)
 
 Ordinary model formulas and column selectors keep their context.
 
@@ -114,7 +142,9 @@ Give Shiny's deferred body its own score in `reactive()`, `observe()`,
 and `renderDataTable()`. Use the same rule for `DT::renderDT()`,
 `DT::renderDataTable()`, `plotly::renderPlotly()` and `leaflet::renderLeaflet()`.
 Show an output name when it is written directly, as in `output$total` or
-`output[["total"]]`. The event expression and other options stay in the
+`output[["total"]]`, including a render call piped through
+[`bindCache()` or `bindEvent()`](https://shiny.posit.co/r/reference/shiny/latest/bindevent.html).
+The event expression and other options stay in the
 caller. Report the Shiny call location and span. This measures each
 body independently. Interactions between observers are outside the score.
 
@@ -123,6 +153,22 @@ A same-named parameter of the current function can mask a bare call. Named
 arguments such as `error = function(e) ...` do not establish recursive bindings.
 knalr reads syntax. It cannot reliably resolve aliases, other masked names,
 mutual recursion or which arguments get evaluated at runtime.
+
+## Models, surveys and data tables
+
+[R model terms](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/formula.html)
+such as `age * treatment` cost zero. In a two-sided model formula,
+`(days || subject)` specifies [uncorrelated random effects](https://lme4.github.io/lme4/reference/lmer.html).
+It gets the same score as `(1 | subject) + (0 + days | subject)`. An
+actual test inside `if()` or `I()` still counts.
+
+In [`survey::svyby(~income, ~region, design, svymean)`](https://rdrr.io/cran/survey/man/svyby.html),
+the two formulas select variables. In `svyglm()`, a filter like
+`subset = eligible & (working | retired)` scores 2.
+
+In data.table, joins, `by`, `:=` and `.SD` add no points by themselves.
+`DT[eligible & (working | retired), .N, by = region]` scores 2 for the
+same filter. A function passed to `lapply(.SD, ...)` gets its own score.
 
 ## Methods and classes
 
