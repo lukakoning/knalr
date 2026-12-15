@@ -49,7 +49,7 @@ See [action.yml](../action.yml) for the interface.
 
 ## Run locally
 
-Choose one installer. Each downloads the same knalr 0.3.0 executable for your
+Choose one installer. Each downloads the same knalr 0.4.0 executable for your
 system and checks its SHA-256 checksum. You don't need administrator rights.
 You can inspect the scripts before running them.
 
@@ -124,14 +124,14 @@ To choose a different folder already on PATH, set
 `Sys.setenv(KNALR_INSTALL_DIR = "path/to/bin")` before running the R installer. Both shell
 installers also respect the `KNALR_INSTALL_DIR` environment variable.
 If a different executable is already there, move it first. You can also
-[download a binary and checksums](https://github.com/lukakoning/knalr/releases/tag/v0.3.0)
+[download a binary and checksums](https://github.com/lukakoning/knalr/releases/tag/v0.4.0)
 without R. Rename it to `knalr.exe` on Windows or `knalr` elsewhere and run
 `chmod +x knalr` on macOS or Linux.
 
 For other systems, build from source with Git and Rust 1.94 or newer.
 
 ```sh
-cargo install --locked --git https://github.com/lukakoning/knalr.git --tag v0.3.0 knalr
+cargo install --locked --git https://github.com/lukakoning/knalr.git --tag v0.4.0 knalr
 ```
 
 ## Optional testthat check

@@ -10,19 +10,19 @@ import sys
 import tempfile
 
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 RELEASES = {
     ("Linux", "X64"): (
         "knalr-linux-x86_64",
-        "88b34a6361a1ce7107147885d2eff911b1cb9d24bfd00bae402a409a3d891db3",
+        "01afd18f3e7d6e67a6efbdc18ad8d781254c5eb159eb20d48913906ebd08a963",
     ),
     ("macOS", "ARM64"): (
         "knalr-macos-arm64",
-        "7c97ad30cd4f4088faa3be2209f7876c275ee9ca84fa2a34879bdb45e1c8c387",
+        "655dc13d7d8e2fe8f061118e5b0b581c6a886dfba62581176191190a51f5b4d4",
     ),
     ("Windows", "X64"): (
         "knalr-windows-x86_64.exe",
-        "aba9288ccf2ff7e680d986ec3e9bb17369cffaca182b71c47e3d73292a2e12df",
+        "6a9dc26e218fcff76294b13f2ee7acc9adfa163af9f78ba355c76677aac2624b",
     ),
 }
 

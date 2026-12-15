@@ -37,7 +37,7 @@ def binary(artifact, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=int, help="CI run ID")
-    parser.add_argument("version", help="CLI version, e.g. 0.3.0")
+    parser.add_argument("version", help="CLI version, e.g. 0.4.0")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
         parser.error("Expected a numeric major.minor.patch version")

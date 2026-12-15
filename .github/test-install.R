@@ -3,7 +3,7 @@ Sys.setenv(KNALR_INSTALL_DIR = bin)
 source("install.R")
 path <- Sys.which("knalr")[[1]]
 stopifnot(identical(normalizePath(dirname(path)), normalizePath(bin)))
-stopifnot(identical(system2("knalr", "--version", stdout = TRUE), "knalr 0.3.0"))
+stopifnot(identical(system2("knalr", "--version", stdout = TRUE), "knalr 0.4.0"))
 args <- c("check", "docs/research/cases.R", "--fail", "--max-complexity", "6")
 stopifnot(system2("knalr", args) == 0L)
 

@@ -2,15 +2,15 @@
 # Install the released knalr executable without changing shell startup files.
 (
     set -eu
-    version=0.3.0
+    version=0.4.0
     case "$(uname -s)-$(uname -m)" in
         Linux-x86_64)
             asset=knalr-linux-x86_64
-            expected=88b34a6361a1ce7107147885d2eff911b1cb9d24bfd00bae402a409a3d891db3
+            expected=01afd18f3e7d6e67a6efbdc18ad8d781254c5eb159eb20d48913906ebd08a963
             ;;
         Darwin-arm64)
             asset=knalr-macos-arm64
-            expected=7c97ad30cd4f4088faa3be2209f7876c275ee9ca84fa2a34879bdb45e1c8c387
+            expected=655dc13d7d8e2fe8f061118e5b0b581c6a886dfba62581176191190a51f5b4d4
             ;;
         *)
             echo "knalr supports Linux x86-64 and macOS on Apple silicon. See docs/setup.md for other systems." >&2

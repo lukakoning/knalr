@@ -2,8 +2,8 @@
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    $version = '0.3.0'
-    $expected = 'aba9288ccf2ff7e680d986ec3e9bb17369cffaca182b71c47e3d73292a2e12df'
+    $version = '0.4.0'
+    $expected = '6a9dc26e218fcff76294b13f2ee7acc9adfa163af9f78ba355c76677aac2624b'
     if ($env:OS -ne 'Windows_NT' -or 'AMD64' -notin @($env:PROCESSOR_ARCHITECTURE, $env:PROCESSOR_ARCHITEW6432)) {
         throw 'This installer requires x86-64 Windows. Use install.sh on Linux or macOS.'
     }
