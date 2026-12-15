@@ -765,3 +765,19 @@ fn describe_and_it_keep_tests_separate_without_claiming_statistical_summaries() 
     );
     assert_eq!(scores("function(it) if(ok) it('name', if(a) y)"), [3]);
 }
+
+#[test]
+fn shiny_renderers_keep_their_output_across_cache_and_event_pipes() {
+    for pipe in ["|>", "%>%"] {
+        let code = format!(
+            "server <- function() if (ready) output$view <- renderPlot(if(x) plot(x)) {pipe}
+                shiny::bindCache(if(key) input$x) {pipe} bindEvent(input$go)"
+        );
+        let regions = analyze(&code).unwrap();
+        assert_eq!(regions[0].score, 3);
+        assert_eq!(regions[1].name, "output$view <renderPlot>");
+        assert_eq!(regions[1].score, 1);
+    }
+    let regions = analyze("output$x <- renderPlot(if(a) x) |> other::bindCache(key)").unwrap();
+    assert_eq!(regions[0].name, "<renderPlot>");
+}

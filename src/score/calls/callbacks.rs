@@ -68,7 +68,23 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
 // Restrict labels to simple assignments. An index computed at run time
 // doesn't tell us which output this is.
 fn output_target(call: &RCall) -> Option<String> {
-    let assignment = call.syntax().parent().and_then(RBinaryExpression::cast)?;
+    // bindCache() and bindEvent() decorate the same Shiny renderer.
+    let mut assignment = call.syntax().parent().and_then(RBinaryExpression::cast)?;
+    while matches!(assignment.operator().ok()?.text_trimmed(), "|>" | "%>%") {
+        let Expr::RCall(wrapper) = assignment.right().ok()? else {
+            return None;
+        };
+        let (package, name) = callee(&wrapper.function().ok()?).ok()??;
+        if !matches!(package.as_str(), "" | "shiny")
+            || !matches!(name.as_str(), "bindCache" | "bindEvent")
+        {
+            return None;
+        }
+        assignment = assignment
+            .syntax()
+            .parent()
+            .and_then(RBinaryExpression::cast)?;
+    }
     let target = match assignment.operator().ok()?.text_trimmed() {
         "<-" | "<<-" | "=" => assignment.left().ok()?,
         "->" | "->>" => assignment.right().ok()?,
