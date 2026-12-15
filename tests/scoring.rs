@@ -781,3 +781,22 @@ fn shiny_renderers_keep_their_output_across_cache_and_event_pipes() {
     let regions = analyze("output$x <- renderPlot(if(a) x) |> other::bindCache(key)").unwrap();
     assert_eq!(regions[0].name, "<renderPlot>");
 }
+
+#[test]
+fn data_table_grouping_and_updates_are_free_but_real_decisions_count() {
+    let source = "function(DT) {
+        DT[active & !is.na(x), total := sum(x), by = group]
+        DT[lookup, on = .(id), value := i.value]
+        DT[, lapply(.SD, mean), by = group, .SDcols = cols]
+    }";
+    assert_eq!(scores(source), [0]);
+    assert_eq!(scores("DT[active & (staff | invited), .N, by=team]"), [2]);
+    assert_eq!(
+        scores("DT[, band := fcase(ok, fifelse(new, 1, 2), default=0)]"),
+        [2]
+    );
+    assert_eq!(
+        scores("if(ready) DT[, lapply(.SD, function(x) if (all(is.na(x))) 0 else mean(x)), by=g]"),
+        [1, 2]
+    );
+}
