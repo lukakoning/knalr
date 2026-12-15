@@ -9,11 +9,10 @@ have the same number of paths, yet one may be harder to follow.
 knalr gives more weight to nested checks to reflect how many
 conditions a reader has to keep in mind at once.
 
-knalr scores Shiny outputs, testthat tests and purrr callbacks
-separately so unrelated checks don't inflate the score of a function
-or file. It also counts decisions in nested `dplyr::if_else()` calls
-and data.table filters that mix `&` and `|`. In a mixed model formula,
-`||` describes random effects, so it adds no points.
+knalr also accounts for R-specific patterns to avoid missing
+decisions or inflating scores. For example, it recognises nested
+conditions in dplyr and scores each Shiny output and each testthat
+test separately.
 
 The examples use the [development version of knalr](setup.md#development-version)
 and jarl 0.7.1. The installers and GitHub Action use
