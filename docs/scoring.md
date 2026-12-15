@@ -1013,88 +1013,173 @@ even inside a loop or as a default argument.
 
 ## S3, S4, S7 and R6 methods
 
-Different classes can have their own method for the same operation.
-knalr scores each method separately and identifies it by the S3 name,
-the S4 signature or the S7 assignment.
+Both tools score the functions that implement methods. knalr also
+shows which method or validator a check belongs to and how much
+nesting contributes to its score.
 
 ### S3
 
+An invoice is overdue if it's unpaid and its due date has passed.
+
 ```r
 print.invoice <- function(x, ...) {
-  if (x$paid) cat("Paid\n")
   cat("Total", x$total, "\n")
+  if (!x$paid) {
+    if (x$due < Sys.Date()) cat("Overdue\n")
+  }
   invisible(x)
 }
 ```
 
 ```text
 invoice.R:1:18  print.invoice
-  Cognitive complexity 1  (5 lines, depth 1)
-  2 | if (x$paid) cat("Paid\n")
+  Cognitive complexity 3  (7 lines, depth 2)
+  3 | if (!x$paid) {
     | ^^ +1  if
+  4 |   if (x$due < Sys.Date()) cat("Overdue\n")
+    |   ^^ +2  if inside if at 3:3
 ```
 
-### S4
+Both conditions describe the same status, so they can share one `if`.
 
 ```r
-setMethod("show", "Invoice", function(object) {
-  if (object@paid) cat("Paid\n")
-  cat("Total", object@total, "\n")
-})
-```
-
-```text
-invoice.R:1:30  setMethod("show", "Invoice")
-  Cognitive complexity 1  (4 lines, depth 1)
-  2 | if (object@paid) cat("Paid\n")
-    | ^^ +1  if
-```
-
-### S7
-
-```r
-S7::method(print, Invoice) <- function(x, ...) {
-  if (x@paid) cat("Paid\n")
-  cat("Total", x@total, "\n")
+print.invoice <- function(x, ...) {
+  cat("Total", x$total, "\n")
+  if (!x$paid && x$due < Sys.Date()) cat("Overdue\n")
   invisible(x)
 }
 ```
 
 ```text
-invoice.R:1:31  S7::method(print, Invoice)
-  Cognitive complexity 1  (5 lines, depth 1)
-  2 | if (x@paid) cat("Paid\n")
+invoice.R:1:18  print.invoice
+  Cognitive complexity 2  (5 lines, depth 1)
+  3 | if (!x$paid && x$due < Sys.Date()) cat("Overdue\n")
     | ^^ +1  if
+    |             ^^ +1  &&
 ```
 
-Each of these three methods scores **1** in knalr for the check on
-payment status and **2** in jarl. knalr also recognises
-`registerS3method()`.
-S7 validators and constructors written as functions get their own
-scores. The [class examples](../tests/fixtures/methods.R) include
-a method that takes two classes.
+jarl scores both versions **3**. knalr's score drops because the
+date check is no longer nested. knalr also recognises methods
+registered with `registerS3method()`.
+
+### S4
+
+A survey summary groups ratings into three categories. The report
+names both the generic (`summary`) and the class (`Survey`).
+
+```r
+setClass("Survey", slots = c(score = "numeric"))
+
+setMethod("summary", "Survey", function(object, ...) {
+  score <- object@score
+  status <- ifelse(
+    is.na(score), "Missing",
+    ifelse(score >= 7, "Satisfied", "Other")
+  )
+  table(status)
+})
+```
+
+```text
+survey.R:3:32  setMethod("summary", "Survey")
+  Cognitive complexity 3  (8 lines, depth 2)
+  5 | status <- ifelse(
+    |           ^^^^^^ +1  ifelse
+    | …
+  7 |   ifelse(score >= 7, "Satisfied", "Other")
+    |   ^^^^^^ +2  ifelse inside ifelse at 5:13
+```
+
+jarl scores the method **0**. knalr picks up the choice inside the
+second `ifelse()`. A [flat `case_when()`](#case_when) would let the
+three categories sit side by side.
+
+### S7
+
+The validator checks that the dates form a valid range. The
+`format()` method returns a single date when the two dates match.
+
+```r
+DateRange <- S7::new_class(
+  "DateRange",
+  properties = list(start = S7::class_Date, end = S7::class_Date),
+  validator = function(self) {
+    if (length(self@start) != 1L || length(self@end) != 1L) {
+      return("Supply one start date and one end date")
+    }
+    if (is.na(self@start) || is.na(self@end)) return("Missing date")
+    if (self@start > self@end) "Start cannot be after end"
+  }
+)
+
+S7::method(format, DateRange) <- function(x, ...) {
+  if (x@start == x@end) return(format(x@start))
+  paste(format(x@start), "to", format(x@end))
+}
+```
+
+```text
+dates.R:4:15  "DateRange" validator
+  Cognitive complexity 5  (7 lines, depth 1)
+  5 | if (length(self@start) != 1L || length(self@end) != 1L) {
+    | ^^ +1  if
+    |                              ^^ +1  ||
+    | …
+  8 | if (is.na(self@start) || is.na(self@end)) return("Missing date")
+    | ^^ +1  if
+    |                       ^^ +1  ||
+  9 | if (self@start > self@end) "Start cannot be after end"
+    | ^^ +1  if
+
+dates.R:13:34  S7::method(format, DateRange)
+  Cognitive complexity 1  (4 lines, depth 1)
+  14 | if (x@start == x@end) return(format(x@start))
+     | ^^ +1  if
+```
+
+jarl scores the validator **8** and the method **3**. The two early
+returns in the validator add paths in jarl. In knalr, each check
+stays at the same depth and the returns add nothing.
+
+knalr also recognises S7 constructors and
+[methods that take two classes](../tests/fixtures/methods.R).
 
 ### R6
 
+The cart checks prices in `add()` and applies a shipping fee in
+`total()`. Each method has its own score in both tools.
+
 ```r
 Cart <- R6::R6Class("Cart", public = list(
-  items = numeric(),
+  prices = numeric(),
   add = function(price) {
-    if (price < 0) stop("Negative price")
-    self$items <- c(self$items, price)
+    if (!is.finite(price) || price < 0) stop("Invalid price")
+    self$prices <- c(self$prices, price)
+  },
+  total = function() {
+    amount <- sum(self$prices)
+    if (amount > 0 && amount < 50) amount <- amount + 4.95
+    amount
   }
 ))
 ```
 
 ```text
 cart.R:3:9  add
-  Cognitive complexity 1  (4 lines, depth 1)
-  4 | if (price < 0) stop("Negative price")
+  Cognitive complexity 2  (4 lines, depth 1)
+  4 | if (!is.finite(price) || price < 0) stop("Invalid price")
     | ^^ +1  if
+    |                       ^^ +1  ||
+
+cart.R:7:11  total
+  Cognitive complexity 2  (5 lines, depth 1)
+  9 | if (amount > 0 && amount < 50) amount <- amount + 4.95
+    | ^^ +1  if
+    |                ^^ +1  &&
 ```
 
-The negative-price check belongs to `add()`. The method scores **1**
-in knalr and **2** in jarl.
+jarl scores both methods **3**. In each method, knalr counts the
+`if` and the logical operator separately.
 
 ## Quoted R code and rlang
 
