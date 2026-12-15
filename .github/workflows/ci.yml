@@ -58,22 +58,24 @@ jobs:
         run: Rscript --vanilla .github/test-install.R
       - name: Test the shell installer
         if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          export KNALR_INSTALL_DIR="$RUNNER_TEMP/shell bin"
-          sh install.sh
-          bash install.sh
-          "$KNALR_INSTALL_DIR/knalr" check install.R --fail
-          echo keep > "$KNALR_INSTALL_DIR/knalr"
-          if sh install.sh; then exit 1; fi
-          grep -qx keep "$KNALR_INSTALL_DIR/knalr"
+        run: sh .github/test-install.sh
       - name: Test the PowerShell installer
         if: runner.os == 'Windows'
         shell: powershell
         run: |
           $env:KNALR_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'shell bin'
+          $before = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $env:KNALR_NO_MODIFY_PATH = '1'
+          & ./install.ps1
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -ne $before) { throw 'Opt-out ignored' }
+          Remove-Item Env:KNALR_NO_MODIFY_PATH
           & ./install.ps1
           & ./install.ps1
+          $saved = [Environment]::GetEnvironmentVariable('Path', 'User')
+          foreach ($value in @($env:Path, $saved)) {
+            $entries = @($value -split ';' | Where-Object { $_ -eq $env:KNALR_INSTALL_DIR })
+            if ($entries.Count -ne 1) { throw 'Expected a single knalr PATH entry' }
+          }
           knalr check install.R --fail
           if ($LASTEXITCODE -ne 0) { throw 'knalr check failed' }
           $exe = Join-Path $env:KNALR_INSTALL_DIR 'knalr.exe'

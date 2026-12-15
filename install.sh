@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the released knalr executable without changing shell startup files.
+# Install the released knalr executable and set up PATH for the current user.
 (
     set -eu
     version=0.4.0
@@ -27,7 +27,9 @@
     }
 
     bin=${KNALR_INSTALL_DIR:-"$HOME/.local/bin"}
+    case "$bin" in /*) ;; *) bin="$PWD/$bin" ;; esac
     mkdir -p "$bin"
+    bin=$(CDPATH= cd -- "$bin" && pwd -P)
     exe="$bin/knalr"
     if [ -e "$exe" ] || [ -L "$exe" ]; then
         if [ ! -f "$exe" ] || [ -L "$exe" ] || [ "$(checksum "$exe" | cut -d ' ' -f1)" != "$expected" ]; then
@@ -52,11 +54,55 @@
         ln "$tmp" "$exe"
     fi
 
-    echo "Installed in $bin"
-    if [ "$(command -v knalr || true)" != "$exe" ]; then
-        echo "Add $bin to PATH to use knalr in your terminal."
-        if [ "$bin" = "$HOME/.local/bin" ]; then
-            echo 'For this shell, run export PATH="$HOME/.local/bin:$PATH"'
+    printf 'Installed in %s\n' "$bin"
+    case ":$PATH:" in
+        *":$bin:"*) exit 0 ;;
+    esac
+
+    # A piped installer cannot change its parent shell. Print a command
+    # for that shell and save the same directory for future sessions.
+    case "$bin" in
+        *:*|*'
+'*) echo 'Choose an install directory without colons or newlines.' >&2; exit 0 ;;
+    esac
+    quoted=$(printf '%s' "$bin" | sed "s/'/'\\\\''/g")
+    line="case \":\${PATH-}:\" in *':$quoted:'*) ;; *) export PATH=\"\${PATH:+\$PATH:}\"'$quoted' ;; esac"
+    printf 'For this terminal, run: export PATH="$PATH":%s\n' "'$quoted'"
+    if [ "${KNALR_NO_MODIFY_PATH:-}" = 1 ]; then exit 0; fi
+
+    add_path() {
+        file=$1
+        case "$file" in /*) ;; *) return 1 ;; esac
+        if [ -L "$file" ] || { [ -e "$file" ] && [ ! -f "$file" ]; }; then
+            return 1
         fi
+        if [ -f "$file" ]; then
+            [ -r "$file" ] || return 1
+            if grep -Fqx "$line" "$file"; then return 0; fi
+        fi
+        printf '\n# knalr\n%s\n' "$line" >> "$file" || return 1
+        printf 'Added knalr to %s for new terminals.\n' "$file"
+    }
+
+    setup_path() {
+        shell=${SHELL:-}
+        [ -n "${HOME:-}" ] || return 1
+        case "${shell##*/}" in
+            zsh) add_path "${ZDOTDIR:-$HOME}/.zshrc" ;;
+            bash)
+                add_path "$HOME/.bashrc" || return 1
+                for profile in .bash_profile .bash_login .profile; do
+                    if [ -f "$HOME/$profile" ]; then
+                        add_path "$HOME/$profile"
+                        return
+                    fi
+                done
+                add_path "$HOME/.profile" ;;
+            sh|dash) add_path "$HOME/.profile" ;;
+            *) return 1 ;;
+        esac
+    }
+    if ! setup_path; then
+        printf 'For future terminals, add %s to PATH in your shell startup file.\n' "$bin" >&2
     fi
 )

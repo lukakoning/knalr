@@ -33,8 +33,44 @@
     & $exe --version
     if ($LASTEXITCODE -ne 0) { throw "Could not run $exe." }
     Write-Output "Installed in $bin"
-    if (($env:Path -split ';')[0] -ne $bin) {
+    if ($bin.Contains(';')) {
+        Write-Warning 'Windows PATH entries cannot contain semicolons. Choose a different KNALR_INSTALL_DIR.'
+        return
+    }
+    $dirs = $env:Path -split ';' | ForEach-Object { $_.Trim().Trim('"').TrimEnd('\') }
+    if ($dirs -notcontains $bin.TrimEnd('\')) {
         $env:Path = "$bin;$env:Path"
-        Write-Output "To use knalr in future sessions, add $bin to your user PATH."
+    }
+    if ($env:KNALR_NO_MODIFY_PATH -eq '1') { return }
+
+    # Also embedded in install.R so either installer can run on its own.
+    function Add-KnalrUserPath($bin) {
+        $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+        try {
+            $old = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+            $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+            $paths = $machine + ';' + [Environment]::ExpandEnvironmentVariables($old)
+            foreach ($dir in $paths -split ';') {
+                if ($dir.Trim().Trim('"').TrimEnd('\') -eq $bin.TrimEnd('\')) { return }
+            }
+
+            $next = if ($old) { $old.TrimEnd(';') + ';' + $bin } else { $bin }
+            if ($old -and $key.GetValueKind('Path') -eq 'ExpandString') {
+                # Keep references such as %USERPROFILE% intact.
+                $key.SetValue('Path', $next, 'ExpandString')
+                Write-Output 'Added knalr to your user PATH. Sign out and back in if restarting your terminal is not enough.'
+            } else {
+                [Environment]::SetEnvironmentVariable('Path', $next, 'User')
+                Write-Output 'Added knalr to your user PATH. Restart your terminal or editor to pick up the change.'
+            }
+        } finally {
+            $key.Dispose()
+        }
+    }
+
+    try {
+        Add-KnalrUserPath $bin
+    } catch {
+        Write-Warning "Could not update your user PATH. Add $bin manually for future sessions."
     }
 }

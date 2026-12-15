@@ -40,6 +40,89 @@
     if (!file.rename(temp, exe)) stop("Could not install knalr at ", exe)
   }
 
+  persist_windows <- function(bin) {
+    # Keep the PowerShell helper in sync with install.ps1. The path is data,
+    # never part of the command, even when it contains spaces or quotes.
+    script <- r"---(
+function Add-KnalrUserPath($bin) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    try {
+        $old = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+        $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        $paths = $machine + ';' + [Environment]::ExpandEnvironmentVariables($old)
+        foreach ($dir in $paths -split ';') {
+            if ($dir.Trim().Trim('"').TrimEnd('\') -eq $bin.TrimEnd('\')) { return }
+        }
+
+        $next = if ($old) { $old.TrimEnd(';') + ';' + $bin } else { $bin }
+        if ($old -and $key.GetValueKind('Path') -eq 'ExpandString') {
+            # Keep references such as %USERPROFILE% intact.
+            $key.SetValue('Path', $next, 'ExpandString')
+            Write-Output 'Added knalr to your user PATH. Sign out and back in if restarting your terminal is not enough.'
+        } else {
+            [Environment]::SetEnvironmentVariable('Path', $next, 'User')
+            Write-Output 'Added knalr to your user PATH. Restart your terminal or editor to pick up the change.'
+        }
+    } finally {
+        $key.Dispose()
+    }
+}
+)---"
+    shell <- file.path(Sys.getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    old <- Sys.getenv("KNALR_INSTALL_DIR", unset = NA_character_)
+    on.exit({
+      if (is.na(old)) Sys.unsetenv("KNALR_INSTALL_DIR") else Sys.setenv(KNALR_INSTALL_DIR = old)
+    })
+    Sys.setenv(KNALR_INSTALL_DIR = bin)
+    command <- c("& {", "$ErrorActionPreference = 'Stop'", script,
+                 "Add-KnalrUserPath $env:KNALR_INSTALL_DIR", "}", "")
+    out <- suppressWarnings(system2(
+      shell, c("-NoProfile", "-NonInteractive", "-Command", "-"),
+      input = command, stdout = TRUE, stderr = TRUE
+    ))
+    if (!is.null(attr(out, "status"))) stop("PowerShell could not update PATH.")
+    if (length(out)) message(paste(out, collapse = "\n"))
+  }
+
+  persist_r_path <- function(bin) {
+    profile <- path.expand("~/.Renviron")
+    if (nzchar(Sys.getenv("R_ENVIRON_USER")) || nzchar(Sys.readlink(profile), keepNA = FALSE)) {
+      stop("A custom R environment file is in use.")
+    }
+    if (grepl('[\r\n"$\\\\]', bin)) stop("This folder needs manual quoting.")
+    line <- sprintf('PATH="${PATH}:%s"', bin)
+    if (file.exists(profile)) {
+      if (!file_test("-f", profile)) stop("~/.Renviron isn't a regular file.")
+      if (line %in% readLines(profile, warn = FALSE)) return(invisible(NULL))
+    }
+    cat("\n# knalr\n", line, "\n", file = profile, append = TRUE, sep = "")
+    message("Added knalr to ~/.Renviron for future R sessions.")
+  }
+
+  update_path <- function(bin, exe) {
+    if (grepl(.Platform$path.sep, bin, fixed = TRUE)) {
+      message("This folder contains a PATH separator. Choose a different KNALR_INSTALL_DIR.")
+      return(invisible(NULL))
+    }
+    current <- normalizePath(Sys.which("knalr")[[1]], mustWork = FALSE)
+    available <- identical(current, normalizePath(exe))
+    if (!available) {
+      dirs <- strsplit(Sys.getenv("PATH"), .Platform$path.sep, fixed = TRUE)[[1]]
+      Sys.setenv(PATH = paste(c(bin, dirs[dirs != bin]), collapse = .Platform$path.sep))
+      message("Added knalr to this R session.")
+    }
+    if (Sys.getenv("KNALR_NO_MODIFY_PATH") == "1") return(invisible(NULL))
+    tryCatch({
+      if (windows) {
+        persist_windows(bin)
+      } else if (!available) {
+        persist_r_path(bin)
+      }
+    }, error = function(e) {
+      message(conditionMessage(e), "\nFor future sessions, add this folder to PATH:\n", bin)
+    })
+  }
+
   windows <- .Platform$OS.type == "windows"
   default <- if (windows) {
     file.path(Sys.getenv("LOCALAPPDATA", path.expand("~")), "knalr", "bin")
@@ -54,11 +137,9 @@
   install_binary(exe, checksums[[asset]])
   if (!windows && !Sys.chmod(exe, "0755")) stop("Could not make ", exe, " executable.")
 
-  current <- normalizePath(Sys.which("knalr")[[1]], mustWork = FALSE)
-  if (!identical(current, normalizePath(exe))) {
-    Sys.setenv(PATH = paste(bin, Sys.getenv("PATH"), sep = .Platform$path.sep))
-    message("Added to this R session. For future sessions and terminals, put this folder first on PATH:\n", bin)
-  }
-  message("knalr ", version, " is ready. Try system2(\"knalr\", \"check\")")
+  output <- system2(exe, "--version", stdout = TRUE)
+  if (!identical(output, paste("knalr", version))) stop("Could not run ", exe)
+  update_path(bin, exe)
+  message("Installed knalr ", version, " in ", bin)
   invisible(exe)
 })()
