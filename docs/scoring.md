@@ -52,8 +52,8 @@ price.R:1:15  mean_price
     |     ^^ +3  if inside if at 3:5
 ```
 
-In the report, `+3` is the cost of the third `if`. The `4:5` points
-to the enclosing `if` on line 4, column 5.
+The `+3` marks the cost of the third `if`. The `4:5` points to the
+enclosing `if` on line 4, column 5.
 
 Removing missing prices first leaves just one empty case to handle.
 The two remaining checks can then sit side by side.
@@ -284,25 +284,49 @@ edit.R:1:13  can_edit
     |                             ^^ +1  ||
 ```
 
-jarl counts each operator and drops **from 9 to 4**. The rewrite
-assumes single `TRUE` or `FALSE` values. An `if` condition of `NA`
-raises an error, while a logical expression can return `NA`.
+jarl counts each operator. Its score drops **from 9 to 4**.
+The rewrite assumes single `TRUE` or `FALSE` values. An `if`
+condition of `NA` raises an error, while a logical expression
+can return `NA`.
 
 ### Vectorised conditions with `&` and `|`
 
-With `&` alone, every condition has to hold. With `|` alone, any
-one will do. knalr counts sequences only when an expression mixes
-the two, because that's when grouping matters.
+Seniors and students qualify for a discount at different income
+levels. The grouping determines which income limit applies.
 
-| Condition | knalr |
-| --- | ---: |
-| `paid & shipped & insured` | 0 |
-| `shipped \| collected` | 0 |
-| `paid & (shipped \| collected)` | 2 |
-| `(paid & shipped) \| (prepaid & collected)` | 3 |
+```r
+eligible <- function(age, income, student) {
+  (age >= 65 & income < 30000) | (student & income < 15000)
+}
+```
 
-In the third row, removing the parentheses would let an unpaid
-order through if it had been collected.
+```text
+eligibility.R:1:13  eligible
+  Cognitive complexity 3  (3 lines, depth 0)
+  2 | (age >= 65 & income < 30000) | (student & income < 15000)
+    |            ^ +1  &
+    |                              ^ +1  |
+    |                                         ^ +1  &
+```
+
+Naming the two groups makes each rule readable on its own.
+
+```r
+eligible <- function(age, income, student) {
+  eligible_senior <- age >= 65 & income < 30000
+  eligible_student <- student & income < 15000
+  eligible_senior | eligible_student
+}
+```
+
+```text
+eligibility.R:1:13  eligible
+  Cognitive complexity 0  (5 lines, depth 0)
+```
+
+jarl scores both versions **0**. knalr counts runs of `&` and `|`
+only when an expression mixes the two. The rewrite keeps the same
+conditions but separates the two income checks.
 
 ### Row filters in dplyr and data.table
 
@@ -324,7 +348,8 @@ orders.R:1:16  paid_orders
 ```
 
 The same filter in data.table uses an explicit `&`. Counting the
-selected orders by store adds nothing.
+selected orders by store adds nothing. Joins, `by`, `:=` and `.SD`
+have no cost of their own.
 
 ```r
 by_store <- function(orders) {
@@ -341,7 +366,9 @@ orders.R:1:13  by_store
 ```
 
 jarl scores both **0**. In either version the important detail is
-that `paid` applies to both shipped and collected orders.
+that `paid` applies to both shipped and collected orders. Without
+the parentheses in data.table, an unpaid order would pass if it had
+been collected.
 
 ### `when_all()`, `when_any()` and `filter_out()`
 
@@ -903,7 +930,7 @@ separate tests don't add up to one high score for the file.
 ### `describe()` and `it()`
 
 The development version also separates a group of tests from the
-individual tests inside it.
+individual tests inside it. jarl scores both blocks **0**.
 
 ```r
 describe("import", {
@@ -990,26 +1017,30 @@ and `limits`.
 
 ## Default arguments and nested functions
 
-The body of `format_price()` is a single call to `formatC()`.
-The choice of decimal places is in the default for `digits`.
+The outer function sets the currency symbol. The function it returns
+chooses how many decimal places to show when `digits` is omitted.
 
 ```r
-format_price <- function(x, digits = if (is.integer(x)) 0 else 2) {
-  formatC(x, format = "f", digits = digits)
+price_formatter <- function(symbol) {
+  function(x, digits = if (is.integer(x)) 0 else 2) {
+    paste0(symbol, formatC(x, format = "f", digits = digits))
+  }
 }
 ```
 
 ```text
-prices.R:1:17  format_price
+prices.R:1:20  price_formatter
+  Cognitive complexity 0  (5 lines, depth 0)
+prices.R:2:3  <anonymous> in price_formatter (line 1)
   Cognitive complexity 2  (3 lines, depth 1)
-  1 | format_price <- function(x, digits = if (is.integer(x)) 0 else 2) {
-    |                                      ^^ +1  if
-    |                                                           ^^^^ +1  else
+  2 | function(x, digits = if (is.integer(x)) 0 else 2) {
+    |                      ^^ +1  if
+    |                                           ^^^^ +1  else
 ```
 
-jarl scores this **0**. knalr includes decisions in default arguments.
-A function defined inside another function gets its own score,
-even inside a loop or as a default argument.
+jarl scores both functions **0**. knalr counts the default argument
+in the inner function, where it's used. A nested function starts
+at zero, even inside a loop or as a default argument.
 
 ## S3, S4, S7 and R6 methods
 
