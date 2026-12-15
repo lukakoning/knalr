@@ -469,51 +469,105 @@ and scripts.
 
 ### `ifelse()`, `if_else()` and `fifelse()`
 
-The rule for “On time” sits inside two calls. knalr treats a choice
-inside a result as nested, whether it's written with `ifelse()`,
-`dplyr::if_else()` or `data.table::fifelse()`.
+An order past its due date is “Overdue” if it's still in transit
+and “Late” if it has arrived. Here `due` and `delivered` are dates.
+A missing delivery date means the order hasn't arrived.
 
 ```r
-delivery_status <- function(days) {
-  dplyr::if_else(
-    is.na(days), "Pending",
-    dplyr::if_else(days > 0, "Late", "On time")
+library(dplyr)
+
+delivery_status <- function(orders, today = Sys.Date()) {
+  orders |> mutate(
+    days_late = if_else(
+      cancelled, NA_integer_,
+      pmax(as.integer(if_else(is.na(delivered), today, delivered) - due), 0L)
+    ),
+    status = if_else(
+      cancelled, "Cancelled",
+      if_else(
+        is.na(due), "No due date",
+        if_else(
+          is.na(delivered),
+          if_else(days_late > 0, "Overdue", "In transit"),
+          if_else(days_late > 0, "Late", "On time")
+        )
+      )
+    )
   )
 }
 ```
 
 ```text
-delivery.R:1:20  delivery_status
-  Cognitive complexity 3  (6 lines, depth 2)
-  2 | dplyr::if_else(
-    |        ^^^^^^^ +1  if_else
-    | …
-  4 |   dplyr::if_else(days > 0, "Late", "On time")
-    |          ^^^^^^^ +2  if_else inside if_else at 2:10
+delivery.R:3:20  delivery_status
+  Cognitive complexity 17 exceeds the limit of 15  (19 lines, depth 4)
+   5 | days_late = if_else(
+     |             ^^^^^^^ +1  if_else
+     | …
+   7 |   pmax(as.integer(if_else(is.na(delivered), today, delivered) - due), 0L)
+     |                   ^^^^^^^ +2  if_else inside if_else at 5:17
+     | …
+   9 | status = if_else(
+     |          ^^^^^^^ +1  if_else
+     | …
+  11 |   if_else(
+     |   ^^^^^^^ +2  if_else inside if_else at 9:14
+     | …
+  13 |     if_else(
+     |     ^^^^^^^ +3  if_else inside if_else at 11:7
+     | …
+  15 |       if_else(days_late > 0, "Overdue", "In transit"),
+     |       ^^^^^^^ +4  if_else inside if_else at 13:9
+  16 |       if_else(days_late > 0, "Late", "On time")
+     |       ^^^^^^^ +4  if_else inside if_else at 13:9
+  Tip  Try a flat case_when() or a lookup table. Check missing values and result types.
 ```
+
+knalr flags `delivery_status()` at **17**. The two checks on
+`days_late` cost 4 points each because they're three levels deep.
+jarl scores the function **0**. knalr treats nested `ifelse()` and
+`data.table::fifelse()` calls the same way as `dplyr::if_else()`.
 
 ### `case_when()`
 
-In a flat `case_when()`, the three outcomes line up with their
-conditions. The first row keeps missing dates out of “On time”.
+`coalesce()` uses today's date for orders still in transit.
+`case_when()` lists the possible outcomes in order. The first
+rule preserves the missing result when `cancelled` is unknown.
 
 ```r
-delivery_status <- function(days) {
-  dplyr::case_when(
-    is.na(days) ~ "Pending",
-    days > 0 ~ "Late",
-    .default = "On time"
+library(dplyr)
+
+delivery_status <- function(orders, today = Sys.Date()) {
+  orders |> mutate(
+    days_late = if_else(
+      cancelled, NA_integer_,
+      pmax(as.integer(coalesce(delivered, today) - due), 0L)
+    ),
+    status = case_when(
+      is.na(cancelled) ~ NA_character_,
+      cancelled ~ "Cancelled",
+      is.na(due) ~ "No due date",
+      is.na(delivered) & days_late > 0 ~ "Overdue",
+      is.na(delivered) ~ "In transit",
+      days_late > 0 ~ "Late",
+      .default = "On time"
+    )
   )
 }
 ```
 
 ```text
-delivery.R:1:20  delivery_status
-  Cognitive complexity 0  (7 lines, depth 0)
+delivery.R:3:20  delivery_status
+  Cognitive complexity 1  (17 lines, depth 1)
+  5 | days_late = if_else(
+    |             ^^^^^^^ +1  if_else
 ```
 
-Replacing nested `if_else()` calls with a flat `case_when()` brings
-knalr's score **from 3 to 0**. jarl scores both versions **0**.
+knalr's score drops **from 17 to 1**. The only remaining point is
+the check that leaves `days_late` blank for cancelled orders.
+jarl scores both versions **0**.
+
+The order of the rules matters. An overdue order also matches
+`is.na(delivered)`, so “Overdue” has to come before “In transit”.
 
 ### Nested `case_when()` calls
 
@@ -644,53 +698,64 @@ aliases or functions created at runtime.
 
 ## Callbacks
 
-A callback is a function passed to another function. Here
-`return(NULL)` skips one missing file. The other files still get read.
+A callback is a function passed to another function. Here `sites`
+is a list of data frames, one per site. The callback estimates the
+daily change in score for each site with at least three complete
+observations spanning two or more days.
 
 ```r
-read_files <- function(paths) {
-  lapply(paths, \(path) {
-    if (!file.exists(path)) return(NULL)
-    read.csv(path)
+site_slopes <- function(sites) {
+  lapply(sites, \(x) {
+    rows <- x[complete.cases(x$day, x$score), ]
+    if (nrow(rows) < 3) return(NA_real_)
+    if (length(unique(rows$day)) < 2) return(NA_real_)
+    unname(coef(lm(score ~ day, data = rows))["day"])
   })
 }
 ```
 
 ```text
-files.R:1:15  read_files
-  Cognitive complexity 0  (6 lines, depth 0)
-files.R:2:17  lapply callback in read_files (line 1)
-  Cognitive complexity 1  (4 lines, depth 1)
-  3 | if (!file.exists(path)) return(NULL)
+slopes.R:1:16  site_slopes
+  Cognitive complexity 0  (8 lines, depth 0)
+slopes.R:2:17  lapply callback in site_slopes (line 1)
+  Cognitive complexity 2  (6 lines, depth 1)
+  4 | if (nrow(rows) < 3) return(NA_real_)
+    | ^^ +1  if
+  5 | if (length(unique(rows$day)) < 2) return(NA_real_)
     | ^^ +1  if
 ```
 
 ### Formula callbacks in purrr
 
-The same check can be written as a formula in `purrr::map()`.
+The same calculation can be written as a formula in `purrr::map()`.
+Each early return still skips just one site.
 
 ```r
-read_files <- function(paths) {
-  purrr::map(paths, ~ {
-    if (!file.exists(.x)) return(NULL)
-    read.csv(.x)
+site_slopes <- function(sites) {
+  purrr::map(sites, ~ {
+    rows <- .x[complete.cases(.x$day, .x$score), ]
+    if (nrow(rows) < 3) return(NA_real_)
+    if (length(unique(rows$day)) < 2) return(NA_real_)
+    unname(coef(lm(score ~ day, data = rows))["day"])
   })
 }
 ```
 
 ```text
-files.R:1:15  read_files
-  Cognitive complexity 0  (6 lines, depth 0)
-files.R:2:21  purrr::map callback in read_files (line 1)
-  Cognitive complexity 1  (4 lines, depth 1)
-  3 | if (!file.exists(.x)) return(NULL)
+slopes.R:1:16  site_slopes
+  Cognitive complexity 0  (8 lines, depth 0)
+slopes.R:2:21  purrr::map callback in site_slopes (line 1)
+  Cognitive complexity 2  (6 lines, depth 1)
+  4 | if (nrow(rows) < 3) return(NA_real_)
+    | ^^ +1  if
+  5 | if (length(unique(rows$day)) < 2) return(NA_real_)
     | ^^ +1  if
 ```
 
-In both versions, knalr scores `read_files()` **0** and the callback
-**1**. The check still affects just one file. With the formula,
-jarl's score for `read_files()` goes **from 0 to 3** and the
-callback's score goes **from 3 to 0**.
+knalr scores `site_slopes()` **0** and the callback **2** in both
+versions. In jarl, switching to the formula takes `site_slopes()`
+**from 0 to 5** and the callback **from 5 to 0**. The points move
+to the outer function even though the same checks run per site.
 
 This applies to purrr's map and walk functions, including `map_if()`
 and `map_at()`, as well as `modify()`, `modify_if()`, `modify_at()`,
