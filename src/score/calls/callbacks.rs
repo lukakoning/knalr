@@ -18,6 +18,7 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
     // List formals up to and including the deferred argument.
     Some(match (package, name) {
         ("" | "testthat", "test_that") => Block(&["desc", "code"]),
+        ("" | "testthat", "describe" | "it") => Block(&["description", "code"]),
         ("" | "shiny", "observe" | "reactive") => Block(&["x"]),
         ("" | "shiny", "observeEvent") => Block(&["eventExpr", "handlerExpr"]),
         ("" | "shiny", "eventReactive") => Block(&["eventExpr", "valueExpr"]),
@@ -93,9 +94,9 @@ fn output_target(call: &RCall) -> Option<String> {
     Some(methods::compact(&target))
 }
 
-fn block_name(call: &RCall, name: &str, args: &[Argument]) -> String {
-    if name == "test_that"
-        && let Some(i) = parameter(args, &["desc"], 0)
+fn block_name(call: &RCall, name: &str, formals: Formals, args: &[Argument]) -> Option<String> {
+    if formals.last() == Some(&"code")
+        && let Some(i) = parameter(args, formals, 0)
         && let Some(Expr::AnyRValue(value)) = &args[i].value
         && let Some(desc) = value.as_r_string_value()
     {
@@ -105,14 +106,19 @@ fn block_name(call: &RCall, name: &str, args: &[Argument]) -> String {
             .text_trimmed()
             .to_string()
             .replace(char::is_control, " ");
-        return format!("test_that({text})");
+        return Some(format!("{name}({text})"));
+    }
+    // describe(data, ...) is also a common statistical summary. Require
+    // a literal description for the short testthat names.
+    if matches!(name, "describe" | "it") {
+        return None;
     }
     if name.starts_with("render")
         && let Some(target) = output_target(call)
     {
-        return format!("{target} <{name}>");
+        return Some(format!("{target} <{name}>"));
     }
-    format!("<{name}>")
+    Some(format!("<{name}>"))
 }
 
 impl Walker<'_> {
@@ -124,23 +130,28 @@ impl Walker<'_> {
         name: &str,
         callback: Callback,
     ) -> SyntaxResult<()> {
-        let args = arguments(&call, pipe)?;
-        let (formals, label) = match callback {
-            Callback::Block(f) => (f, Some(block_name(&call, name, &args))),
-            Callback::Formula(f) => (f, None),
-            Callback::NamedFormulas(names) => {
-                for arg in args {
-                    let Some(value) = arg.value else { continue };
-                    if arg.name.as_deref().is_some_and(|n| names.contains(&n)) {
-                        self.formula(value, ctx)?;
-                    } else {
-                        self.push(value, ctx);
-                    }
+        let mut args = arguments(&call, pipe)?;
+        let (formals, named): (Formals, Formals) = match callback {
+            Callback::Formula(f) => (f, &[]),
+            Callback::NamedFormulas(names) => (&[], names),
+            Callback::Block(formals) => {
+                if let Some(i) = parameter(&args, formals, formals.len() - 1)
+                    && let Some(label) = block_name(&call, name, formals, &args)
+                    && let Some(body) = args[i].value.take()
+                {
+                    let child = self.begin_region(call.syntax(), label, ctx);
+                    self.push(body, child);
+                }
+                for value in args.into_iter().filter_map(|arg| arg.value) {
+                    self.push(value, ctx);
                 }
                 return Ok(());
             }
         };
-        let slot = parameter(&args, formals, formals.len() - 1);
+        let slot = formals
+            .len()
+            .checked_sub(1)
+            .and_then(|last| parameter(&args, formals, last));
         // The predicate, transformation and named fallback can each be functions.
         let conditional = matches!(formals, [".x", ".p", ".f"]);
         let predicate = conditional.then(|| parameter(&args, formals, 1)).flatten();
@@ -149,11 +160,9 @@ impl Walker<'_> {
                 continue;
             };
             let fallback = conditional && arg.name.as_deref() == Some(".else");
-            if Some(i) != slot && Some(i) != predicate && !fallback {
+            let named_callback = arg.name.as_deref().is_some_and(|n| named.contains(&n));
+            if Some(i) != slot && Some(i) != predicate && !fallback && !named_callback {
                 self.push(value, ctx);
-            } else if let Some(label) = &label {
-                let child = self.begin_region(call.syntax(), label.clone(), ctx);
-                self.push(value, child);
             } else if formals.last() == Some(&".fns")
                 && let Expr::RCall(list) = &value
                 && callee(&list.function()?)?

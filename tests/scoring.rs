@@ -736,3 +736,32 @@ fn group_and_mapper_formulas_reset_only_in_callback_slots() {
         [3]
     );
 }
+
+#[test]
+fn describe_and_it_keep_tests_separate_without_claiming_statistical_summaries() {
+    let source = r#"testthat::describe("validation", {
+        if (x) prepare()
+        it("checks input", { if(y) if(z) fail() })
+        testthat::it(code={ if(a) check() }, description="handles missing")
+        it("pending")
+    })"#;
+    let regions = analyze(source).unwrap();
+    assert_eq!(
+        regions
+            .iter()
+            .map(|r| (r.name.as_str(), r.score))
+            .collect::<Vec<_>>(),
+        [
+            (r#"describe("validation")"#, 1),
+            (r#"it("checks input")"#, 3),
+            (r#"it("handles missing")"#, 1),
+        ]
+    );
+    assert_eq!(regions[1].enclosing, Some(regions[0].at));
+    assert_eq!(scores("function() if(ok) describe(df, if(a) x)"), [3]);
+    assert_eq!(
+        scores("function() if(ok) psych::describe('x', if(a) y)"),
+        [3]
+    );
+    assert_eq!(scores("function(it) if(ok) it('name', if(a) y)"), [3]);
+}
