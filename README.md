@@ -72,7 +72,7 @@ that fails when the code exceeds your complexity limit.
 
 Suppose you have a function in `sales.R` that combines monthly CSV files.
 It skips missing files and files without a `store` column, with a warning
-in either case. You ask a coding agent to add an optional `stores` argument
+in either case. You've asked a coding agent to add an optional `stores` argument
 so you can import sales for a selection of stores.
 
 ```r
