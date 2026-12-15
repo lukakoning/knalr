@@ -323,3 +323,63 @@ fn chunks_preserve_quoted_columns_and_do_not_complete_one_anothers_syntax() {
         assert_eq!(json["files_scored"], 0);
     }
 }
+
+#[test]
+fn project_settings_apply_to_files_directories_and_overrides() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("pkg/R/generated")).unwrap();
+    fs::write(root.join("knalr.toml"), "max-complexity = 50").unwrap();
+    fs::write(
+        root.join("pkg/knalr.toml"),
+        "max-complexity = 1\nexclude = ['R/generated/', '*.qmd']",
+    )
+    .unwrap();
+    fs::write(
+        root.join("pkg/R/score.R"),
+        "f <- function(x) if (x) if (y) 1",
+    )
+    .unwrap();
+    fs::write(root.join("pkg/R/generated/broken.R"), "invalid(").unwrap();
+    fs::write(
+        root.join("pkg/R/draft.qmd"),
+        "\x60\x60\x60{r}\ninvalid(\n\x60\x60\x60",
+    )
+    .unwrap();
+    for target in ["pkg", "pkg/R", "pkg/R/score.R"] {
+        let out = run(root, &[target, "--format=json", "--fail"], 1);
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["max_complexity"], 1);
+        assert_eq!(report["files_scored"], 1);
+        assert_eq!(report["above_limit"], 1);
+    }
+    run(root, &["pkg/R", "--max-complexity", "3", "--fail"], 0);
+    run(&root.join("pkg/R"), &["--fail"], 1);
+    fs::create_dir(root.join("pkg/R/.git")).unwrap();
+    run(&root.join("pkg/R"), &["score.R", "--fail"], 0);
+}
+
+#[test]
+fn invalid_policy_is_an_input_error_even_with_an_explicit_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("one.R"), "if (x) 1").unwrap();
+    for text in [
+        "limit = 2",
+        "exclude = ['[']",
+        "exclude = ['!a']",
+        "max-complexity = -1",
+        "exclude = [",
+    ] {
+        fs::write(root.join("knalr.toml"), text).unwrap();
+        let out = run(root, &["--format=json", "--max-complexity=1"], 2);
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["files_scored"], 0);
+        assert!(
+            report["errors"][0]["path"]
+                .as_str()
+                .unwrap()
+                .ends_with("knalr.toml")
+        );
+    }
+}

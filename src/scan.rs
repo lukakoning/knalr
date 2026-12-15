@@ -6,7 +6,10 @@ use ignore::{DirEntry, WalkBuilder};
 use knalr::{AnalysisError, Region, analyze_path, supports};
 use serde::Serialize;
 
-use crate::output;
+use crate::{
+    config::{DEFAULT_LIMIT, Policy},
+    output,
+};
 
 #[derive(Serialize)]
 pub struct Report {
@@ -43,7 +46,21 @@ impl Failure {
     }
 }
 
-pub fn check(paths: &[PathBuf], max_complexity: usize, explain: bool) -> Report {
+pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
+    let policy = match Policy::discover(paths) {
+        Ok(policy) => policy,
+        Err((path, error)) => {
+            return Report {
+                schema_version: output::SCHEMA_VERSION,
+                max_complexity: limit.unwrap_or(DEFAULT_LIMIT),
+                above_limit: 0,
+                files_scored: 0,
+                files: vec![],
+                errors: vec![Failure::new(&path, error)],
+            };
+        }
+    };
+    let max_complexity = limit.or(policy.limit).unwrap_or(DEFAULT_LIMIT);
     let mut errors = Vec::new();
     let mut sources = BTreeMap::new();
     for root in paths {
@@ -78,6 +95,7 @@ pub fn check(paths: &[PathBuf], max_complexity: usize, explain: bool) -> Report 
                 continue;
             }
             match path.canonicalize() {
+                Ok(key) if policy.excludes(&key) => continue,
                 Ok(key) => {
                     sources.entry(key).or_insert_with(|| path.to_owned());
                 }

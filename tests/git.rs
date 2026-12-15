@@ -236,3 +236,62 @@ fn untracked_rmarkdown_and_changed_functions_use_the_same_limit_as_scripts() {
     let same = repo.check(&["--base", "HEAD", "--fail"], 0);
     assert_eq!(same["regressions"], 0);
 }
+
+fn configured(dir: &Path, args: &[&str], code: i32) -> Value {
+    let out = Command::new(env!("CARGO_BIN_EXE_knalr"))
+        .current_dir(dir)
+        .args(["check", "--format=json", "--fail"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[test]
+fn review_uses_committed_policy_and_skips_excluded_blobs_on_both_sides() {
+    let repo = Repo::new(FLAT);
+    repo.write(
+        "knalr.toml",
+        "max-complexity = 1\nexclude = ['R/generated.R']",
+    );
+    repo.write("R/generated.R", "invalid(");
+    repo.commit();
+    repo.write(FILE, NESTED);
+    repo.write("R/generated.R", "still_invalid(");
+    repo.write("knalr.toml", "max-complexity = 500\nexclude = ['R/']");
+    repo.git(&["add", "-A"]);
+    let root = repo.0.path();
+    for args in [&["--staged"][..], &["--base=HEAD"][..]] {
+        let result = configured(root, args, 1);
+        assert_eq!(result["max_complexity"], 1);
+        assert_eq!(result["files_changed"], 1);
+        assert_eq!(result["regressions"], 1);
+    }
+    repo.commit();
+    configured(root, &["--base=HEAD^", "--head=HEAD"], 1);
+    configured(
+        root,
+        &["--base=HEAD^", "--head=HEAD", "--max-complexity=3"],
+        0,
+    );
+}
+
+#[test]
+fn nested_review_reads_the_latest_base_policy_even_if_the_merge_base_is_older() {
+    let repo = Repo::new(FLAT);
+    repo.write(FILE, NESTED);
+    repo.commit();
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    repo.git(&["checkout", "-q", "--detach", "HEAD^"]);
+    repo.write("knalr.toml", "max-complexity = 50");
+    repo.write("R/knalr.toml", "max-complexity = 2");
+    repo.commit();
+    let path = repo.0.path().join("R");
+    let result = configured(&path, &["--base", "HEAD", "--head", &head], 1);
+    assert_eq!(result["max_complexity"], 2);
+    repo.write("R/knalr.toml", "bad = true");
+    repo.commit();
+    let bad = configured(&path, &["--base", "HEAD", "--head", &head], 2);
+    assert!(bad["errors"][0].as_str().unwrap().contains("knalr.toml"));
+}

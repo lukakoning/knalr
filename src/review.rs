@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use knalr::compare::{Change, Kind, Snapshot, compare};
 use serde::Serialize;
 
-use crate::{Format, Options, git, output};
+use crate::{Format, Options, config::DEFAULT_LIMIT, git, output};
 
 #[derive(Serialize)]
 struct Review {
@@ -55,7 +55,10 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
     ExitCode::from(status)
 }
 
-fn review(input: Result<git::Diff, String>, max_complexity: usize) -> Review {
+fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
+    let max_complexity = limit
+        .or_else(|| input.as_ref().ok().and_then(|diff| diff.limit))
+        .unwrap_or(DEFAULT_LIMIT);
     let mut report = Review {
         schema_version: output::SCHEMA_VERSION,
         base: None,

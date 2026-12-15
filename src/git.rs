@@ -5,6 +5,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use crate::config::{self, Policy};
+
 pub enum Request<'a> {
     Staged,
     Worktree(&'a str),
@@ -15,6 +17,7 @@ pub struct Diff {
     pub base: String,
     pub head: String,
     pub files: Vec<File>,
+    pub limit: Option<usize>,
 }
 
 pub struct File {
@@ -66,6 +69,41 @@ fn commit(rev: &str) -> Result<String, String> {
     .map_err(|e| format!("cannot resolve revision {rev:?}: {e}"))
 }
 
+// Read policy from the requested base, even if the diff uses an older
+// merge base. A branch cannot weaken the check reviewing that branch.
+fn base_policy(root: &Path, revision: &str) -> Result<Policy, String> {
+    let prefix = PathBuf::from(line(&["rev-parse", "--show-prefix"])?);
+    let candidates: Vec<_> = prefix
+        .ancestors()
+        .map(|dir| dir.join(config::FILE))
+        .collect();
+    let tree = checked(
+        git()
+            .arg("-C")
+            .arg(root)
+            .args(["ls-tree", "-z", "--full-tree", revision, "--"])
+            .args(&candidates)
+            .output(),
+    )?;
+    let entries = std::str::from_utf8(&tree).map_err(|e| e.to_string())?;
+    for path in candidates {
+        for entry in entries.split_terminator('\0') {
+            let (info, name) = entry.split_once('\t').ok_or("invalid Git tree entry")?;
+            if Path::new(name) != path {
+                continue;
+            }
+            let mut fields = info.split_whitespace();
+            if !matches!(fields.next(), Some("100644" | "100755")) {
+                return Err(format!("{name}: expected a regular configuration file"));
+            }
+            let id = fields.last().ok_or("missing configuration blob")?;
+            let bytes = checked(git().args(["cat-file", "blob", id]).output())?;
+            return Policy::parse(&path, &bytes).map_err(|e| format!("{name}: {e}"));
+        }
+    }
+    Ok(Policy::default())
+}
+
 pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
     let mut diff = git();
     diff.args([
@@ -79,17 +117,18 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
         "--no-textconv",
         "--ignore-submodules=all",
     ]);
-    let (base, head) = match request {
+    let (base, head, policy_rev) = match request {
         Request::Staged => {
             diff.arg("--cached");
-            (commit("HEAD")?, "index".to_owned())
+            (commit("HEAD")?, "index".to_owned(), None)
         }
-        Request::Worktree(rev) => (commit(rev)?, "worktree".to_owned()),
+        Request::Worktree(rev) => (commit(rev)?, "worktree".to_owned(), None),
         Request::Revisions { base, head } => {
             let head = commit(head)?;
-            let ancestor = line(&["merge-base", &commit(base)?, &head])
+            let policy_rev = commit(base)?;
+            let ancestor = line(&["merge-base", &policy_rev, &head])
                 .map_err(|e| format!("cannot find a merge base, check checkout history: {e}"))?;
-            (ancestor, head)
+            (ancestor, head, Some(policy_rev))
         }
     };
     diff.arg(&base);
@@ -121,6 +160,8 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
         }
     }
     let root = PathBuf::from(line(&["rev-parse", "--show-toplevel"])?);
+    let policy = base_policy(&root, policy_rev.as_deref().unwrap_or(&base))?;
+    edits.retain(|path, _| !policy.excludes(path));
     let ids = edits
         .values()
         .flat_map(|edit| edit.old.iter().chain(&edit.new))
@@ -140,7 +181,12 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
             after,
         });
     }
-    Ok(Diff { base, head, files })
+    Ok(Diff {
+        base,
+        head,
+        files,
+        limit: policy.limit,
+    })
 }
 
 fn r_path(bytes: &[u8]) -> Result<Option<PathBuf>, String> {

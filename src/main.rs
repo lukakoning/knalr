@@ -1,3 +1,4 @@
+mod config;
 mod git;
 mod output;
 mod review;
@@ -29,9 +30,9 @@ struct Options {
     #[arg(default_value = ".")]
     paths: Vec<PathBuf>,
 
-    /// Scores strictly above this value are findings
-    #[arg(long, default_value_t = 15)]
-    max_complexity: usize,
+    /// Flag scores above this limit (overrides knalr.toml, default 15)
+    #[arg(long)]
+    max_complexity: Option<usize>,
 
     /// Show all functions and all contributions in source order
     #[arg(long)]
