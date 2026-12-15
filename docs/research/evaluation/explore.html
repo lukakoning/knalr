@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>knalr · How many functions would you review?</title>
+<title>knalr · How much code would knalr flag?</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:2rem 5%;max-width:980px;background:#faf9f5;color:#182f39;font:16px/1.5 system-ui,sans-serif}
@@ -29,48 +29,48 @@ footer{margin-top:2em;color:#3b5556;font-size:.9em}
 a{color:#11685f}
 @media(max-width:550px){body{padding:1.2em 4%}td,th{font-size:.82em;padding:.4em .2em}td:last-child,th:last-child{display:none}}
 </style>
-<header>KNALR &nbsp; / &nbsp; R SCORING STUDY</header>
-<h1>How many functions would you review?</h1>
-<p>Choose a score limit to compare 30 CRAN packages. Each row covers the package’s R directory, including existing functions and callbacks. Pull request checks would only flag new or increased scores above the limit.</p>
+<header>knalr 0.4.0 · 30 R packages</header>
+<h1>How much code would knalr flag?</h1>
+<p>Choose a limit to see how many functions and callbacks exceed it in each package’s <code>R/</code> folder. A pull request check only flags new or increased scores above the limit.</p>
 <fieldset id="controls"><legend>Flag scores above</legend></fieldset>
 <output id="summary" aria-live="polite"></output>
 <aside id="sample"></aside>
 <table>
-<thead><tr><th>Package</th><th>Functions</th><th>Flagged</th><th>Share</th><th>Share of functions · 0–30%</th></tr></thead>
+<thead><tr><th>Package</th><th>Scored</th><th>Flagged</th><th>Share</th><th>Share of functions · 0–30%</th></tr></thead>
 <tbody></tbody>
 </table>
-<footer>knalr 0.2.0 · December 2026 · Counts include copied helpers. The sample of 30 reviews has six functions from each of five score ranges. One AI reviewer made these judgments. They cannot establish accuracy. <a href="README.md">Findings</a> · <a href="review.csv">Review notes</a> · <a href="by_package.csv">Package counts</a></footer>
+<footer>December 2026 · An AI reviewer read 30 functions, six in each of five score ranges. All 30 have the same scores in knalr 0.2.0 and 0.4.0. <a href="README.md">Findings</a> · <a href="review.csv">Review notes</a> · <a href="by_package_v4.csv">Package counts</a></footer>
 <script>
 const limits = [10, 12, 15, 18, 20, 25];
 const packages = [
   ["MASS",286,38,33,24,19,19,14],
   ["R6",48,4,4,4,4,4,2],
-  ["bslib",460,18,15,6,2,2,1],
-  ["cli",867,32,26,14,9,9,6],
+  ["bslib",463,17,14,6,2,2,1],
+  ["cli",868,32,26,14,9,9,6],
   ["data.table",548,71,63,56,48,46,40],
-  ["dbplyr",1452,17,10,6,4,3,2],
-  ["dplyr",958,20,14,10,5,5,2],
-  ["ggplot2",1821,67,49,31,20,18,13],
+  ["dbplyr",1458,17,10,6,4,3,2],
+  ["dplyr",958,21,14,10,5,5,2],
+  ["ggplot2",1821,70,50,32,21,18,13],
   ["htmltools",341,9,7,5,3,2,1],
-  ["httr2",617,17,8,5,3,3,2],
+  ["httr2",617,17,8,6,4,3,2],
   ["lme4",763,75,62,48,38,33,22],
   ["promises",165,2,2,0,0,0,0],
   ["purrr",309,8,7,4,2,2,1],
   ["readr",293,7,6,2,1,1,1],
-  ["recipes",1132,22,17,10,6,4,2],
-  ["rlang",1407,37,26,17,11,11,7],
+  ["recipes",1136,22,17,10,6,4,2],
+  ["rlang",1412,37,26,18,11,11,7],
   ["rpart",59,15,14,12,10,9,7],
   ["sf",1140,65,55,41,35,32,25],
-  ["shiny",1478,42,36,20,16,13,6],
-  ["shinyWidgets",312,20,12,9,5,5,1],
-  ["shinydashboard",48,5,4,2,1,1,1],
-  ["shinyjs",49,1,1,1,1,0,0],
-  ["shinyvalidate",58,1,1,0,0,0,0],
+  ["shiny",1505,41,36,20,16,13,6],
+  ["shinyWidgets",321,20,12,9,5,5,1],
+  ["shinydashboard",51,5,4,2,1,1,1],
+  ["shinyjs",54,1,1,1,1,0,0],
+  ["shinyvalidate",59,1,1,0,0,0,0],
   ["stringr",193,4,4,3,2,2,1],
-  ["survival",769,166,148,133,123,119,105],
-  ["targets",1978,6,3,1,0,0,0],
-  ["testthat",892,20,15,11,8,5,2],
-  ["tidyr",266,14,11,7,3,1,1],
+  ["survival",769,166,148,133,123,119,106],
+  ["targets",2063,6,3,1,0,0,0],
+  ["testthat",896,21,16,12,8,5,2],
+  ["tidyr",269,14,12,7,3,1,1],
   ["usethis",710,26,20,13,10,9,4],
   ["vctrs",1114,8,7,5,2,1,1]
 ];
@@ -83,11 +83,12 @@ function update(limit) {
   const pct = n => (100*n).toFixed(2) + "%";
   const fmt = n => n.toLocaleString("en-US");
   document.querySelector("#summary").innerHTML =
-    "<strong>" + hits + " of " + fmt(total) + " functions (" + pct(hits/total) + ")</strong> exceed " + limit + ".";
+    "<strong>" + hits + " of " + fmt(total) + " scores (" + pct(hits/total) + ")</strong> exceed " + limit + ".";
   const count = label => reviews.filter(([score, judgment]) => score > limit && label === judgment).length;
   document.querySelector("#sample").textContent =
-    "In the 30 examples inspected, this limit flags " + count("review") + " of the 17 marked for review, " +
-    count("mixed") + " of 7 mixed cases and " + count("leave") + " of 6 the reviewer would leave alone.";
+    "Of the 17 functions an AI reviewer wanted to look at more closely, " + count("review") +
+    " exceed this limit. So do " + count("leave") + " of the 6 the reviewer would leave alone. " +
+    "The reviewer was unsure about 7 others, of which " + count("mixed") + " exceed the limit.";
   document.querySelector("tbody").innerHTML = sorted.map(p => {
     const share = p[idx]/p[1];
     return "<tr><th scope='row'>"+p[0]+"</th><td>"+fmt(p[1])+"</td><td>"+p[idx]+

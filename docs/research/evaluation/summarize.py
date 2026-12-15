@@ -108,10 +108,7 @@ def overlaps(rows):
     return result
 
 
-def summarize(root):
-    all_rows = collect(root)
-    rows = {k: r for k, r in all_rows.items() if k[0].startswith("package/")}
-    files = (root / "paths.txt").read_text(encoding="utf-8").splitlines()
+def package_counts(rows, files):
     counts = Counter(p.split("/")[1] for p in files if p.startswith("package/"))
     summary = []
     for package in sorted(counts):
@@ -119,7 +116,14 @@ def summarize(root):
         counts_by_limit = {f"above_{t}": sum(r["score"] > t for r in group) for t in LIMITS}
         summary.append(dict(package=package, files=counts[package], functions=len(group),
                             **counts_by_limit))
-    write(root / "by_package.csv", summary)
+    return summary
+
+
+def summarize(root):
+    all_rows = collect(root)
+    rows = {k: r for k, r in all_rows.items() if k[0].startswith("package/")}
+    files = (root / "paths.txt").read_text(encoding="utf-8").splitlines()
+    write(root / "by_package.csv", package_counts(rows, files))
     write(root / "overlap.csv", overlaps(rows))
     with (HERE / "review.csv").open(encoding="utf-8") as file:
         labels = list(csv.DictReader(file))
