@@ -69,6 +69,14 @@ def main():
     for name, data in assets.items():
         (dest / name).write_bytes(data)
     (dest / "SHA256SUMS").write_bytes("".join(checksums).encode())
+    notes = dest.parent / f"release-notes-v{args.version}.md"
+    notice = (
+        "> **Experimental** · knalr was developed with AI as an experiment. "
+        "Scoring rules may change between releases.\n\n"
+        if args.version.startswith("0.") else ""
+    )
+    notes.write_text(notice, encoding="utf-8")
+    print(f"Add release notes to {notes}")
     print(f"Prepared {dest} for v{args.version} at {run['head_sha']}")
     print("".join(checksums), end="")
 

@@ -9,13 +9,15 @@ Release the same executables that passed CI.
    actual version. The script accepts only a successful push to main. It
    checks GitHub's archive digests and each executable's SHA-256 checksum
    before writing a fresh directory under `target/`.
-3. Check that the printed commit is the one you intend to release and the
+3. Add the changes to the notes file printed by the script. Keep the
+   experimental notice on all releases before 1.0.0.
+   Check that the printed commit is the one you intend to release and the
    tag is unused. Draft the release with that full commit SHA. For example,
    in a shell that expands wildcards, run
 
    ```sh
    gh release create v0.4.0 target/knalr-0.4.0/* --draft --target COMMIT_SHA \
-     --title "knalr 0.4.0" --notes-file release-notes.md
+     --title "knalr 0.4.0" --notes-file target/release-notes-v0.4.0.md
    ```
 
 4. Verify the draft points to the right commit and contains three binaries

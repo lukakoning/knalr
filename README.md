@@ -1,6 +1,7 @@
 # knalr
 
 [![CI](https://github.com/lukakoning/knalr/actions/workflows/ci.yml/badge.svg)](https://github.com/lukakoning/knalr/actions/workflows/ci.yml)
+![Experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)
 
 knalr is a command-line tool for assessing the cognitive complexity of R
 code. It was inspired by [complexipy](https://github.com/rohaquinlop/complexipy),
@@ -17,6 +18,9 @@ calculates a cognitive complexity score for each function and a separate
 score for the code outside functions in each R file. The report shows
 which parts of your code may be too complex. knalr uses the R parser
 from [Air](https://github.com/posit-dev/air), so it's fast too.
+
+> knalr was developed with AI as an experiment. Scoring rules may change
+> between releases.
 
 ## Installation
 
