@@ -39,7 +39,10 @@ enum Handler {
     Calling,
 }
 
-// Resolve a call once, before checking if a local parameter shadows it.
+pub(super) fn known(name: &str) -> bool {
+    classify("", name).is_some()
+}
+
 fn classify(package: &str, name: &str) -> Option<Role> {
     use Role::*;
     match (package, name) {
@@ -94,14 +97,15 @@ impl Walker<'_> {
         let role = classify(&package, &name);
         // Walking up from every verb to its function is quadratic in the
         // number of steps of a long pipe.
-        let local = ctx.function.map(|i| &self.functions[i]);
-        let shadowed = bare
-            && (same_name || role.is_some())
-            && local.is_some_and(|f| f.parameters.contains(&name));
-        let recursive = bare && same_name && !shadowed && local.is_some_and(|f| f.assigned);
-        if recursive {
+        use super::bindings::Origin;
+        let origin = if bare && (same_name || role.is_some()) {
+            self.lookup(ctx, &name)
+        } else {
+            Origin::Unknown
+        };
+        if origin == Origin::Function(ctx.region) {
             self.add(ctx, token, "recursion", 1);
-        } else if let Some(role) = role.filter(|_| !shadowed) {
+        } else if let Some(role) = role.filter(|_| origin == Origin::Unknown) {
             return match role {
                 Role::Quotation(mode) => self.quotation(call, ctx, pipe, mode, incoming.evaluated),
                 Role::Callback(callback) => self.callback(call, ctx, pipe, &name, callback),
@@ -188,14 +192,14 @@ impl Walker<'_> {
     }
 }
 
-fn unparenthesized(mut value: Expr) -> SyntaxResult<Expr> {
+pub(super) fn unparenthesized(mut value: Expr) -> SyntaxResult<Expr> {
     while let Expr::RParenthesizedExpression(group) = value {
         value = group.body()?;
     }
     Ok(value)
 }
 
-fn callee(expr: &Expr) -> SyntaxResult<Option<(String, String)>> {
+pub(super) fn callee(expr: &Expr) -> SyntaxResult<Option<(String, String)>> {
     let (package, name) = match expr {
         Expr::RIdentifier(id) => (String::new(), id.syntax().text_trimmed().to_string()),
         Expr::RNamespaceExpression(ns) => (

@@ -1,3 +1,4 @@
+mod bindings;
 mod calls;
 pub(crate) use calls::event_input;
 
@@ -12,9 +13,8 @@ use crate::{Contribution, Lines, Position, Region};
 #[derive(Clone, Copy, Default)]
 struct Context {
     region: usize,
-    // Formula and block callbacks have a separate score but still see the
-    // enclosing function's parameters.
-    function: Option<usize>,
+    // Callbacks have a separate score but retain enclosing bindings.
+    scope: Option<usize>,
     // Only the immediate argument of a known evaluator can unwrap a capture.
     evaluated: bool,
     // Stay on the model terms of a two-sided formula, stopping at calls.
@@ -51,16 +51,11 @@ struct LogicalOp {
     kind: &'static str,
 }
 
-struct FunctionScope {
-    parameters: Vec<String>,
-    assigned: bool,
-}
-
 struct Walker<'a> {
     lines: &'a Lines<'a>,
     work: Vec<(Node, Context)>,
     regions: Vec<Region>,
-    functions: Vec<FunctionScope>,
+    bindings: Vec<bindings::Local>,
     // Air's binary tree follows R precedence. Runs follow source order.
     logical_groups: Vec<(Context, Vec<LogicalOp>)>,
     transformations: calls::Transformations,
@@ -70,7 +65,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
     let mut walker = Walker {
         lines,
         work: vec![(root.clone(), Context::default())],
-        functions: Vec::new(),
+        bindings: Vec::new(),
         regions: vec![Region {
             name: "<script>".into(),
             at: lines.position(0),
@@ -119,7 +114,7 @@ impl Walker<'_> {
         let enclosing = (ctx.region != 0).then(|| self.regions[ctx.region].at);
         let child = Context {
             region: self.regions.len(),
-            function: ctx.function,
+            scope: ctx.scope,
             ..Default::default()
         };
         let callback = (name == "<anonymous>")
@@ -183,26 +178,20 @@ impl Walker<'_> {
             Some(Expr::RFunctionDefinition(function)) => {
                 let name = binding(&node).unwrap_or_else(|| "<anonymous>".into());
                 let mut child = self.begin_region(&node, name, ctx);
-                child.function = Some(self.functions.len());
+                if binding_parent(&node).is_some_and(|p| RBinaryExpression::can_cast(p.kind())) {
+                    let name = self.regions[child.region].name.trim_matches('`').to_owned();
+                    let origin = bindings::Origin::Function(child.region);
+                    self.bind(&mut child, name, origin);
+                }
                 let parameters = function.parameters()?;
-                self.functions.push(FunctionScope {
-                    parameters: parameters
-                        .items()
-                        .iter()
-                        .flatten()
-                        .filter_map(|arg| arg.name().ok())
-                        .map(|n| {
-                            n.syntax()
-                                .text_trimmed()
-                                .to_string()
-                                .trim_matches('`')
-                                .to_owned()
-                        })
-                        .collect(),
-                    assigned: node
-                        .parent()
-                        .is_some_and(|p| RBinaryExpression::can_cast(p.kind())),
-                });
+                for param in parameters.items().iter() {
+                    let name = param?.name()?.syntax().text_trimmed().to_string();
+                    self.bind(
+                        &mut child,
+                        name.trim_matches('`').into(),
+                        bindings::Origin::Local,
+                    );
+                }
                 self.work.push((parameters.into_syntax(), child));
                 self.push(function.body()?, child);
             }
@@ -300,6 +289,9 @@ impl Walker<'_> {
                 }
                 self.push(binary.left()?, child);
                 self.push(binary.right()?, child);
+            }
+            None if air_r_syntax::RStatementList::can_cast(node.kind()) => {
+                self.statements(node, ctx)?
             }
             _ => self.work.extend(node.children().map(|child| (child, ctx))),
         }

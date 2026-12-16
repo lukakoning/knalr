@@ -169,6 +169,42 @@ fn quoted_syntax_is_data_but_substitute_evaluates_its_environment() {
 }
 
 #[test]
+fn direct_bindings_shadow_special_calls_in_source_order() {
+    assert_eq!(scores("f <- function() { f <- 1; f() }"), [1]);
+    assert_eq!(
+        scores("f <- function(x) { quote <- function(v) v; quote(if(x) 1 else 2) }"),
+        [2, 0]
+    );
+    assert_eq!(scores("f <- function(n) { f <- identity; f(n) }"), [0]);
+    assert_eq!(
+        scores("f <- function(n) { f(n); f <- identity; f(n) }"),
+        [1]
+    );
+    assert_eq!(
+        scores("f <- function(quote) function(x) quote(if (x) 1)"),
+        [0, 1]
+    );
+    assert_eq!(
+        scores("f <- function(quote) { quote <- function(x) quote(x); quote(1) }"),
+        [0, 1]
+    );
+    assert_eq!(
+        scores("quote <- identity; quote(if (a) 1); base::quote(if (b) 2)"),
+        [1]
+    );
+    assert_eq!(
+        scores("function() { ifelse(x,1,2); ifelse <- function(...) 0; ifelse(x,1,2) }"),
+        [1, 0]
+    );
+    assert_eq!(scores("function() { ifelse <- 1; ifelse(x,1,2) }"), [1]);
+    assert_eq!(
+        scores("function() { if (x) { quote <- identity }; quote(if (b) 2) }"),
+        [1]
+    );
+    assert_eq!(scores("f <- (function(x) f(x))"), [1]);
+}
+
+#[test]
 fn recursion_is_one_charge_in_the_directly_assigned_function() {
     assert_eq!(
         scores("fib <- function(n) { if (n<2) return(n); fib(n-1) + fib(n-2) }"),
