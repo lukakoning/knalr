@@ -57,9 +57,25 @@ fn consecutive_logical_runs_follow_source_order() {
 }
 
 #[test]
-fn direct_ladder_and_braced_nested_decision_differ() {
-    assert_eq!(scores("while (x) if (a) b else if (c) d else e"), [5]);
-    assert_eq!(scores("while (x) if (a) b else { if (c) d else e }"), [8]);
+fn only_a_lone_if_continues_the_ladder_inside_braces() {
+    for arm in [
+        "if (c) d else e",
+        "{ if (c) d else e }",
+        "({ # continue\n { if (c) d else e } })",
+    ] {
+        let r = analyze(&format!("while (x) if (a) b else {arm}")).unwrap();
+        assert_eq!((r[0].score, r[0].max_depth), (5, 2));
+        assert_eq!(r[0].contributions[2].kind, "else if");
+    }
+    for arm in [
+        "{ setup(); if (c) d else e }",
+        "{ if (c) d else e; done() }",
+    ] {
+        assert_eq!(scores(&format!("while (x) if (a) b else {arm}")), [8]);
+    }
+    let r = analyze("if(a) x else { if(b) y else { if(c) if(d) z } }").unwrap();
+    assert_eq!(r[0].score, 5);
+    assert_eq!(r[0].contributions[3].parent, Some("else if"));
     assert_eq!(scores("if(a) { { if(b) x } }"), [3]);
     assert_eq!(scores("if(a) if(b) x"), [3]);
 }

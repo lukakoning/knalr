@@ -3,8 +3,8 @@ mod calls;
 pub(crate) use calls::event_input;
 
 use air_r_syntax::{
-    AnyRExpression as Expr, RArgument, RBinaryExpression, RElseClause, RParameter,
-    RParameterDefault, RSyntaxNode as Node, RSyntaxToken as Token,
+    AnyRExpression as Expr, RArgument, RBinaryExpression, RExpressionStatement, RIfStatement,
+    RParameter, RParameterDefault, RSyntaxNode as Node, RSyntaxToken as Token,
 };
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
@@ -197,24 +197,7 @@ impl Walker<'_> {
                 self.work.push((parameters.into_syntax(), child));
                 self.push(function.body()?, child);
             }
-            Some(Expr::RIfStatement(branch)) => {
-                let ladder = node
-                    .parent()
-                    .is_some_and(|p| RElseClause::can_cast(p.kind()));
-                let kind = if ladder { "else if" } else { "if" };
-                let at = self.add(ctx, branch.if_token()?, kind, if ladder { 1 } else { cost });
-                self.push(branch.condition()?, ctx);
-                self.push(branch.consequence()?, ctx.nested(kind, at));
-                if let Some(clause) = branch.else_clause() {
-                    let alternative = clause.alternative()?;
-                    if matches!(alternative, Expr::RIfStatement(_)) {
-                        self.push(alternative, ctx);
-                    } else {
-                        let at = self.add(ctx, clause.else_token()?, "else", 1);
-                        self.push(alternative, ctx.nested("else", at));
-                    }
-                }
-            }
+            Some(Expr::RIfStatement(branch)) => self.branches(branch, ctx)?,
             Some(Expr::RWhileStatement(loop_)) => {
                 let at = self.add(ctx, loop_.while_token()?, "while", cost);
                 self.push(loop_.condition()?, ctx);
@@ -300,6 +283,30 @@ impl Walker<'_> {
         Ok(())
     }
 
+    fn branches(&mut self, mut branch: RIfStatement, ctx: Context) -> SyntaxResult<()> {
+        let mut kind = "if";
+        let mut points = ctx.depth + 1;
+        loop {
+            let at = self.add(ctx, branch.if_token()?, kind, points);
+            self.push(branch.condition()?, ctx);
+            self.push(branch.consequence()?, ctx.nested(kind, at));
+            let Some(clause) = branch.else_clause() else {
+                break;
+            };
+            let alternative = clause.alternative()?;
+            if let Some(next) = lone_if(alternative.clone())? {
+                branch = next;
+                kind = "else if";
+                points = 1;
+            } else {
+                let at = self.add(ctx, clause.else_token()?, "else", 1);
+                self.push(alternative, ctx.nested("else", at));
+                break;
+            }
+        }
+        Ok(())
+    }
+
     fn logic_group(&mut self, incoming: Context, vector: bool) -> usize {
         if let Some((group, family)) = incoming.logic
             && family == vector
@@ -334,6 +341,29 @@ impl Walker<'_> {
                 }
             }
         }
+    }
+}
+
+// Braces that only wrap the next alternative do not introduce another
+// decision. Any work before or after it makes this a real nested block.
+fn lone_if(mut expr: Expr) -> SyntaxResult<Option<RIfStatement>> {
+    loop {
+        expr = match expr {
+            Expr::RIfStatement(branch) => return Ok(Some(branch)),
+            Expr::RParenthesizedExpression(group) => group.body()?,
+            Expr::RBracedStatements(group) => {
+                let list = group.statements();
+                let mut statements = list.syntax().children();
+                let Some(stmt) = statements.next().and_then(RExpressionStatement::cast) else {
+                    return Ok(None);
+                };
+                if statements.next().is_some() {
+                    return Ok(None);
+                }
+                stmt.expression()?
+            }
+            _ => return Ok(None),
+        };
     }
 }
 
