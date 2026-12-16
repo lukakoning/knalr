@@ -68,8 +68,8 @@ fn suggestion(point: &Contribution, region: &Region) -> Option<&'static str> {
         ("for" | "while" | "repeat", _) => {
             "If the loop only counts or combines values, try a summary such as sum() or any()."
         }
-        ("if", Some("for" | "while" | "repeat")) => {
-            "If the rest of the iteration can be skipped, handle that case first with next."
+        ("if", Some("for" | "while" | "repeat")) if point.guard_candidate => {
+            "Consider skipping the iteration with next when the condition is false, then unindent the body."
         }
         ("if", _) if point.guard_candidate => {
             "Consider an early return for the outer condition. Keep the same result for skipped inputs."

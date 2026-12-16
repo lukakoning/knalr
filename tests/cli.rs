@@ -203,10 +203,18 @@ fn tips_require_evidence_and_callbacks_retain_context() {
         "f <- function() if (x) { label <- if (y) a else b; show(label) }",
         "f <- function() { if (x) { if(y) work() }; finalize() }",
         "f <- function() if (x) tryCatch(go(), error = recover)",
+        "f <- function() for(x in xs) if(x) next",
+        "f <- function() while(x) if(x) { log(x); break }",
+        "f <- function() for(x in xs) if(x) { log(x); return(x) }",
+        "f <- function() for(x in xs) y <- if(x) { log(x); value(x) }",
+        "f <- function() for(x in xs) { if(x) { log(x); work(x) }; finish() }",
+        "f <- function() for(x in xs) if(x) { log(x); work(x) } else fallback()",
     ] {
         assert!(report(source).get("suggestion").is_none(), "{source}");
     }
     let guard = report("f <- function() { if (x) { if(y) work() } }");
+    let skip = report("f <- function() for(x in xs) { if(valid(x)) { log(x); work(x) } }");
+    assert!(skip["suggestion"].as_str().unwrap().contains("next"));
     assert!(
         guard["suggestion"]
             .as_str()

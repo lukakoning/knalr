@@ -158,7 +158,12 @@ impl Walker<'_> {
             depth: ctx.depth,
             parent: ctx.parent,
             parent_at: ctx.parent_at,
-            guard_candidate: kind == "if" && ctx.parent == Some("if") && terminal_guard(&token),
+            guard_candidate: kind == "if"
+                && match ctx.parent {
+                    Some("if") => terminal_guard(&token, false),
+                    Some("for" | "while" | "repeat") => terminal_guard(&token, true),
+                    _ => false,
+                },
             excerpt,
             indent,
             marker,
@@ -399,18 +404,32 @@ fn binding(node: &Node) -> Option<String> {
     None
 }
 
-// An early return can bypass the rest of a function. Suggest it only for
-// nested guards at the end of the function, never inside a value or loop.
-fn terminal_guard(token: &Token) -> bool {
+// An early return or next can bypass other work. Require a statement at
+// the end of the corresponding function or loop, never a value expression.
+fn terminal_guard(token: &Token, in_loop: bool) -> bool {
     use air_r_syntax::{
         RBracedStatements, RExpressionStatement, RFunctionDefinition, RIfStatement, RStatementList,
     };
     let Some(mut node) = token.parent() else {
         return false;
     };
+    if in_loop && !can_flatten_loop_body(&node) {
+        return false;
+    }
     while let Some(parent) = node.parent() {
         if let Some(function) = RFunctionDefinition::cast(parent.clone()) {
-            return function.body().is_ok_and(|body| body.syntax() == &node);
+            return !in_loop && function.body().is_ok_and(|body| body.syntax() == &node);
+        }
+        if in_loop {
+            let body = match Expr::cast(parent.clone()) {
+                Some(Expr::RForStatement(x)) => Some(x.body()),
+                Some(Expr::RWhileStatement(x)) => Some(x.body()),
+                Some(Expr::RRepeatStatement(x)) => Some(x.body()),
+                _ => None,
+            };
+            if let Some(body) = body {
+                return body.is_ok_and(|body| body.syntax() == &node);
+            }
         }
         if let Some(branch) = RIfStatement::cast(parent.clone()) {
             if branch.else_clause().is_some()
@@ -432,6 +451,21 @@ fn terminal_guard(token: &Token) -> bool {
         node = parent;
     }
     false
+}
+
+fn can_flatten_loop_body(node: &Node) -> bool {
+    let Some(branch) = RIfStatement::cast(node.clone()) else {
+        return false;
+    };
+    let Ok(Expr::RBracedStatements(body)) = branch.consequence() else {
+        return false;
+    };
+    branch.else_clause().is_none()
+        && body.statements().syntax().children().nth(1).is_some()
+        && !body
+            .syntax()
+            .descendants_tokens(biome_rowan::Direction::Next)
+            .any(|token| matches!(token.text_trimmed(), "next" | "break" | "return" | "stop"))
 }
 
 fn callback_name(node: &Node) -> Option<String> {
