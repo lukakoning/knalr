@@ -25,6 +25,9 @@ This example flags a callback at 9, a function at 13 and top-level
 script code at 21. The other units (`chunk`, `method`, `shiny` and
 `test`) still pass at 15. A function inside a chunk uses `function`.
 
+Upgrade the CLI and [GitHub Action](#github-pull-requests) to 0.6.0 or
+newer before adding `[limits]`. Older versions reject that table.
+
 Every setting is optional. Limits must be whole numbers of zero or more.
 Put `max-complexity` and `exclude` above the `[limits]` heading.
 Exclusions use gitignore patterns relative to `knalr.toml`, without
@@ -89,7 +92,7 @@ See [action.yml](../action.yml) for the interface.
 
 ## Run locally
 
-Choose one installer. Each downloads the same knalr 0.5.0 executable for your
+Choose one installer. Each downloads the same knalr 0.6.0 executable for your
 system and checks its SHA-256 checksum. You don't need administrator rights.
 
 After verifying knalr, the R, PowerShell and shell installers try to add
@@ -184,17 +187,17 @@ or `Sys.which("knalr")` in a new R session.
 To choose a different folder, set
 `Sys.setenv(KNALR_INSTALL_DIR = "path/to/bin")` before running the R installer. Both shell
 installers also respect the `KNALR_INSTALL_DIR` environment variable.
-Rerunning an installer upgrades a verified 0.4.0 binary. For an older
+Rerunning an installer upgrades a verified 0.5.0 binary. For an older
 version or a different executable, move it first or choose another
 folder. You can also
-[download a binary and checksums](https://github.com/lukakoning/knalr/releases/tag/v0.5.0)
+[download a binary and checksums](https://github.com/lukakoning/knalr/releases/tag/v0.6.0)
 without R. Rename it to `knalr.exe` on Windows or `knalr` elsewhere and run
 `chmod +x knalr` on macOS or Linux.
 
 For other systems, build from source with Git and Rust 1.94 or newer.
 
 ```sh
-cargo install --locked --git https://github.com/lukakoning/knalr.git --tag v0.5.0 knalr
+cargo install --locked --git https://github.com/lukakoning/knalr.git --tag v0.6.0 knalr
 ```
 
 ### Development version

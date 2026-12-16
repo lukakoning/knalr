@@ -59,7 +59,7 @@ jobs:
       - name: Check upgrades from the previous release
         shell: python
         env:
-          PREVIOUS_VERSION: 0.4.0
+          PREVIOUS_VERSION: 0.5.0
           KNALR_NO_MODIFY_PATH: '1'
         run: |
           import hashlib, os, pathlib, runpy, subprocess, tempfile
@@ -138,7 +138,7 @@ jobs:
           git config user.email fixture@example.invalid
           mkdir R
           echo 'f <- function(x) if (x) 1' > R/example.R
-          echo 'max-complexity = 1' > knalr.toml
+          printf '[limits]\nfunction = 1\n' > knalr.toml
           git add R/example.R knalr.toml
           git commit -qm base
           echo 'f <- function(x) if (x) if (y) 1' > R/example.R
@@ -160,7 +160,9 @@ jobs:
           test "$REGRESSIONS" = 1
           jq -e '
             .schema_version == 2 and
-            .max_complexity == 1 and
+            .max_complexity == 15 and
+            .limits.function == 1 and
+            .changes[0].after.unit == "function" and
             .changes[0].before.score == 1 and
             .changes[0].after.score == 3 and
             .changes[0].after.max_depth == 2 and

@@ -1,15 +1,15 @@
 # Install the standalone knalr CLI for the current user.
 (function() {
-  version <- "0.5.0"
+  version <- "0.6.0"
   checksums <- c(
+    "knalr-linux-x86_64" = "951920f40c295144677d642c186b403477169ec6c6628eb89971489bd251d778",
+    "knalr-macos-arm64" = "1d626e752c374f696feece49bdaf86cd48310bad4197881966f09e318a812c5d",
+    "knalr-windows-x86_64.exe" = "ada57521e9a9adb272782d974a8427685121efcb2cfc9de5f4ae3b248e1345b7"
+  )
+  previous <- c(
     "knalr-linux-x86_64" = "510176da5d106e2ba13b83425ba94e4367bab05bdd2f736b06442ca9ef568e1c",
     "knalr-macos-arm64" = "6cd18768f5c0dab7e6faef63b7967c928bfb7113e47f44c8e6a6bacb40178e4e",
     "knalr-windows-x86_64.exe" = "de393e7b5d02e888f237f34e4d45cb158e82d0326da3f52beb0f11ff5a4cd0cf"
-  )
-  previous <- c(
-    "knalr-linux-x86_64" = "01afd18f3e7d6e67a6efbdc18ad8d781254c5eb159eb20d48913906ebd08a963",
-    "knalr-macos-arm64" = "655dc13d7d8e2fe8f061118e5b0b581c6a886dfba62581176191190a51f5b4d4",
-    "knalr-windows-x86_64.exe" = "6a9dc26e218fcff76294b13f2ee7acc9adfa163af9f78ba355c76677aac2624b"
   )
 
   platform <- paste(Sys.info()[["sysname"]], R.version$arch)
