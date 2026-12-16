@@ -68,7 +68,7 @@ nested.R:1:13  safe_log
   2 | if (is.finite(x)) {
     | ^^ +1  if
   3 |   if (x > 0) return(log(x))
-    |   ^^ +2  if inside if at 2:3
+    |   ^^ +2  if inside if at 2:3  (1 + 1 for nesting)
 ```
 
 The report points from line 3 to the enclosing `if` on line 2,
@@ -185,7 +185,7 @@ loop.R:1:17  first_finite
   2 | for (value in x) {
     | ^^^ +1  for
   3 |   if (is.finite(value)) return(value)
-    |   ^^ +2  if inside for at 2:3
+    |   ^^ +2  if inside for at 2:3  (1 + 1 for nesting)
 ```
 
 The loop adds 1 and the nested `if` adds 2, regardless of the
@@ -349,7 +349,7 @@ choices.R:1:11  status
   Cognitive complexity 3  (3 lines, depth 2)
   2 | ifelse(is.na(days), "Pending", ifelse(days > 0, "Late", "On time"))
     | ^^^^^^ +1  ifelse
-    |                                ^^^^^^ +2  ifelse inside ifelse at 2:3
+    |                                ^^^^^^ +2  ifelse inside ifelse at 2:3  (1 + 1 for nesting)
 ```
 
 The outer `ifelse()` adds 1. The inner call decides between
@@ -382,7 +382,7 @@ status <- function(days) {
 result.R:1:11  status
   Cognitive complexity 2  (6 lines, depth 2)
   4 | .default = ifelse(days > 0, "Late", "On time")
-    |            ^^^^^^ +2  ifelse inside case_when at 2:10
+    |            ^^^^^^ +2  ifelse inside case_when at 2:10  (1 + 1 for nesting)
 ```
 
 The only 2 points come from the `ifelse()` inside the default.

@@ -119,6 +119,7 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
                         &region.score.to_string(),
                         (region.score > report.max_complexity).then_some(report.max_complexity),
                         None,
+                        options.explain,
                     )?;
                 }
             }

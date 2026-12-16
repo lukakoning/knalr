@@ -40,7 +40,7 @@ fn suggestion(point: &Contribution, region: &Region) -> Option<&'static str> {
             "Try naming the inner decision. Check the order of the cases and how missing values are handled."
         }
         ("ifelse" | "if_else" | "fifelse", Some("ifelse" | "if_else" | "fifelse")) => {
-            "Try a flat case_when() or a lookup table. Check missing values and result types."
+            "Try a flat case_when() or a lookup table. Check which expressions run, missing values and result types."
         }
         ("ifelse" | "if_else" | "fifelse", _) => {
             "Name the condition and check what should happen for NA inputs."
@@ -103,6 +103,7 @@ pub(super) fn details(
     score: &str,
     exceeded: Option<usize>,
     added: Option<&Contribution>,
+    explain: bool,
 ) -> io::Result<()> {
     let unit = if region.lines == 1 { "line" } else { "lines" };
     write!(out, "  Cognitive complexity {score}")?;
@@ -114,6 +115,17 @@ pub(super) fn details(
         "  ({} {unit}, depth {})",
         region.lines, region.max_depth
     )?;
+    let base = region.contribution_count;
+    let nesting = region.score - base;
+    if exceeded.is_some() && nesting > 0 {
+        let unit = if base == 1 { "point" } else { "points" };
+        let extra = if nesting == 1 { "point" } else { "points" };
+        writeln!(
+            out,
+            "  {base} base {unit} + {nesting} nesting {extra} = {}",
+            region.score
+        )?;
+    }
     if region.transformation_branches > 0 {
         let branches = region.transformation_branches;
         let unit = if branches == 1 { "branch" } else { "branches" };
@@ -154,6 +166,13 @@ pub(super) fn details(
         if let (Some(parent), Some(at)) = (point.parent, point.parent_at) {
             write!(out, " inside {parent} at {}:{}", at.line, at.column)?;
         }
+        if explain && point.depth > 0 {
+            if point.points == 1 {
+                write!(out, "  (fixed)")?;
+            } else {
+                write!(out, "  (1 + {} for nesting)", point.depth)?;
+            }
+        }
         if let Some(old) = point.previous_points {
             write!(out, "  [was +{old}]")?;
         } else if added.is_some_and(|new| new.at == point.at) {
@@ -163,7 +182,17 @@ pub(super) fn details(
     }
     let omitted = region.contribution_count - region.contributions.len();
     if omitted > 0 {
-        writeln!(out, "  … {omitted} more (use --explain)")?;
+        let remaining = region.score - region.contributions.iter().map(|p| p.points).sum::<usize>();
+        let label = if omitted == 1 {
+            "contribution adds"
+        } else {
+            "contributions add"
+        };
+        let unit = if remaining == 1 { "point" } else { "points" };
+        writeln!(
+            out,
+            "  … {omitted} more {label} {remaining} {unit} (use --explain)"
+        )?;
     }
     if let Some(tip) = region.suggestion {
         writeln!(out, "  Tip  {tip}")?;

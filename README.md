@@ -113,6 +113,7 @@ Running `knalr check sales.R` gives the following report.
 ```text
 sales.R:2:15  read_sales
   Cognitive complexity 16 exceeds the limit of 15  (22 lines, depth 4)
+  7 base points + 9 nesting points = 16
    7 | if ("store" %in% names(x)) {
      | ^^ +3  if inside if at 5:5
    8 |   if (!is.null(stores)) {
@@ -120,11 +121,17 @@ sales.R:2:15  read_sales
      | …
   11 |   if (nrow(x) > 0) {
      |   ^^ +4  if inside if at 7:7
-  … 4 more (use --explain)
+  … 4 more contributions add 5 points (use --explain)
 ```
 
-The filter on line 8 adds four points because it sits inside a loop and
-two other `if` statements. With `next`, you can warn and skip to the
+The development build shows the breakdown above. Version 0.5.0 lists
+the number of remaining contributions. Run `knalr check sales.R --explain`
+to see every contribution in either version.
+
+The loop adds 1 point. The four checks add 2, 3, 4 and 4. Each of the
+two `else` branches adds 1, bringing the total to 16. The filter on
+line 8 costs four points because it sits inside a loop and two other
+`if` statements. With `next`, you can warn and skip to the
 next file as soon as a check fails. The store filter then only needs
 to be inside the loop.
 
@@ -154,7 +161,9 @@ read_sales <- function(files, stores = NULL) {
 }
 ```
 
-Both versions have 22 lines. The score drops from 16 to 9.
+Both versions have 22 lines. The loop and four checks now cost
+**1 + 4 × 2 = 9**. Shallower nesting saves five points. Removing
+the two `else` branches saves another two.
 
 See [how knalr scores other R examples](docs/scoring.md).
 

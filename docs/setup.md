@@ -268,6 +268,7 @@ monthly sales example, the report starts with these lines.
 ```text
 sales.R:1:15  read_sales  [Increased]
   Cognitive complexity 12 -> 16 exceeds the limit of 15  (22 lines, depth 4)
+  7 base points + 9 nesting points = 16
    6 | if ("store" %in% names(x)) {
      | ^^ +3  if inside if at 4:5
    7 |   if (!is.null(stores)) {

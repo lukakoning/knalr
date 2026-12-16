@@ -141,6 +141,7 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
                 &format!("{old} -> {new}"),
                 change.regression.then_some(report.max_complexity),
                 change.largest_new_contribution.as_ref(),
+                options.explain,
             )?;
             if options.explain
                 && change.kind == Kind::Moved

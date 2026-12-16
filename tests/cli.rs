@@ -167,7 +167,8 @@ fn default_report_explains_only_findings_and_caps_source_excerpts() {
     );
     assert!(text.contains("^^^^^^ +6  ifelse inside ifelse at 7:1"));
     assert_eq!(text.matches("| ifelse(x,").count(), 3);
-    assert!(text.contains("3 more (use --explain)"));
+    assert!(text.contains("6 base points + 15 nesting points = 21"));
+    assert!(text.contains("3 more contributions add 6 points (use --explain)"));
     assert!(text.contains("case_when()"));
     assert!(!text.contains("easy"));
     assert!(!text.contains(&long));
@@ -188,6 +189,29 @@ fn default_report_explains_only_findings_and_caps_source_excerpts() {
     let text = String::from_utf8(all.stdout).unwrap();
     assert!(text.contains("easy"));
     assert_eq!(text.matches("| ifelse(x,").count(), 6);
+}
+
+#[test]
+fn fixed_costs_and_nesting_are_distinguishable_in_text() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("f.R"),
+        "f <- function() for (x in xs) if(x && ok) act() else skip()",
+    )
+    .unwrap();
+    let text = |args: &[&str]| String::from_utf8(run(dir.path(), args, 0).stdout).unwrap();
+    let short = text(&["--max-complexity", "0"]);
+    assert!(
+        short.contains("4 base points + 1 nesting point = 5"),
+        "{short}"
+    );
+    assert!(
+        short.contains("1 more contribution adds 1 point"),
+        "{short}"
+    );
+    let full = text(&["--explain"]);
+    assert!(full.contains("(1 + 1 for nesting)"));
+    assert_eq!(full.matches("(fixed)").count(), 2);
 }
 
 #[test]
