@@ -77,15 +77,15 @@ level. That puts `if (strict)` inside two levels, for 3 points.
 | [Model formulas and survey designs](#model-formulas-and-survey-designs) | Logical tests count. Model terms add no points. |
 | [Quoted R code and rlang](#quoted-r-code-and-rlang) | Decisions count during direct evaluation or injection. |
 
-| [Where the points go](#where-the-points-go) | What gets a separate score |
-| --- | --- |
-| [Scripts and functions](#scripts-and-functions) | Top-level code and each function |
-| [Default arguments and nested functions](#default-arguments-and-nested-functions) | Each function, including its own defaults |
-| [Callbacks](#callbacks) | Each callback, including recognised formula callbacks |
-| [S3, S4, S7 and R6 methods](#s3-s4-s7-and-r6-methods) | Each method or validator |
-| [Shiny](#shiny) | Each recognised renderer, reactive expression or observer |
-| [testthat](#testthat) | Each test or group body |
-| [R Markdown and Quarto](#r-markdown-and-quarto) | Top-level code in each R chunk |
+| [Where the points go](#where-the-points-go) | What gets a separate score | `[limits]` key |
+| --- | --- | --- |
+| [Scripts and functions](#scripts-and-functions) | Top-level code and each function | `script`, `function` |
+| [Default arguments and nested functions](#default-arguments-and-nested-functions) | Each function, including its own defaults | `function` |
+| [Callbacks](#callbacks) | Each callback, including recognised formula callbacks | `callback` |
+| [S3, S4, S7 and R6 methods](#s3-s4-s7-and-r6-methods) | Each method or validator | `method` for recognised registrations and members |
+| [Shiny](#shiny) | Each recognised renderer, reactive expression or observer | `shiny` |
+| [testthat](#testthat) | Each test or group body | `test` |
+| [R Markdown and Quarto](#r-markdown-and-quarto) | Top-level code in each R chunk | `chunk` |
 
 [Pipes and data transformations](#pipes-and-data-transformations) · [How the scores compare with jarl](#how-the-scores-compare-with-jarl)
 
@@ -645,8 +645,8 @@ for the decisions inside it. knalr counts them where the function
 is defined.
 
 Each function or recognised callback starts at depth zero with its
-own score. knalr applies the [complexity limit](setup.md#project-settings)
-to each score separately.
+own score. You can [set a different limit for each unit type](setup.md#project-settings)
+in `knalr.toml`. Limits only affect which scores get flagged.
 
 ### How knalr recognises calls
 
@@ -745,6 +745,11 @@ knalr gives the callback its own score starting at depth zero.
 This also applies to a formula in a recognised callback argument,
 such as the second argument of `purrr::map()`.
 
+The `callback` limit covers inline functions passed directly to a call,
+even in a named argument. A function defined elsewhere keeps its `function`
+limit. Functions stored in `list()` also use `function`, except for R6
+members and callback lists in `across()`, `if_any()` and `if_all()`.
+
 ```r
 with_lapply <- function(xs) {
   lapply(xs, \(x) if (length(x)) x[[1]] else NULL)
@@ -814,7 +819,10 @@ Each method gets its own score. Registration adds no points.
 
 The [method examples](../tests/fixtures/methods.R) show how the first
 three labels relate to the source. knalr also recognises S3 methods
-registered with `registerS3method()`.
+registered with `registerS3method()`. Those use `method`, as do recognised
+S4 and S7 registrations and named members in R6 `public`, `private` and
+`active` lists. A plain assignment like `describe3.record <- function(...)`
+uses `function` because a dot alone cannot establish S3 dispatch.
 
 ### Shiny
 

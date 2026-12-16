@@ -3,11 +3,12 @@ use air_r_syntax::{RBinaryExpression, RCall};
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
 use super::{Argument, Context, Expr, Pipe, Walker, arguments, callee, methods, parameter};
+use crate::UnitKind;
 
 type Formals = &'static [&'static str];
 
 pub(super) enum Callback {
-    Block(Formals),
+    Block(Formals, UnitKind),
     Formula(Formals),
     NamedFormulas(Formals),
 }
@@ -17,11 +18,11 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
 
     // List formals up to and including the deferred argument.
     Some(match (package, name) {
-        ("" | "testthat", "test_that") => Block(&["desc", "code"]),
-        ("" | "testthat", "describe" | "it") => Block(&["description", "code"]),
-        ("" | "shiny", "observe" | "reactive") => Block(&["x"]),
-        ("" | "shiny", "observeEvent") => Block(&["eventExpr", "handlerExpr"]),
-        ("" | "shiny", "eventReactive") => Block(&["eventExpr", "valueExpr"]),
+        ("" | "testthat", "test_that") => Block(&["desc", "code"], UnitKind::Test),
+        ("" | "testthat", "describe" | "it") => Block(&["description", "code"], UnitKind::Test),
+        ("" | "shiny", "observe" | "reactive") => Block(&["x"], UnitKind::Shiny),
+        ("" | "shiny", "observeEvent") => Block(&["eventExpr", "handlerExpr"], UnitKind::Shiny),
+        ("" | "shiny", "eventReactive") => Block(&["eventExpr", "valueExpr"], UnitKind::Shiny),
         (
             "" | "shiny",
             "renderUI" | "renderText" | "renderPrint" | "renderTable" | "renderPlot"
@@ -30,7 +31,7 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
         | ("" | "shiny" | "DT", "renderDataTable")
         | ("" | "DT", "renderDT")
         | ("" | "plotly", "renderPlotly")
-        | ("" | "leaflet", "renderLeaflet") => Block(&["expr"]),
+        | ("" | "leaflet", "renderLeaflet") => Block(&["expr"], UnitKind::Shiny),
         // ggplot2 layer constructors vary in argument order. Only named
         // callbacks qualify. Model and facet formulas describe the plot.
         ("" | "ggplot2", f) if f.starts_with("geom_") || f.starts_with("stat_") => {
@@ -153,12 +154,12 @@ impl Walker<'_> {
         let (formals, named): (Formals, Formals) = match callback {
             Callback::Formula(f) => (f, &[]),
             Callback::NamedFormulas(names) => (&[], names),
-            Callback::Block(formals) => {
+            Callback::Block(formals, unit) => {
                 if let Some(i) = parameter(&args, formals, formals.len() - 1)
                     && let Some(label) = block_name(&call, name, formals, &args)
                     && let Some(body) = args[i].value.take()
                 {
-                    let child = self.begin_region(call.syntax(), label, ctx);
+                    let child = self.begin_region(call.syntax(), label, unit, ctx);
                     self.push(body, child);
                 }
                 for value in args.into_iter().filter_map(|arg| arg.value) {
@@ -204,10 +205,17 @@ impl Walker<'_> {
         if let Expr::RUnaryExpression(formula) = &value
             && formula.operator()?.text_trimmed() == "~"
         {
-            let label =
-                crate::score::binding(formula.syntax()).unwrap_or_else(|| "<anonymous>".into());
-            let child = self.begin_region(formula.syntax(), label, ctx);
+            let (label, _) = crate::score::binding(formula.syntax());
+            let child = self.begin_region(formula.syntax(), label, UnitKind::Callback, ctx);
             self.push(formula.argument()?, child);
+        } else if matches!(value, Expr::RFunctionDefinition(_)) {
+            self.push(
+                value,
+                Context {
+                    callback_slot: true,
+                    ..ctx
+                },
+            );
         } else {
             self.push(value, ctx);
         }

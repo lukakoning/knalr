@@ -8,7 +8,7 @@ inputs:
     description: Head revision (defaults to the pull request head SHA)
     default: ${{ github.event.pull_request.head.sha }}
   max-complexity:
-    description: Override the base branch's knalr.toml limit (default 15)
+    description: Set one limit for every unit, overriding all limits in the base branch's knalr.toml
     default: ''
   fail:
     description: Fail on regressions. Incomplete analysis always fails.

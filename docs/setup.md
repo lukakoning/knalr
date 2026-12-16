@@ -7,17 +7,26 @@ limit and want to keep it that way.
 
 ## Project settings
 
-By default, knalr flags scores above 15. An optional `knalr.toml` in the
-project folder sets a different limit or skips files. For example, this
-project allows scores up to 12 and skips generated code and Quarto reports
-directly under `reports/`.
+By default, all scores up to 15 pass. Set `max-complexity` in
+`knalr.toml` to change that default. Use `[limits]` to give specific
+[units](scoring.md#where-the-points-go) their own maximum.
 
 ```toml
-max-complexity = 12
+max-complexity = 15
 exclude = ["R/generated/", "reports/*.qmd"]
+
+[limits]
+script = 20
+function = 12
+callback = 8
 ```
 
-Both settings are optional. The limit must be a whole number, zero or higher.
+This example flags a callback at 9, a function at 13 and top-level
+script code at 21. The other units (`chunk`, `method`, `shiny` and
+`test`) still pass at 15. A function inside a chunk uses `function`.
+
+Every setting is optional. Limits must be whole numbers of zero or more.
+Put `max-complexity` and `exclude` above the `[limits]` heading.
 Exclusions use gitignore patterns relative to `knalr.toml`, without
 `!` exceptions. Use forward slashes on Windows too.
 
@@ -27,7 +36,7 @@ Exclusions use gitignore patterns relative to `knalr.toml`, without
 - Git comparisons start in the working directory. Both versions use the
   settings committed in `--base`, or in `HEAD` for `--staged`. A pull
   request that raises the limit still has to meet the original limit.
-- `--max-complexity` overrides the project limit for one run. A high score
+- `--max-complexity` sets one limit for all units for that run. A high score
   only makes the command fail with `--fail`.
 
 For an R package, `usethis::use_build_ignore("knalr.toml")` keeps the
@@ -62,7 +71,7 @@ To change the policy, edit the workflow's `with` settings.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `max-complexity` | Base branch's `knalr.toml` or 15 | Override the limit for new or increased scores. |
+| `max-complexity` | Base branch's `knalr.toml` or 15 | Override all unit limits for this run. |
 | `fail` | `'false'` | Set to `'true'` to make the check fail for these scores. |
 | `working-directory` | `'.'` | Set a subfolder when a repository contains several projects. |
 | `artifact-name` | `knalr-report` | Choose distinct names for multiple checks in one workflow run. |
@@ -311,7 +320,9 @@ source order, including unchanged functions in changed files.
 - For Git, read `base`, `head`, `regressions` and `changes[]`. Each change
   includes `before` and `after` where available. Only `regression: true`
   can fail the limit. Ambiguous matches are for review.
-- A function has `name`, `at` (one-based line and column), `score`, `lines`,
+- Each region has a `unit`. Look up its key in the report's optional
+  `limits` table and fall back to `max_complexity` if absent.
+- A region has `name`, `at` (one-based line and column), `score`, `lines`,
   `max_depth` and `contribution_count`. A finding may include a `suggestion`
   when the source supports a specific change. `parent_at` locates the
   enclosing decision. `callback` and `enclosing_name` help identify callbacks.

@@ -8,7 +8,7 @@ use air_r_syntax::{
 use biome_rowan::{AstNode, AstSeparatedList, Direction};
 use serde::Serialize;
 
-use crate::{AnalysisError, Contribution, Region, parse, score_file};
+use crate::{AnalysisError, Contribution, Region, UnitKind, parse, score_file};
 
 #[derive(Default)]
 pub struct Snapshot {
@@ -237,9 +237,18 @@ fn match_unique<'a, K: Ord>(
     result
 }
 
+/// Compare all units against a single limit.
+pub fn compare(base: Snapshot, head: Snapshot, limit: usize) -> Vec<Change> {
+    compare_with_limits(base, head, |_| limit)
+}
+
 /// Pair stable bindings first. Only unmatched definitions can become moves.
 /// This protects an unchanged original when another copy is introduced.
-pub fn compare(base: Snapshot, head: Snapshot, limit: usize) -> Vec<Change> {
+pub fn compare_with_limits(
+    base: Snapshot,
+    head: Snapshot,
+    limit: impl Fn(UnitKind) -> usize,
+) -> Vec<Change> {
     let mut old: Slots = base.entries.into_iter().map(Some).collect();
     let mut new: Slots = head.entries.into_iter().map(Some).collect();
     let mut changes = Vec::new();
@@ -268,7 +277,7 @@ pub fn compare(base: Snapshot, head: Snapshot, limit: usize) -> Vec<Change> {
                 _ if a.syntax != b.syntax => Kind::Modified,
                 _ => Kind::Unchanged,
             };
-            changes.push(change(kind, Some(a.item), Some(b.item), limit));
+            changes.push(change(kind, Some(a.item), Some(b.item), &limit));
         }
     }
     for (i, entry) in old.into_iter().enumerate() {
@@ -278,7 +287,7 @@ pub fn compare(base: Snapshot, head: Snapshot, limit: usize) -> Vec<Change> {
             } else {
                 Kind::Removed
             };
-            changes.push(change(kind, Some(entry.item), None, limit));
+            changes.push(change(kind, Some(entry.item), None, &limit));
         }
     }
     for (i, entry) in new.into_iter().enumerate() {
@@ -288,7 +297,7 @@ pub fn compare(base: Snapshot, head: Snapshot, limit: usize) -> Vec<Change> {
             } else {
                 Kind::Added
             };
-            changes.push(change(kind, None, Some(entry.item), limit));
+            changes.push(change(kind, None, Some(entry.item), &limit));
         }
     }
     changes.sort_by_key(|c| {
@@ -298,9 +307,17 @@ pub fn compare(base: Snapshot, head: Snapshot, limit: usize) -> Vec<Change> {
     changes
 }
 
-fn change(kind: Kind, before: Option<Located>, mut after: Option<Located>, limit: usize) -> Change {
+fn change(
+    kind: Kind,
+    before: Option<Located>,
+    mut after: Option<Located>,
+    limit: &impl Fn(UnitKind) -> usize,
+) -> Change {
     let increased = matches!(kind, Kind::Added | Kind::Increased);
-    let regression = increased && after.as_ref().is_some_and(|item| item.region.score > limit);
+    let regression = increased
+        && after
+            .as_ref()
+            .is_some_and(|item| item.region.score > limit(item.region.unit));
     let largest_new_contribution = if increased {
         largest_extra(before.as_ref(), after.as_mut().unwrap())
     } else {

@@ -43,8 +43,22 @@ pub struct Contribution {
     pub width: usize,
 }
 
+/// The scoring unit is independent of its display name and configured limit.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnitKind {
+    Script,
+    Chunk,
+    Function,
+    Callback,
+    Method,
+    Shiny,
+    Test,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Region {
+    pub unit: UnitKind,
     pub name: String,
     pub at: Position,
     pub enclosing: Option<Position>,
@@ -124,16 +138,17 @@ fn score_file(
         })?;
     if let Some(chunk) = chunk
         && let Some(script) = regions.first_mut()
-        && script.name == "<script>"
+        && script.unit == UnitKind::Script
     {
         script.name = chunk.into();
+        script.unit = UnitKind::Chunk;
     }
     Ok(regions)
 }
 
 impl Region {
     fn is_script(&self) -> bool {
-        self.name == "<script>" || self.name.starts_with("<chunk")
+        matches!(self.unit, UnitKind::Script | UnitKind::Chunk)
     }
 }
 

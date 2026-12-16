@@ -4,7 +4,7 @@ mod methods;
 mod quotation;
 mod tables;
 mod transformations;
-pub(super) use methods::{binding_name, registered_method};
+pub(super) use methods::{argument_unit, method_assignment, registered_method};
 pub(super) use transformations::Transformations;
 
 // Control flow expressed through calls in R. Only special-case known

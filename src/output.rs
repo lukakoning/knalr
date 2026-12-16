@@ -3,6 +3,7 @@ use std::cmp::Reverse;
 use std::io::{self, Write};
 use std::path::Path;
 
+use crate::config::Limits;
 use knalr::{Contribution, Region};
 
 pub(super) const SCHEMA_VERSION: u8 = 2;
@@ -78,7 +79,12 @@ fn suggestion(point: &Contribution, region: &Region) -> Option<&'static str> {
     })
 }
 
-pub(super) fn header(out: &mut impl Write, path: &Path, region: &Region) -> io::Result<()> {
+pub(super) fn header(
+    out: &mut impl Write,
+    path: &Path,
+    region: &Region,
+    thresholds: &Limits,
+) -> io::Result<()> {
     write!(
         out,
         "{}:{}:{}  ",
@@ -93,6 +99,14 @@ pub(super) fn header(out: &mut impl Write, path: &Path, region: &Region) -> io::
     }
     if let (Some(name), Some(at)) = (&region.enclosing_name, region.enclosing) {
         write!(out, " in {name} (line {})", at.line)?;
+    }
+    if !thresholds.limits.is_empty() {
+        write!(
+            out,
+            "  [{:?} limit {}]",
+            region.unit,
+            thresholds.effective(region.unit)
+        )?;
     }
     Ok(())
 }

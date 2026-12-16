@@ -17,7 +17,7 @@ pub struct Diff {
     pub base: String,
     pub head: String,
     pub files: Vec<File>,
-    pub limit: Option<usize>,
+    pub thresholds: config::Limits,
 }
 
 pub struct File {
@@ -185,7 +185,7 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
         base,
         head,
         files,
-        limit: policy.limit,
+        thresholds: policy.thresholds,
     })
 }
 

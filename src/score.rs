@@ -8,12 +8,14 @@ use air_r_syntax::{
 };
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
-use crate::{Contribution, Lines, Position, Region};
+use crate::{Contribution, Lines, Position, Region, UnitKind};
 
 #[derive(Clone, Copy, Default)]
 struct Context {
     region: usize,
     explicit_function: bool,
+    // Recognised callback slots include functions inside a .fns list.
+    callback_slot: bool,
     // Callbacks have a separate score but retain enclosing bindings.
     scope: Option<usize>,
     // Only the immediate argument of a known evaluator can unwrap a capture.
@@ -31,6 +33,7 @@ impl Context {
     fn child(self) -> Self {
         Self {
             logic: None,
+            callback_slot: false,
             evaluated: false,
             model_term: false,
             ..self
@@ -68,6 +71,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
         work: vec![(root.clone(), Context::default())],
         bindings: Vec::new(),
         regions: vec![Region {
+            unit: UnitKind::Script,
             name: "<script>".into(),
             at: lines.position(0),
             enclosing: None,
@@ -109,7 +113,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
 }
 
 impl Walker<'_> {
-    fn begin_region(&mut self, node: &Node, name: String, ctx: Context) -> Context {
+    fn begin_region(&mut self, node: &Node, name: String, unit: UnitKind, ctx: Context) -> Context {
         let span = node.text_trimmed_range();
         let at = self.lines.position(span.start().into());
         let enclosing = (ctx.region != 0).then(|| self.regions[ctx.region].at);
@@ -118,10 +122,11 @@ impl Walker<'_> {
             scope: ctx.scope,
             ..Default::default()
         };
-        let callback = (name == "<anonymous>")
+        let callback = (unit == UnitKind::Callback && name == "<anonymous>")
             .then(|| callback_name(node))
             .flatten();
         self.regions.push(Region {
+            unit,
             callback,
             enclosing_name: enclosing.map(|_| self.regions[ctx.region].name.clone()),
             name,
@@ -183,8 +188,13 @@ impl Walker<'_> {
         let cost = 1 + ctx.depth;
         match Expr::cast(node.clone()) {
             Some(Expr::RFunctionDefinition(function)) => {
-                let name = binding(&node).unwrap_or_else(|| "<anonymous>".into());
-                let mut child = self.begin_region(&node, name, ctx);
+                let (name, unit) = binding(&node);
+                let unit = if incoming.callback_slot {
+                    UnitKind::Callback
+                } else {
+                    unit
+                };
+                let mut child = self.begin_region(&node, name, unit, ctx);
                 child.explicit_function = true;
                 // Top-level functions can run long after the script is loaded.
                 // The preceding definitions may be the package's own API (e.g.
@@ -387,7 +397,11 @@ pub(crate) fn binding_parent(node: &Node) -> Option<Node> {
         .find(|p| !air_r_syntax::RParenthesizedExpression::can_cast(p.kind()))
 }
 
-fn binding(node: &Node) -> Option<String> {
+fn binding(node: &Node) -> (String, UnitKind) {
+    named_binding(node).unwrap_or_else(|| ("<anonymous>".into(), UnitKind::Function))
+}
+
+fn named_binding(node: &Node) -> Option<(String, UnitKind)> {
     let parent = binding_parent(node)?;
     if let Some(binary) = RBinaryExpression::cast(parent.clone()) {
         let target = match binary.operator().ok()?.text_trimmed() {
@@ -395,18 +409,30 @@ fn binding(node: &Node) -> Option<String> {
             "->" | "->>" => binary.right().ok()?,
             _ => return None,
         };
-        return Some(calls::binding_name(&target));
+        if let Some(method) = calls::method_assignment(&target) {
+            return Some((method, UnitKind::Method));
+        }
+        return Some((
+            target.syntax().text_trimmed().to_string(),
+            UnitKind::Function,
+        ));
     }
     if let Some(argument) = RArgument::cast(parent.clone()) {
         if let Some(method) = calls::registered_method(&argument) {
-            return Some(method);
+            return Some((method, UnitKind::Method));
         }
-        let name = argument.name_clause()?.name().ok()?;
-        return Some(name.syntax().text_trimmed().to_string());
+        let name = argument
+            .name_clause()
+            .and_then(|clause| clause.name().ok())
+            .map_or_else(
+                || "<anonymous>".into(),
+                |name| name.syntax().text_trimmed().to_string(),
+            );
+        return Some((name, calls::argument_unit(&argument)));
     }
     if RParameterDefault::can_cast(parent.kind()) {
         let name = RParameter::cast(parent.parent()?)?.name().ok()?;
-        return Some(name.syntax().text_trimmed().to_string());
+        return Some((name.syntax().text_trimmed().to_string(), UnitKind::Function));
     }
     None
 }

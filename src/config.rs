@@ -1,10 +1,12 @@
 //! One policy per invocation. Both sides of a comparison use the same policy.
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
-use serde::Deserialize;
+use knalr::UnitKind;
+use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_LIMIT: usize = 15;
 pub const FILE: &str = "knalr.toml";
@@ -13,13 +15,37 @@ pub const FILE: &str = "knalr.toml";
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 struct Settings {
     max_complexity: Option<usize>,
+    limits: BTreeMap<UnitKind, usize>,
     exclude: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct Limits {
+    pub max_complexity: usize,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub limits: BTreeMap<UnitKind, usize>,
+}
+
+impl Limits {
+    pub fn uniform(max_complexity: usize) -> Self {
+        Self {
+            max_complexity,
+            limits: BTreeMap::new(),
+        }
+    }
+
+    pub fn effective(&self, unit: UnitKind) -> usize {
+        self.limits
+            .get(&unit)
+            .copied()
+            .unwrap_or(self.max_complexity)
+    }
 }
 
 pub struct Policy {
     root: PathBuf,
     exclude: Gitignore,
-    pub limit: Option<usize>,
+    pub thresholds: Limits,
 }
 
 impl Default for Policy {
@@ -27,7 +53,7 @@ impl Default for Policy {
         Self {
             root: PathBuf::new(),
             exclude: Gitignore::empty(),
-            limit: None,
+            thresholds: Limits::uniform(DEFAULT_LIMIT),
         }
     }
 }
@@ -51,7 +77,10 @@ impl Policy {
         }
         Ok(Self {
             root: path.parent().unwrap_or(Path::new("")).to_owned(),
-            limit: settings.max_complexity,
+            thresholds: Limits {
+                max_complexity: settings.max_complexity.unwrap_or(DEFAULT_LIMIT),
+                limits: settings.limits,
+            },
             exclude: builder.build().map_err(|e| e.to_string())?,
         })
     }

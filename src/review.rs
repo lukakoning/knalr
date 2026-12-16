@@ -2,17 +2,22 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use knalr::compare::{Change, Kind, Snapshot, compare};
+use knalr::compare::{Change, Kind, Snapshot, compare_with_limits};
 use serde::Serialize;
 
-use crate::{Format, Options, config::DEFAULT_LIMIT, git, output};
+use crate::{
+    Format, Options,
+    config::{DEFAULT_LIMIT, Limits},
+    git, output,
+};
 
 #[derive(Serialize)]
 struct Review {
     schema_version: u8,
     base: Option<String>,
     head: Option<String>,
-    max_complexity: usize,
+    #[serde(flatten)]
+    thresholds: Limits,
     files_changed: usize,
     regressions: usize,
     changes: Vec<Change>,
@@ -56,14 +61,11 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
 }
 
 fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
-    let max_complexity = limit
-        .or_else(|| input.as_ref().ok().and_then(|diff| diff.limit))
-        .unwrap_or(DEFAULT_LIMIT);
     let mut report = Review {
         schema_version: output::SCHEMA_VERSION,
         base: None,
         head: None,
-        max_complexity,
+        thresholds: Limits::uniform(limit.unwrap_or(DEFAULT_LIMIT)),
         files_changed: 0,
         regressions: 0,
         changes: vec![],
@@ -76,6 +78,9 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
             return report;
         }
     };
+    if limit.is_none() {
+        report.thresholds = diff.thresholds;
+    }
     report.base = Some(diff.base);
     report.head = Some(diff.head);
     report.files_changed = diff.files.len();
@@ -98,7 +103,8 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
     // A parse error can hide a move across files. Never present an incomplete
     // comparison as a list of confident additions or deletions.
     if report.errors.is_empty() {
-        report.changes = compare(before, after, max_complexity);
+        report.changes =
+            compare_with_limits(before, after, |unit| report.thresholds.effective(unit));
         report.regressions = report.changes.iter().filter(|c| c.regression).count();
     }
     report
@@ -133,13 +139,15 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
                 .after
                 .as_ref()
                 .map_or("-".into(), |r| r.region.score.to_string());
-            output::header(&mut out, &item.path, &item.region)?;
+            output::header(&mut out, &item.path, &item.region, &report.thresholds)?;
             writeln!(out, "  [{:?}]", change.kind)?;
             output::details(
                 &mut out,
                 &item.region,
                 &format!("{old} -> {new}"),
-                change.regression.then_some(report.max_complexity),
+                change
+                    .regression
+                    .then_some(report.thresholds.effective(item.region.unit)),
                 change.largest_new_contribution.as_ref(),
                 options.explain,
             )?;

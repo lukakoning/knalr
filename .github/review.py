@@ -56,11 +56,17 @@ def escape(text, *, attribute=False):
 
 def render(report):
     count = report["regressions"]
+    limits = report.get("limits", {})
+    default = report["max_complexity"]
+    policy = f"Limit **{default}**"
+    if limits:
+        overrides = ", ".join(f"{key} **{value}**" for key, value in limits.items())
+        policy = f"Default **{default}** · {overrides}"
     lines = [
         "## knalr · R complexity",
         "",
         f"Changed R files **{report['files_changed']}** · "
-        f"Regressions **{count}** · Limit **{report['max_complexity']}**",
+        f"Regressions **{count}** · {policy}",
         "",
     ]
     if report["errors"]:
@@ -85,8 +91,9 @@ def render(report):
         if item.get("enclosing_name"):
             name += f" in {item['enclosing_name']}"
         unit = "line" if item["lines"] == 1 else "lines"
+        limit = limits.get(item.get("unit"), default)
         message = (
-            f"{name}  {old} -> {item['score']}  (limit {report['max_complexity']}, "
+            f"{name}  {old} -> {item['score']}  (limit {limit}, "
             f"{item['lines']} {unit}, depth {item['max_depth']})"
         )
         if point:

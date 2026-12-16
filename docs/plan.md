@@ -11,7 +11,7 @@ Use the same scoring policy locally and in CI.
 [knalr 0.5.0](https://github.com/lukakoning/knalr/releases/tag/v0.5.0)
 checks R scripts, R Markdown and Quarto. The CLI, GitHub Action and
 testthat example share [project settings](setup.md#project-settings)
-for the complexity limit and excluded files. The default
+for per-unit complexity limits and excluded files. The default
 report highlights up to three decisions per finding. Git marks the largest
 added cost. `--explain` expands the same check. Length and depth
 provide context. Only cognitive complexity has a limit. See the [setup guide](setup.md), [scoring rules](scoring.md)
@@ -61,7 +61,7 @@ with [the shared fixtures](research/observed.csv).
 ## 2. Explain difficult decisions
 
 - Give the score, function span, depth and largest contributing expressions.
-  Keep a single limit on cognitive complexity.
+  Apply the configured limit for each kind of unit.
 - Handle R-specific conditions, quoted syntax and callbacks. Test realistic
   examples where two implementations express the same decision differently.
 - Add support for a common R idiom when it changes where a decision belongs

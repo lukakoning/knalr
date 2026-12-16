@@ -7,14 +7,15 @@ use knalr::{AnalysisError, Region, analyze_path, supports};
 use serde::Serialize;
 
 use crate::{
-    config::{DEFAULT_LIMIT, Policy},
+    config::{DEFAULT_LIMIT, Limits, Policy},
     output,
 };
 
 #[derive(Serialize)]
 pub struct Report {
     schema_version: u8,
-    pub max_complexity: usize,
+    #[serde(flatten)]
+    pub thresholds: Limits,
     pub above_limit: usize,
     pub files_scored: usize,
     pub files: Vec<FileScore>,
@@ -52,7 +53,7 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
         Err((path, error)) => {
             return Report {
                 schema_version: output::SCHEMA_VERSION,
-                max_complexity: limit.unwrap_or(DEFAULT_LIMIT),
+                thresholds: Limits::uniform(limit.unwrap_or(DEFAULT_LIMIT)),
                 above_limit: 0,
                 files_scored: 0,
                 files: vec![],
@@ -60,7 +61,6 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
             };
         }
     };
-    let max_complexity = limit.or(policy.limit).unwrap_or(DEFAULT_LIMIT);
     let mut errors = Vec::new();
     let mut sources = BTreeMap::new();
     let mut found_source = false;
@@ -108,6 +108,7 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
     if !found_source && errors.is_empty() {
         errors.push(Failure::new(&paths[0], "no R source files found"));
     }
+    let thresholds = limit.map_or(policy.thresholds, Limits::uniform);
     let mut files = Vec::new();
     let mut files_scored = 0;
     let mut above_limit = 0;
@@ -124,7 +125,7 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
             Ok(Some(mut regions)) => {
                 files_scored += 1;
                 regions.retain_mut(|region| {
-                    let finding = region.score > max_complexity;
+                    let finding = region.score > thresholds.effective(region.unit);
                     if !finding && !explain {
                         return false;
                     }
@@ -147,7 +148,7 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
     Report {
         schema_version: output::SCHEMA_VERSION,
         files_scored,
-        max_complexity,
+        thresholds,
         above_limit,
         files,
         errors,

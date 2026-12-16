@@ -30,11 +30,11 @@ struct Options {
     #[arg(default_value = ".")]
     paths: Vec<PathBuf>,
 
-    /// Flag scores above this limit (overrides knalr.toml, default 15)
+    /// Set one limit for every unit, overriding all knalr.toml limits (default 15)
     #[arg(long)]
     max_complexity: Option<usize>,
 
-    /// Show all functions and all contributions in source order
+    /// Show all units and all contributions in source order
     #[arg(long)]
     explain: bool,
 
@@ -111,13 +111,14 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
             }
             for file in &report.files {
                 for region in &file.regions {
-                    output::header(&mut out, &file.path, region)?;
+                    let limit = report.thresholds.effective(region.unit);
+                    output::header(&mut out, &file.path, region, &report.thresholds)?;
                     writeln!(out)?;
                     output::details(
                         &mut out,
                         region,
                         &region.score.to_string(),
-                        (region.score > report.max_complexity).then_some(report.max_complexity),
+                        (region.score > limit).then_some(limit),
                         None,
                         options.explain,
                     )?;
@@ -127,7 +128,11 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
                 out,
                 "Files scored: {}   Above {}: {}   Errors: {}",
                 report.files_scored,
-                report.max_complexity,
+                if report.thresholds.limits.is_empty() {
+                    report.thresholds.max_complexity.to_string()
+                } else {
+                    "limit".into()
+                },
                 report.above_limit,
                 report.errors.len()
             )?;

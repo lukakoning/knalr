@@ -252,6 +252,29 @@ fn configured(dir: &Path, args: &[&str], code: i32) -> Value {
 }
 
 #[test]
+fn reviews_use_the_committed_unit_limits_for_added_and_increased_scores() {
+    let repo = Repo::new(FLAT);
+    repo.write("knalr.toml", "[limits]\nfunction = 2\ncallback = 0");
+    repo.commit();
+    repo.write(
+        FILE,
+        &format!("{NESTED}if (x) 1\nlapply(x, function(y) if (y) 1)\n"),
+    );
+    repo.write("knalr.toml", "[limits]\nfunction = 99\ncallback = 99");
+    repo.git(&["add", "-A"]);
+    let root = repo.0.path();
+    let report = configured(root, &["--staged"], 1);
+    assert_eq!(report["max_complexity"], 15);
+    assert_eq!(report["limits"]["function"], 2);
+    assert_eq!(report["regressions"], 2);
+    assert_eq!(report["changes"][0]["after"]["unit"], "function");
+    assert_eq!(report["changes"][1]["after"]["unit"], "callback");
+    let uniform = configured(root, &["--staged", "--max-complexity=3"], 0);
+    assert!(uniform.get("limits").is_none());
+    assert_eq!(uniform["regressions"], 0);
+}
+
+#[test]
 fn review_uses_committed_policy_and_skips_excluded_blobs_on_both_sides() {
     let repo = Repo::new(FLAT);
     repo.write(

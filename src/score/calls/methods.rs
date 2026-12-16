@@ -3,6 +3,7 @@ use air_r_syntax::{RArgument, RCall};
 use biome_rowan::{AstNode, Direction};
 
 use super::{Expr, argument_name, arguments, callee, parameter};
+use crate::UnitKind;
 
 // Preserve literals and drop formatting trivia in multi-line S7 dispatch lists
 // and S4 signatures. Whitespace edits must not change the method's identity.
@@ -18,16 +19,41 @@ pub(super) fn compact(expr: &Expr) -> String {
     label.replace(['\n', '\r'], " ")
 }
 
-pub(in crate::score) fn binding_name(target: &Expr) -> String {
+pub(in crate::score) fn method_assignment(target: &Expr) -> Option<String> {
     if let Expr::RCall(call) = target
         && let Ok(fun) = call.function()
         && let Ok(Some((pkg, name))) = callee(&fun)
         && name == "method"
         && matches!(pkg.as_str(), "" | "S7")
     {
-        return compact(target);
+        return Some(compact(target));
     }
-    target.syntax().text_trimmed().to_string()
+    None
+}
+
+// A function literal passed as an argument is a callback, except when
+// it is stored in a list or supplied as a named R6 member.
+pub(in crate::score) fn argument_unit(arg: &RArgument) -> UnitKind {
+    let mut calls = arg.syntax().ancestors().filter_map(RCall::cast);
+    let name = |call: RCall| callee(&call.function().ok()?).ok().flatten();
+    if let Some(list) = calls.next()
+        && name(list.clone())
+            .is_some_and(|(pkg, f)| matches!(pkg.as_str(), "" | "base") && f == "list")
+    {
+        let slot = super::super::binding_parent(list.syntax())
+            .and_then(RArgument::cast)
+            .and_then(|a| argument_name(&a).ok().flatten());
+        if let Some((pkg, f)) = calls.next().and_then(name)
+            && matches!(pkg.as_str(), "" | "R6")
+            && f == "R6Class"
+            && matches!(slot.as_deref(), Some("public" | "private" | "active"))
+            && arg.name_clause().is_some()
+        {
+            return UnitKind::Method;
+        }
+        return UnitKind::Function;
+    }
+    UnitKind::Callback
 }
 
 pub(in crate::score) fn registered_method(arg: &RArgument) -> Option<String> {

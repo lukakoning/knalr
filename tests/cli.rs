@@ -434,6 +434,70 @@ fn excluding_all_sources_is_a_successful_empty_check() {
 }
 
 #[test]
+fn each_unit_has_its_own_limit_and_only_scores_above_it_fail() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("units.R"),
+        r#"
+if (x) 1
+f <- function(x) if (x) 1
+lapply(x, FUN = (function(x) if (x) 1))
+purrr::map(x, ~ if (.x) 1)
+shiny::observe({ if (x) 1 })
+testthat::test_that("a", { if (x) 1 })
+methods::setMethod("f", "X", function(x) if (x) 1)
+R6::R6Class("A", public = list(f = function(x) if (x) 1))
+S7::method(f, X) <- function(x) if (x) 1
+list(f = function(x) if (x) 1)
+print.widget <- function(x) if (x) 1
+across(x, list(f = function(x) if (x) 1))
+"#,
+    )
+    .unwrap();
+    fs::write(root.join("report.qmd"), "```{r}\nif (x) 1\n```\n").unwrap();
+    fs::write(
+        root.join("knalr.toml"),
+        r#"
+max-complexity = 0
+[limits]
+script = 1
+callback = 0
+shiny = 1
+test = 0
+method = 1
+chunk = 0
+"#,
+    )
+    .unwrap();
+    let out = run(root, &["--explain", "--fail", "--format=json"], 1);
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["max_complexity"], 0);
+    assert_eq!(report["limits"]["script"], 1);
+    assert_eq!(report["above_limit"], 8);
+    let mut units = Vec::new();
+    for file in report["files"].as_array().unwrap() {
+        for region in file["regions"].as_array().unwrap() {
+            assert_eq!(region["score"], 1);
+            units.push(region["unit"].as_str().unwrap());
+        }
+    }
+    units.sort_unstable();
+    assert_eq!(
+        units,
+        [
+            "callback", "callback", "callback", "chunk", "function", "function", "function",
+            "method", "method", "method", "script", "shiny", "test"
+        ]
+    );
+    let text = String::from_utf8(run(root, &[], 0).stdout).unwrap();
+    assert!(text.contains("[Callback limit 0]"));
+    assert!(text.contains("Above limit: 8"));
+    assert!(!text.contains("[Script"));
+    run(root, &["--max-complexity=1", "--fail"], 0);
+}
+
+#[test]
 fn invalid_policy_is_an_input_error_even_with_an_explicit_limit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -443,6 +507,9 @@ fn invalid_policy_is_an_input_error_even_with_an_explicit_limit() {
         "exclude = ['[']",
         "exclude = ['!a']",
         "max-complexity = -1",
+        "[limits]\ncallbacks = 3",
+        "[limits]\nscript = -1",
+        "[limits]\nchunk = 1.5",
         "exclude = [",
     ] {
         fs::write(root.join("knalr.toml"), text).unwrap();
