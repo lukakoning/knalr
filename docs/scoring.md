@@ -4,9 +4,62 @@ knalr estimates how hard it is to follow the decisions in a function.
 The kind of decision and its nesting determine how many points it
 adds. The surrounding function, callback or script gets those points.
 
-Run `knalr check file.R --explain` to see each score and the lines
-that contribute to it. By default, `knalr check` shows scores above
-15. The examples omit the file summary.
+Run `knalr check file.R --explain` to see the individual contributions.
+With the default limit, **15 passes and 16 is flagged**. A file check
+shows every score above the limit. A [Git comparison](setup.md#command-reference)
+flags only new or increased scores above it. The limit is a starting
+point for review. Even a score of zero can hide interactions among
+callbacks or rules that depend on the order of the rows in a table.
+
+This guide shows the development build on `main`. The examples omit the
+file summary. [Version 0.5.0](https://github.com/lukakoning/knalr/blob/v0.5.0/docs/scoring.md)
+uses the earlier rules and a shorter report.
+
+### Reading a score
+
+Every contribution starts at **1 point**. Some decisions add a further
+point for each enclosing level. The short report highlights up to three
+contributions and tells you how many points the others add. The
+[README example](../README.md#example) has 7 contributions plus 9 points
+for nesting, giving 16.
+
+Here is how fixed and nesting costs combine in a loop.
+
+```r
+process <- function(xs, strict) {
+  for (x in xs) {
+    if (is.finite(x) && x > 0) {
+      print(log(x))
+    } else if (is.na(x)) {
+      if (strict) stop("missing value")
+    } else {
+      message("Skipping ", x)
+    }
+  }
+}
+```
+
+```text
+process.R:1:12  process
+  Cognitive complexity 9  (11 lines, depth 3)
+  2 | for (x in xs) {
+    | ^^^ +1  for
+  3 |   if (is.finite(x) && x > 0) {
+    |   ^^ +2  if inside for at 2:3  (1 + 1 for nesting)
+    |                    ^^ +1  && inside for at 2:3  (fixed)
+    | …
+  5 |   } else if (is.na(x)) {
+    |          ^^ +1  else if inside for at 2:3  (fixed)
+  6 |     if (strict) stop("missing value")
+    |     ^^ +3  if inside else if at 5:12  (1 + 2 for nesting)
+  7 |   } else {
+    |     ^^^^ +1  else inside for at 2:3  (fixed)
+```
+
+In source order the points add up to **1 + 2 + 1 + 1 + 3 + 1 = 9**.
+The `&&` is part of the test, so only the loop surrounds it.
+The `else if` costs a fixed point, yet its body still adds one
+level. That puts `if (strict)` inside two levels, for 3 points.
 
 ## Index
 
@@ -42,8 +95,12 @@ earlier choices. For those rules, **enclosing depth** is the number
 of levels you're already inside when you reach the decision. It
 starts at zero.
 
-Other rules add a fixed number of points. The report also shows
-the line count and maximum depth. Neither adds points of its own.
+The header shows the deepest scored decision or loop, counting the
+decision itself. Logical operators and recursion never increase this
+maximum. A flat case table can put a logical test in a result at
+enclosing depth 1 while the header still says depth 0.
+The line count includes comments, blank lines and nested definitions.
+Neither measurement adds points of its own.
 
 ### Nested conditions and early returns
 
@@ -131,9 +188,10 @@ branches.R:1:14  separator
     |   ^^^^ +1  else
 ```
 
-Line 4 adds 1 because the `if` follows `else` directly. Writing
-`else { if (...) ... }` would add 1 for `else` and 2 for the nested
-`if`.
+Line 4 adds 1 because the `if` continues the alternatives.
+Braces, comments or parentheses around that single `if` leave the
+score unchanged. If you also call `prepare()` in the block before
+the `if`, the `else` adds 1 and the nested `if` adds 2.
 
 ### `switch()`
 
@@ -142,7 +200,8 @@ You can read the selector once and look up the matching result.
 
 `switch()` adds 1 plus enclosing depth, regardless of the number of
 alternatives. A decision in the selector stays at the surrounding
-depth. A decision in a result sits one level deeper.
+depth. The selector is always the first argument, even when a later
+result is named `EXPR`. A decision in a result sits one level deeper.
 
 ```r
 separator <- function(format) {
@@ -193,7 +252,8 @@ length of `x`.
 
 The same calculation gives `repeat { if (done()) break }` a score
 of 3. In `while (!done()) work()` the test is part of the loop
-header, so the score is 1.
+header, so the score is 1. Decisions in a `while` test or the sequence
+of a `for` also stay at the surrounding depth.
 
 ### Direct recursion
 
@@ -201,8 +261,10 @@ A recursive call takes you back into a function before the current
 call finishes. That cycle is the same whether the function calls
 itself once or several times.
 
-knalr adds 1 point for the first direct call to the function
-by its assigned name. It doesn't trace cycles through other functions.
+knalr adds 1 fixed point for the first direct call to the function
+by its assigned name or through [`Recall()`](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Recall.html).
+Using both forms still costs 1. `Recall()` also counts inside an
+anonymous function. knalr doesn't trace cycles through other functions.
 
 ```r
 fib <- function(n) {
@@ -232,8 +294,10 @@ the next test. A sequence of `&&` checks reads as a single list of
 requirements. Switching to `||` introduces alternatives.
 
 knalr adds 1 point per uninterrupted run of the same operator.
-Parentheses alone don't start a run. Logical operators never
-increase nesting depth.
+Parentheses alone don't start a run. Calls, a negated group or a
+switch to vector operators separate short-circuit groups. For example,
+`a && test(b && c)` has one run outside the call and one inside.
+Logical operators never increase nesting depth.
 
 ```r
 can_edit <- function(active, locked, owner, admin) {
@@ -260,6 +324,11 @@ suffices. Mixing the two forces you to work out which conditions
 belong together.
 
 knalr adds 1 point per run only when an expression mixes `&` and `|`.
+A single `!` keeps the vector group together. Both `a & (b | c)` and
+`a & !(b | c)` cost 2. In `a & !any(b | c)`, the call to `any()`
+separates the two single-operator expressions, so the score is zero.
+Potential [injections](#quoted-r-code-and-rlang) using `!!` or `!!!` also
+start a separate group.
 
 ```r
 eligible <- function(age, income, student) {
@@ -325,7 +394,9 @@ Each line adds 2 points to the script, one for “and” and one for
 orders through without changing the score.
 
 In `when_all()` and `when_any()`, knalr treats the separators as
-`&` and `|` respectively.
+`&` and `|` respectively. When a pipe supplies the first predicate,
+the marker for the implicit operator appears on the pipe. Both
+`a |> when_all(b | c)` and `when_all(a, b | c)` score 2.
 
 ### Vectorised choices
 

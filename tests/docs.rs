@@ -92,6 +92,7 @@ fn scoring_guide_covers_every_r_example_in_document_order() {
     // All scores in each example, including callbacks. Each example is an
     // independent file.
     let scores: &[(&str, &[usize])] = &[
+        ("fixed and nested decisions in a loop", &[9]),
         ("nested checks", &[3]),
         ("early returns", &[2]),
         ("else if", &[3]),
