@@ -154,8 +154,10 @@ pub(super) fn details(
         if let (Some(parent), Some(at)) = (point.parent, point.parent_at) {
             write!(out, " inside {parent} at {}:{}", at.line, at.column)?;
         }
-        if added.is_some_and(|new| new.at == point.at) {
-            write!(out, "  [new]")?;
+        if let Some(old) = point.previous_points {
+            write!(out, "  [was +{old}]")?;
+        } else if added.is_some_and(|new| new.at == point.at) {
+            write!(out, "  [unmatched]")?;
         }
         writeln!(out)?;
     }

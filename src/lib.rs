@@ -23,6 +23,9 @@ pub struct Contribution {
     pub at: Position,
     pub kind: &'static str,
     pub points: usize,
+    /// Cost of a matched contribution whose nesting changed in a Git review.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_points: Option<usize>,
     /// Number of enclosing decision and loop bodies.
     pub depth: usize,
     pub parent: Option<&'static str>,

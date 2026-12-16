@@ -86,6 +86,38 @@ fn identical_callback_bodies_can_be_disambiguated_by_their_callers() {
 }
 
 #[test]
+fn newly_wrapped_checks_keep_their_previous_cost() {
+    let old = "f <- function(x) {\n  if (a) {\n    if (b) keep(x)\n  }\n}";
+    let new = old.replace(
+        "    if (b) keep(x)",
+        "    if (ready) {\n      if (b) keep(x)\n    }",
+    );
+    let change = diff(old, &new, 3).pop().unwrap();
+    let highlight = change.largest_new_contribution.unwrap();
+    assert_eq!(highlight.at.line, 3);
+    assert_eq!(highlight.points, 2);
+    let after = change.after.unwrap();
+    let inner = &after.region.contributions[2];
+    assert_eq!((inner.points, inner.previous_points), (3, Some(2)));
+    let reverse = diff(&new, old, 3).pop().unwrap();
+    assert!(reverse.largest_new_contribution.is_none());
+}
+
+#[test]
+fn identical_lines_do_not_claim_an_individual_previous_cost() {
+    let old = "f <- function() {\n if(x) y\n if(x) y\n}";
+    let new = "f <- function() {\n if(x) y\n if(a) {\n if(x) y\n }\n}";
+    let after = diff(old, new, 1).pop().unwrap().after.unwrap();
+    assert!(
+        after
+            .region
+            .contributions
+            .iter()
+            .all(|p| p.previous_points.is_none())
+    );
+}
+
+#[test]
 fn inserted_guard_is_highlighted_even_if_an_old_one_has_the_same_cost() {
     let old = "f <- function(x) {\n  if (is.na(x)) return(0)\n  x\n}";
     let new = old.replace("  if", "  if (is.null(x)) return(0)\n  if");

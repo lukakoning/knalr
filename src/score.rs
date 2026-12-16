@@ -155,6 +155,7 @@ impl Walker<'_> {
             at,
             kind,
             points,
+            previous_points: None,
             depth: ctx.depth,
             parent: ctx.parent,
             parent_at: ctx.parent_at,

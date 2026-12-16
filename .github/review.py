@@ -90,7 +90,11 @@ def render(report):
             f"{item['lines']} {unit}, depth {item['max_depth']})"
         )
         if point:
-            message += f"  +{point['points']} for {point['kind']}"
+            if "previous_points" in point:
+                message += f"  {point['kind']} cost {point['previous_points']} -> {point['points']}"
+            else:
+                unit = "point" if point["points"] == 1 else "points"
+                message += f"  Unmatched {point['kind']} worth {point['points']} {unit}"
             if point["parent"]:
                 message += f" inside {point['parent']}"
                 if point.get("parent_at"):

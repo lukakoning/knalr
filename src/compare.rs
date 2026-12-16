@@ -298,11 +298,11 @@ pub fn compare(base: Snapshot, head: Snapshot, limit: usize) -> Vec<Change> {
     changes
 }
 
-fn change(kind: Kind, before: Option<Located>, after: Option<Located>, limit: usize) -> Change {
+fn change(kind: Kind, before: Option<Located>, mut after: Option<Located>, limit: usize) -> Change {
     let increased = matches!(kind, Kind::Added | Kind::Increased);
     let regression = increased && after.as_ref().is_some_and(|item| item.region.score > limit);
     let largest_new_contribution = if increased {
-        largest_extra(before.as_ref(), after.as_ref().unwrap())
+        largest_extra(before.as_ref(), after.as_mut().unwrap())
     } else {
         None
     };
@@ -315,38 +315,66 @@ fn change(kind: Kind, before: Option<Located>, after: Option<Located>, limit: us
     }
 }
 
-// Prefer matching unchanged lines before comparing remaining counts. Otherwise
-// inserting an equally costly branch at the top points to an old one at the end.
-fn largest_extra(before: Option<&Located>, after: &Located) -> Option<Contribution> {
-    let mut previous = BTreeMap::<_, usize>::new();
-    let mut exact = BTreeMap::<_, usize>::new();
-    if let Some(base) = before {
-        for p in &base.region.contributions {
-            *previous.entry((p.kind, p.points)).or_default() += 1;
-            *exact.entry((p.kind, p.points, &p.excerpt)).or_default() += 1;
-        }
-    }
-    let mut remaining = Vec::new();
-    for p in &after.region.contributions {
-        let count = exact.entry((p.kind, p.points, &p.excerpt)).or_default();
-        if *count > 0 {
-            *count -= 1;
-            *previous.get_mut(&(p.kind, p.points)).unwrap() -= 1;
-        } else {
-            remaining.push(p);
-        }
-    }
-    remaining
-        .into_iter()
-        .filter(|p| {
-            let count = previous.entry((p.kind, p.points)).or_default();
-            if *count == 0 {
-                true
-            } else {
-                *count -= 1;
-                false
+// Match a decision across a change in nesting only when its unclipped
+// source line and position within that line identify it uniquely on both sides.
+fn matched_costs(
+    before: &[Contribution],
+    after: &[Contribution],
+) -> BTreeMap<crate::Position, usize> {
+    fn unique(points: &[Contribution]) -> BTreeMap<(&str, &str, usize), Option<&Contribution>> {
+        let mut lines = BTreeMap::new();
+        for p in points {
+            if p.excerpt.starts_with('…') || p.excerpt.ends_with('…') {
+                continue;
             }
+            lines
+                .entry((p.kind, p.excerpt.as_str(), p.marker))
+                .and_modify(|slot| *slot = None)
+                .or_insert(Some(p));
+        }
+        lines
+    }
+    let old = unique(before);
+    unique(after)
+        .into_iter()
+        .filter_map(|(key, item)| Some((item?.at, old.get(&key)?.as_ref()?.points)))
+        .collect()
+}
+
+fn largest_extra(before: Option<&Located>, after: &mut Located) -> Option<Contribution> {
+    let old = before.map_or(&[][..], |base| base.region.contributions.as_slice());
+    let points = &mut after.region.contributions;
+    let matched = matched_costs(old, points);
+    let mut previous = BTreeMap::<_, usize>::new();
+    for p in old {
+        *previous.entry((p.kind, p.points)).or_default() += 1;
+    }
+    for p in points.iter_mut() {
+        if let Some(&cost) = matched.get(&p.at) {
+            *previous.get_mut(&(p.kind, cost)).unwrap() -= 1;
+            if p.points != cost {
+                p.previous_points = Some(cost);
+            }
+        }
+    }
+
+    // For edited or ambiguous lines, cancel equal charges by kind and cost.
+    // Rank matched decisions by the increase, not their full cost.
+    points
+        .iter()
+        .filter_map(|p| {
+            let increase = if let Some(&cost) = matched.get(&p.at) {
+                p.points.saturating_sub(cost)
+            } else {
+                let count = previous.entry((p.kind, p.points)).or_default();
+                if *count > 0 {
+                    *count -= 1;
+                    return None;
+                }
+                p.points
+            };
+            (increase > 0).then_some((increase, p))
         })
-        .min_by_key(|p| (std::cmp::Reverse(p.points), p.at))
-        .cloned()
+        .min_by_key(|(delta, p)| (std::cmp::Reverse(*delta), p.previous_points.is_some(), p.at))
+        .map(|(_, p)| p.clone())
 }
