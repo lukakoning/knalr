@@ -11,8 +11,8 @@ flags only new or increased scores above it. The limit is a starting
 point for review. Even a score of zero can hide interactions among
 callbacks or rules that depend on the order of the rows in a table.
 
-This guide shows the development build on `main`. The examples omit the
-file summary. [Version 0.5.0](https://github.com/lukakoning/knalr/blob/v0.5.0/docs/scoring.md)
+This guide covers knalr 0.6.0. The examples omit the file summary.
+[Version 0.5.0](https://github.com/lukakoning/knalr/blob/v0.5.0/docs/scoring.md)
 uses the earlier rules and a shorter report.
 
 ### Reading a score
@@ -1003,7 +1003,7 @@ input in a different argument.
 When a join prepares its second table inline, you have to follow
 that preparation before returning to the main table.
 
-Development builds after 0.5.0 report this work separately under
+knalr 0.6.0 reports this work separately under
 **Data transformations**. These measurements don't affect the
 complexity score or CI.
 
@@ -1126,5 +1126,5 @@ that exit, while knalr counts one fewer level around the second test.
 For `separator()` the alternatives stay the same. knalr gives the
 single selector in `switch()` one point.
 
-The table uses the development build of knalr and
+The table uses knalr 0.6.0 and
 [jarl with its limit set to 1](research/jarl.toml).

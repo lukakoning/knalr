@@ -8,7 +8,7 @@ Use the same scoring policy locally and in CI.
 
 ## Progress
 
-[knalr 0.5.0](https://github.com/lukakoning/knalr/releases/tag/v0.5.0)
+[knalr 0.6.0](https://github.com/lukakoning/knalr/releases/tag/v0.6.0)
 checks R scripts, R Markdown and Quarto. The CLI, GitHub Action and
 testthat example share [project settings](setup.md#project-settings)
 for per-unit complexity limits and excluded files. The default

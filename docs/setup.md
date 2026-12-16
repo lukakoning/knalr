@@ -292,7 +292,7 @@ When other edits share the same function, use the diff to tell whose
 changes caused the increase. knalr compares snapshots and cannot assign
 authorship.
 
-Development builds after 0.5.0 mark the largest unmatched contribution
+knalr 0.6.0 marks the largest unmatched contribution
 with `[unmatched]` (formerly `[new]`). An edited line can also be
 unmatched. If an unchanged line moves deeper, `+4 [was +3]` means its
 cost increased by one. knalr matches unique, unclipped lines within a
@@ -327,12 +327,12 @@ source order, including unchanged functions in changed files.
   when the source supports a specific change. `parent_at` locates the
   enclosing decision. `callback` and `enclosing_name` help identify callbacks.
   By default `contributions` contains up to three highlights. Git starts
-  with `largest_new_contribution` when available. Development builds
-  include `previous_points` for matched contributions whose cost changed
+  with `largest_new_contribution` when available. knalr 0.6.0
+  includes `previous_points` for matched contributions whose cost changed
   in an increased score. These are ranked by the increase. Other unmatched
   contributions are ranked by their full cost. Use the reported score
   for the total. The highlights may account for only part of it.
-- Development builds after 0.5.0 also report `transformation_branches`
+- knalr 0.6.0 also reports `transformation_branches`
   and `transformation_depth` for each region. These describe
   [table inputs to joins and binds](scoring.md#pipes-and-data-transformations).
   They can be zero. With `--explain`, a script with branches can appear
