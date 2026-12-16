@@ -183,7 +183,7 @@ impl Walker<'_> {
             if Some(i) != slot && Some(i) != predicate && !fallback && !named_callback {
                 self.push(value, ctx);
             } else if formals.last() == Some(&".fns")
-                && let Expr::RCall(list) = &value
+                && let Expr::RCall(list) = super::unparenthesized(value.clone())?
                 && callee(&list.function()?)?
                     .is_some_and(|(pkg, f)| matches!(pkg.as_str(), "" | "base") && f == "list")
             {
@@ -200,6 +200,7 @@ impl Walker<'_> {
     }
 
     fn formula(&mut self, value: Expr, ctx: Context) -> SyntaxResult<()> {
+        let value = super::unparenthesized(value)?;
         if let Expr::RUnaryExpression(formula) = &value
             && formula.operator()?.text_trimmed() == "~"
         {

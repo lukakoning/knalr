@@ -126,7 +126,7 @@ impl Snapshot {
 }
 
 fn role(node: &RSyntaxNode, name: &str) -> String {
-    if let Some(argument) = node.parent().and_then(RArgument::cast)
+    if let Some(argument) = crate::score::binding_parent(node).and_then(RArgument::cast)
         && let Some(call) = argument.syntax().ancestors().find_map(RCall::cast)
         && let Ok(callee) = call.function()
     {

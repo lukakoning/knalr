@@ -152,6 +152,13 @@ fn dispatch_signatures_match_even_if_all_methods_change_and_move() {
 }
 
 #[test]
+fn parentheses_preserve_the_role_of_an_edited_formula() {
+    let changes = diff("map(xs, ~ if(a) .x)", "map(xs, ((~ if(a) if(b) .x)))", 1);
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, Kind::Increased);
+}
+
+#[test]
 fn map_formula_uses_the_same_git_role_as_an_anonymous_function() {
     let old = "f <- function() if (a) purrr::map(xs, function(x) if(x) 1)";
     let new = "f <- function() if (a) purrr::map(xs, ~ if(.x) if(y) 1)";

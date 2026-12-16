@@ -182,6 +182,13 @@ impl Walker<'_> {
     }
 }
 
+fn unparenthesized(mut value: Expr) -> SyntaxResult<Expr> {
+    while let Expr::RParenthesizedExpression(group) = value {
+        value = group.body()?;
+    }
+    Ok(value)
+}
+
 fn callee(expr: &Expr) -> SyntaxResult<Option<(String, String)>> {
     let (package, name) = match expr {
         Expr::RIdentifier(id) => (String::new(), id.syntax().text_trimmed().to_string()),

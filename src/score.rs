@@ -332,8 +332,16 @@ impl Walker<'_> {
     }
 }
 
+// Parentheses around a function or formula do not change its binding or
+// callback role. Keep the inner node for source positions.
+pub(crate) fn binding_parent(node: &Node) -> Option<Node> {
+    node.ancestors()
+        .skip(1)
+        .find(|p| !air_r_syntax::RParenthesizedExpression::can_cast(p.kind()))
+}
+
 fn binding(node: &Node) -> Option<String> {
-    let parent = node.parent()?;
+    let parent = binding_parent(node)?;
     if let Some(binary) = RBinaryExpression::cast(parent.clone()) {
         let target = match binary.operator().ok()?.text_trimmed() {
             "<-" | "<<-" | "=" | ":=" => binary.left().ok()?,
@@ -393,7 +401,7 @@ fn terminal_guard(token: &Token) -> bool {
 
 fn callback_name(node: &Node) -> Option<String> {
     use air_r_syntax::RCall;
-    let arg = node.parent().and_then(RArgument::cast)?;
+    let arg = binding_parent(node).and_then(RArgument::cast)?;
     let call = arg.syntax().ancestors().find_map(RCall::cast)?;
     let callee = call.function().ok()?;
     match callee {

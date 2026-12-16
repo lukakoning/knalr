@@ -467,6 +467,24 @@ fn widget_outputs_score_only_the_render_expression_and_name_static_targets() {
 }
 
 #[test]
+fn parentheses_preserve_callback_boundaries_and_case_results() {
+    for arg in [
+        "~ if(a) if(b) if(c) if(d) if(e) .x",
+        "((~ if(a) if(b) if(c) if(d) if(e) .x))",
+    ] {
+        let source = format!("f <- function(xs) if (length(xs)) purrr::map(xs, {arg})");
+        let r = analyze(&source).unwrap();
+        assert_eq!((r[0].score, r[1].score, r[1].max_depth), (1, 15, 5));
+        assert_eq!(r[1].callback.as_deref(), Some("purrr::map"));
+    }
+    let named = analyze("across(cols, (list(trim = (~ if(ok) .x))))").unwrap();
+    assert_eq!(named[0].name, "trim");
+    assert_eq!(scores("case_when((a ~ ifelse(b, 1, 0)))"), [2]);
+    assert_eq!(scores("case_when((a ~ (b || c)))"), [1]);
+    assert_eq!(scores("function() lm((y ~ (x || site)))"), [0]);
+}
+
+#[test]
 fn formula_callbacks_match_functions_in_column_and_list_operations() {
     for call in [
         "dplyr::across(cols, BODY)",

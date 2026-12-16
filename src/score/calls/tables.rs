@@ -45,7 +45,7 @@ impl Walker<'_> {
                 self.push(value, if is_result { result } else { ctx });
             } else if arg.name.as_deref() == Some(".default") {
                 self.push(value, result);
-            } else if let Expr::RBinaryExpression(row) = &value
+            } else if let Expr::RBinaryExpression(row) = super::unparenthesized(value.clone())?
                 && row.operator()?.text_trimmed() == "~"
             {
                 self.push(row.left()?, ctx);
