@@ -320,8 +320,8 @@ impl Walker<'_> {
             for LogicalOp { token, kind } in tokens {
                 if kind != last {
                     let label = match (token.text_trimmed(), kind) {
-                        (",", "&") => "implicit &",
-                        (",", "|") => "implicit |",
+                        ("," | "|>" | "%>%", "&") => "implicit &",
+                        ("," | "|>" | "%>%", "|") => "implicit |",
                         _ => kind,
                     };
                     self.add(ctx, token, label, 1);

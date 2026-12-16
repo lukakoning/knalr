@@ -37,21 +37,27 @@ impl Walker<'_> {
         let group = self.logic_group(if filter { ctx } else { incoming }, true);
         let kind = if matches!(mask, Mask::Any) { "|" } else { "&" };
         let mut seen = false;
+        let mut implicit_input = false;
         for (i, arg) in args.into_iter().enumerate() {
             let Some(value) = arg.value else { continue };
             if Some(i) == data || arg.name.is_some() {
                 self.push(value, ctx);
                 continue;
             }
-            if seen
-                && let Some(token) = arg
-                    .source
+            // With a piped first predicate there is no comma before the
+            // second one. The pipe itself joins those predicates.
+            let separator = if implicit_input {
+                call.syntax().first_token().and_then(|t| t.prev_token())
+            } else {
+                arg.source
+                    .as_ref()
                     .and_then(|arg| arg.syntax().first_token())
-                    .and_then(|token| token.prev_token())
-                && token.text_trimmed() == ","
-            {
+                    .and_then(|t| t.prev_token())
+            };
+            if seen && let Some(token) = separator {
                 self.logical_groups[group].1.push(LogicalOp { token, kind });
             }
+            implicit_input = arg.source.is_none();
             self.push(
                 value,
                 Context {

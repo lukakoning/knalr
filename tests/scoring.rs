@@ -534,6 +534,23 @@ fn formula_callbacks_match_functions_in_column_and_list_operations() {
 }
 
 #[test]
+fn piped_predicates_join_the_mask_at_the_pipe_token() {
+    for pipe in ["|>", "%>%"] {
+        let expr = format!("a {pipe} dplyr::when_all(b | c, d, na_rm = TRUE)");
+        let r = analyze(&expr).unwrap();
+        let points = &r[0].contributions;
+        assert_eq!(r[0].score, 3);
+        assert_eq!((points[0].kind, points[0].at.column), ("implicit &", 3));
+        assert_eq!(points[2].kind, "implicit &");
+        let r = analyze(&format!("(a & b) {pipe} when_any(c)")).unwrap();
+        assert_eq!(r[0].score, 2);
+        assert_eq!(r[0].contributions[1].kind, "implicit |");
+        assert!(scores(&format!("df {pipe} filter(a | b)")).is_empty());
+        assert_eq!(scores(&format!("a {pipe} when_all(when_any(b, c))")), [2]);
+    }
+}
+
+#[test]
 fn dplyr_conditions_use_the_same_runs_as_explicit_masks() {
     for expr in [
         "active & (staff | invited)",
