@@ -129,6 +129,26 @@ fn vectorised_branches_count_but_flat_tables_stay_cheap() {
 }
 
 #[test]
+fn conditional_selectors_respect_r_matching_and_switch_position() {
+    for expr in [
+        "switch('EXPR', EXPR=if(a) 1 else 2)",
+        "switch('test', test=if(a) 1 else 2)",
+        "'EXPR' |> switch(EXPR=if(a) 1 else 2)",
+    ] {
+        assert_eq!(scores(expr), [4], "{expr}");
+    }
+    for expr in [
+        "ifelse(te=if(a) TRUE else FALSE, yes=1, no=2)",
+        "dplyr::if_else(1, con=if(a) TRUE else FALSE, 2)",
+        "data.table::fifelse(1, 2, t=if(a) TRUE else FALSE)",
+        "ifelse(if(a) 1, te=TRUE, 2)",
+    ] {
+        assert_eq!(scores(expr), [3], "{expr}");
+    }
+    assert_eq!(scores("ifelse(if(a) TRUE, y=if(b) 1, n=2)"), [4]);
+}
+
+#[test]
 fn quoted_syntax_is_data_but_substitute_evaluates_its_environment() {
     for call in [
         "quote(if(a) if(b) c)",

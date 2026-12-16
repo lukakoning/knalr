@@ -26,7 +26,7 @@ struct Argument {
 enum Role {
     Callback(callbacks::Callback),
     Quotation(quotation::Mode),
-    Conditional(&'static str, &'static str),
+    Conditional(&'static str, &'static [&'static str]),
     Mask(masks::Mask),
     Transform(transformations::Transform),
     Table(&'static str),
@@ -43,10 +43,16 @@ enum Handler {
 fn classify(package: &str, name: &str) -> Option<Role> {
     use Role::*;
     match (package, name) {
-        ("" | "base", "ifelse") => Some(Conditional("ifelse", "test")),
-        ("" | "base", "switch") => Some(Conditional("switch", "EXPR")),
-        ("" | "data.table", "fifelse") => Some(Conditional("fifelse", "test")),
-        ("" | "dplyr", "if_else") => Some(Conditional("if_else", "condition")),
+        // Only formals before ... participate in R's partial matching.
+        ("" | "base", "ifelse") => Some(Conditional("ifelse", &["test", "yes", "no"])),
+        ("" | "base", "switch") => Some(Conditional("switch", &[])),
+        ("" | "data.table", "fifelse") => {
+            Some(Conditional("fifelse", &["test", "yes", "no", "na"]))
+        }
+        ("" | "dplyr", "if_else") => Some(Conditional(
+            "if_else",
+            &["condition", "true", "false", "missing"],
+        )),
         ("" | "dplyr", "filter" | "filter_out") => Some(Mask(masks::Mask::Filter)),
         ("" | "dplyr", "when_all") => Some(Mask(masks::Mask::All)),
         ("" | "dplyr", "when_any") => Some(Mask(masks::Mask::Any)),
@@ -99,8 +105,8 @@ impl Walker<'_> {
             return match role {
                 Role::Quotation(mode) => self.quotation(call, ctx, pipe, mode, incoming.evaluated),
                 Role::Callback(callback) => self.callback(call, ctx, pipe, &name, callback),
-                Role::Conditional(kind, selector) => {
-                    self.conditional(call, ctx, pipe, kind, selector)
+                Role::Conditional(kind, formals) => {
+                    self.conditional(call, ctx, pipe, kind, formals)
                 }
                 Role::Mask(mask) => self.mask(call, incoming, pipe, mask),
                 Role::Transform(kind) => {
@@ -128,14 +134,14 @@ impl Walker<'_> {
         ctx: Context,
         pipe: Option<Pipe>,
         kind: &'static str,
-        selector: &str,
+        formals: &[&str],
     ) -> SyntaxResult<()> {
         let Some(token) = call.function()?.syntax().last_token() else {
             return Ok(());
         };
         let at = self.add(ctx, token, kind, ctx.depth + 1);
         let args = arguments(&call, pipe)?;
-        let test = parameter(&args, &[selector], 0);
+        let test = selector_argument(&args, formals);
         for (i, arg) in args.into_iter().enumerate() {
             if let Some(value) = arg.value {
                 let metadata =
@@ -246,6 +252,27 @@ fn arguments(call: &RCall, mut pipe: Option<Pipe>) -> SyntaxResult<Vec<Argument>
         );
     }
     Ok(args)
+}
+
+// In the supported vector choices, no other formal shares the selector's
+// initial. Match an abbreviated selector before taking a positional value.
+fn selector_argument(args: &[Argument], formals: &[&str]) -> Option<usize> {
+    let Some((&selector, other)) = formals.split_first() else {
+        // switch always selects on the first input, even with a result named EXPR.
+        return Some(0);
+    };
+    args.iter()
+        .position(|a| a.name.as_deref() == Some(selector))
+        .or_else(|| {
+            args.iter().position(|a| {
+                a.name.as_deref().is_some_and(|name| {
+                    !name.is_empty()
+                        && selector.starts_with(name)
+                        && !other.iter().any(|arg| arg.starts_with(name))
+                })
+            })
+        })
+        .or_else(|| args.iter().position(|a| a.name.is_none()))
 }
 
 // Match exact names before assigning the remaining positional arguments.
