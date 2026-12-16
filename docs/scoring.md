@@ -71,7 +71,8 @@ level. That puts `if (strict)` inside two levels, for 3 points.
 | [Loops](#loops) | 1 + enclosing depth per loop |
 | [Direct recursion](#direct-recursion) | 1 per recursive function |
 | [Logical operators](#logical-operators) | 1 per run of `&&` or `\|\|`. For `&` and `\|`, only mixed expressions count. |
-| [Vectorised choices](#vectorised-choices) | 1 + enclosing depth for `ifelse()`, `if_else()` and `fifelse()`. No points for a [flat case table](#case_when) itself. |
+| [Vectorised choices](#vectorised-choices) | 1 + enclosing depth for `ifelse()`, `if_else()` and `fifelse()` |
+| [Case tables](#case_when) | 0 for a flat table. 1 + enclosing depth for a table nested in another table’s result or default. |
 | [Errors and warnings](#errors-and-warnings) | 1 + enclosing depth per named handler |
 | [Model formulas and survey designs](#model-formulas-and-survey-designs) | Logical tests count. Model terms add no points. |
 | [Quoted R code and rlang](#quoted-r-code-and-rlang) | Decisions count during direct evaluation or injection. |
@@ -423,13 +424,17 @@ choices.R:1:11  status
     |                                ^^^^^^ +2  ifelse inside ifelse at 2:3  (1 + 1 for nesting)
 ```
 
-The outer `ifelse()` adds 1. The inner call decides between
-`"Late"` and `"On time"` only for non-missing values. It adds 2
-because it sits in the outer call's false result.
+The outer `ifelse()` adds 1. The inner call supplies the values
+for non-missing days. It adds 2 because it sits in the outer call's
+false result. Depth describes which result a reader is following.
+[Base R can evaluate an entire branch vector](https://stat.ethz.ch/R-manual/R-devel/library/base/html/ifelse.html)
+even when only some of its values are used.
 
 `dplyr::if_else()` and `data.table::fifelse()` follow the same rule.
 Their `missing` and `na` arguments count as results. The `ptype` and
 `size` options of `if_else()` stay at the surrounding depth.
+For these three functions, knalr recognises a uniquely abbreviated
+test argument, such as `te =` for `test =` in `ifelse()`.
 
 #### `case_when()`
 
@@ -477,9 +482,22 @@ cases.R:1:11  status
 Each row now gives a result directly, so the score drops to zero.
 The first matching row still determines the result.
 
-`dplyr::replace_when()` and `data.table::fcase()` follow the same rule.
-A case table nested directly in another table's result or default
-adds 1 plus enclosing depth.
+The same scoring rules apply to `dplyr::replace_when()` and
+`data.table::fcase()`. In `replace_when(x, a ~ y)`, the original
+input `x` keeps its depth. In `fcase(a, x, b, y, default = z)`,
+`a` and `b` are conditions. The results `x`, `y` and `z` sit one
+level deeper.
+
+A table adds 1 plus enclosing depth when its nearest enclosing
+decision is another case table's result or default. For example,
+`case_when(a ~ round(case_when(b ~ 1, .default = 0)))` scores 2.
+The `round()` call leaves the nesting intact. A flat table inside
+`ifelse()` costs zero for the table itself. Decisions in its
+results still inherit both levels.
+
+When rewriting a series of choices, check missing values, result
+types and side effects. [dplyr evaluates all right-hand sides](https://dplyr.tidyverse.org/reference/case_when.html)
+in `case_when()` and `replace_when()`, even when no row uses a result.
 
 ### Errors and warnings
 
@@ -524,6 +542,11 @@ The report labels handlers in `withCallingHandlers()` as
 Cleanup in `tryCatch(finally = ...)` runs either way, so only
 decisions inside the cleanup add points.
 
+Inside a loop, `tryCatch(read(x), error = recover, finally = clean())`
+adds 2 for the error handler, even though `recover` is defined
+elsewhere. The loop itself adds 1. A second named handler would add
+another 2. Only `tryCatch()` treats `finally` as cleanup.
+
 ### Model formulas and survey designs
 
 In a model formula, `||` can specify
@@ -532,7 +555,9 @@ Counting it as a logical “or” would add points for a decision the
 code never makes.
 
 knalr ignores a parenthesised `||` term on the right of a two-sided
-formula when counting logical operators. Logical tests in `subset`
+model formula when counting logical operators. It recognises this
+syntax even outside a fitting call. Case table rows have their own
+rules. Logical tests in `subset`
 or inside calls such as `I()` still count.
 
 ```r
@@ -623,6 +648,26 @@ Each function or recognised callback starts at depth zero with its
 own score. knalr applies the [complexity limit](setup.md#project-settings)
 to each score separately.
 
+### How knalr recognises calls
+
+knalr reads the source without loading packages. It recognises
+direct names such as `if_else()` and their expected namespaces such
+as `dplyr::if_else()`. This also means a bare `expr()` can match
+rlang's capture rule even without an import. Most special argument
+positions use exact names first, then unnamed arguments in order.
+
+A matching function parameter, including one in an enclosing function,
+can hide a bare name. knalr also recognises direct function definitions
+and assignments of `identity` earlier in the same block. For example,
+after `quote <- function(x) x`, the expression `quote(if (ok) 1)`
+adds 1. An explicit `base::quote(if (ok) 1)` still adds zero.
+
+Top-level definitions can be a package's own API. knalr starts fresh
+when entering a top-level function, so defining `observe()` earlier in
+the file leaves the Shiny rule available inside that function.
+Aliases, conditional assignments and package masking can give a call
+a different meaning at runtime.
+
 ### Scripts and functions
 
 The script can decide whether to call a function. The function
@@ -630,6 +675,9 @@ decides what to return when it runs.
 
 knalr groups top-level decisions under `<script>`. Calling a
 function inside an `if` leaves its own nesting depth unchanged.
+`--explain` includes functions with zero points. A script or document
+chunk gets a separate row only if it has points or data transformation
+branches.
 
 ```r
 sign_label <- function(x) {
@@ -740,10 +788,15 @@ in the column selector `cols` stays in the surrounding function.
 
 | Where a formula appears | When it gets a separate score |
 | --- | --- |
-| purrr | In recognised mapper, predicate and fallback arguments, including `map()`, `map_if()`, `walk()`, `reduce()`, `keep()` and `discard()` |
+| purrr | In recognised mapper, predicate and fallback arguments, including `map()`, `map_if()`, `walk()`, `reduce()`, `keep()`, `discard()`, `safely()`, `possibly()` and `quietly()` |
 | dplyr | In `.fns` of `across()`, `if_any()` and `if_all()`, including direct lists of formulas, or `.f` of `group_map()`, `group_modify()` and `group_walk()` |
 | ggplot2 | In the named `data` argument of `geom_*()`, `stat_*()` and `ggplot2::layer()`, or named `labels`, `breaks`, `minor_breaks` and `limits` of `scale_*()` |
 | Function conversion | In `rlang::as_function()` and `purrr::as_mapper()` |
+
+Parentheses around the formula keep its callback score. In an
+unrecognised argument, a formula's decisions stay with the caller.
+An explicit `function(x)` or `\(x)` always starts its own score when
+knalr visits the definition.
 
 ### S3, S4, S7 and R6 methods
 
@@ -803,7 +856,14 @@ empty-input check. Neither adds points to `server()`.
 
 For `observeEvent()` and `eventReactive()`, knalr scores the handler
 or value expression separately. The event expression stays with
-the caller.
+the caller. In `observeEvent(if (live) input$go, if (ready) save())`,
+the first test adds 1 to the caller at depth zero and the second
+adds 1 to the observer.
+
+[`req()`](https://shiny.posit.co/r/reference/shiny/latest/req.html)
+can stop execution. The call costs zero, as do `validate()` and
+`need()`. Decisions in their arguments still count. A low server
+score leaves the interactions among outputs for you to review.
 
 <details>
 <summary>Recognised Shiny calls and widgets</summary>

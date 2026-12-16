@@ -63,7 +63,9 @@ Or run it from your R console:
 system("knalr check .")
 ```
 
-By default, knalr flags scores above 15. You can change the limit or
+By default, knalr flags scores above 15. Use this as a starting point
+for review. A low score can still hide interactions between callbacks
+or order-dependent business rules. You can change the limit or
 exclude files in [`knalr.toml`](docs/setup.md#project-settings).
 
 You can also [ask your coding agent](docs/setup.md#review-an-agents-edits)
@@ -182,8 +184,9 @@ score 10 in jarl 0.7.1. The knalr score drops from 16 to 9 because the
 second version has less nesting.
 
 knalr also takes into account some R-specific patterns that jarl does not.
-For example, jarl scores `server()` functions in Shiny apps as a single function, 
-while knalr scores each Shiny output block and reactive expression separately.
+For example, jarl scores a Shiny `server()` as a single function,
+while knalr scores each recognised Shiny output block and reactive
+expression separately.
 
 See the [scoring rules](docs/scoring.md) for more information on how knalr
 calculates cognitive complexity scores and how they differ from jarl's cyclomatic complexity scores.
