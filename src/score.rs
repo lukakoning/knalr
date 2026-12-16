@@ -13,6 +13,7 @@ use crate::{Contribution, Lines, Position, Region};
 #[derive(Clone, Copy, Default)]
 struct Context {
     region: usize,
+    explicit_function: bool,
     // Callbacks have a separate score but retain enclosing bindings.
     scope: Option<usize>,
     // Only the immediate argument of a known evaluator can unwrap a capture.
@@ -178,6 +179,7 @@ impl Walker<'_> {
             Some(Expr::RFunctionDefinition(function)) => {
                 let name = binding(&node).unwrap_or_else(|| "<anonymous>".into());
                 let mut child = self.begin_region(&node, name, ctx);
+                child.explicit_function = true;
                 if binding_parent(&node).is_some_and(|p| RBinaryExpression::can_cast(p.kind())) {
                     let name = self.regions[child.region].name.trim_matches('`').to_owned();
                     let origin = bindings::Origin::Function(child.region);

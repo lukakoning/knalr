@@ -40,7 +40,7 @@ enum Handler {
 }
 
 pub(super) fn known(name: &str) -> bool {
-    classify("", name).is_some()
+    name == "Recall" || classify("", name).is_some()
 }
 
 fn classify(package: &str, name: &str) -> Option<Role> {
@@ -89,21 +89,22 @@ impl Walker<'_> {
             self.work.extend(call.syntax().children().map(|n| (n, ctx)));
             return Ok(());
         };
-        let Some(token) = function.syntax().first_token() else {
+        let Some(token) = function.syntax().last_token() else {
             return Ok(());
         };
         let bare = package.is_empty();
         let same_name = self.regions[ctx.region].name.trim_matches('`') == name;
         let role = classify(&package, &name);
+        let recall = ctx.explicit_function && name == "Recall" && (bare || package == "base");
         // Walking up from every verb to its function is quadratic in the
         // number of steps of a long pipe.
         use super::bindings::Origin;
-        let origin = if bare && (same_name || role.is_some()) {
+        let origin = if bare && (same_name || recall || role.is_some()) {
             self.lookup(ctx, &name)
         } else {
             Origin::Unknown
         };
-        if origin == Origin::Function(ctx.region) {
+        if origin == Origin::Function(ctx.region) || (recall && origin == Origin::Unknown) {
             self.add(ctx, token, "recursion", 1);
         } else if let Some(role) = role.filter(|_| origin == Origin::Unknown) {
             return match role {

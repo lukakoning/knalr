@@ -216,6 +216,26 @@ fn recursion_is_one_charge_in_the_directly_assigned_function() {
 }
 
 #[test]
+fn recall_shares_the_direct_recursion_charge_in_explicit_functions() {
+    for expr in [
+        "function(n) Recall(n-1)",
+        "function(n) base::Recall(n-1)",
+        "f <- function(n) { Recall(n-1); f(n-2) }",
+        "f <- function(n) { f(n-1); Recall(n-2) }",
+        "function(Recall) base::Recall(1)",
+    ] {
+        assert_eq!(scores(expr), [1], "{expr}");
+    }
+    assert_eq!(scores("function(n) Recall(if (a) n-1 else n-2)"), [3]);
+    assert_eq!(scores("function(Recall) Recall(1)"), [0]);
+    assert_eq!(scores("function() { Recall <- identity; Recall(1) }"), [0]);
+    assert_eq!(scores("function() quote(Recall(1))"), [0]);
+    assert_eq!(scores("function() other::Recall(1)"), [0]);
+    assert_eq!(scores("function() function() Recall(1)"), [0, 1]);
+    assert_eq!(scores("Recall(if (x) 1)"), [1]);
+}
+
+#[test]
 fn named_handlers_are_decisions_and_explicit_closures_reset_depth() {
     let source = "f <- function() if (x) tryCatch(expr = go(), error = function(e) if (a) 1, warning = warn, finally = done())";
     assert_eq!(scores(source), [5, 1]);
