@@ -186,6 +186,12 @@ impl Walker<'_> {
                 let name = binding(&node).unwrap_or_else(|| "<anonymous>".into());
                 let mut child = self.begin_region(&node, name, ctx);
                 child.explicit_function = true;
+                // Top-level functions can run long after the script is loaded.
+                // The preceding definitions may be the package's own API (e.g.
+                // Shiny's observe), not local replacements in the function.
+                if ctx.region == 0 {
+                    child.scope = None;
+                }
                 if binding_parent(&node).is_some_and(|p| RBinaryExpression::can_cast(p.kind())) {
                     let name = self.regions[child.region].name.trim_matches('`').to_owned();
                     let origin = bindings::Origin::Function(child.region);

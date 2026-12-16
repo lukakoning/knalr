@@ -185,6 +185,18 @@ fn quoted_syntax_is_data_but_substitute_evaluates_its_environment() {
 }
 
 #[test]
+fn package_level_definitions_do_not_hide_their_api_in_other_functions() {
+    let r = analyze("observe <- function(x) x\nf <- function() observe(if (x) y)").unwrap();
+    assert_eq!(r.len(), 3);
+    assert_eq!((r[1].score, r[2].score), (0, 1));
+    assert_eq!(r[2].name, "<observe>");
+    assert_eq!(
+        scores("function() { observe <- function(x) x; function() observe(if (x) y) }"),
+        [0, 0, 1]
+    );
+}
+
+#[test]
 fn direct_bindings_shadow_special_calls_in_source_order() {
     assert_eq!(scores("f <- function() { f <- 1; f() }"), [1]);
     assert_eq!(
