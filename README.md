@@ -63,9 +63,7 @@ Or run it from your R console:
 system("knalr check .")
 ```
 
-By default, knalr flags scores above 15. Use this as a starting point
-for review. A low score can still hide interactions between callbacks
-or order-dependent business rules. You can change the limit or
+By default, knalr flags scores above 15. You can set limits per unit or
 exclude files in [`knalr.toml`](docs/setup.md#project-settings).
 
 You can also [ask your coding agent](docs/setup.md#review-an-agents-edits)
@@ -126,16 +124,9 @@ sales.R:2:15  read_sales
   … 4 more contributions add 5 points (use --explain)
 ```
 
-The development build shows the breakdown above. Version 0.5.0 lists
-the number of remaining contributions. Run `knalr check sales.R --explain`
-to see every contribution in either version.
-
-The loop adds 1 point. The four checks add 2, 3, 4 and 4. Each of the
-two `else` branches adds 1, bringing the total to 16. The filter on
-line 8 costs four points because it sits inside a loop and two other
-`if` statements. With `next`, you can warn and skip to the
-next file as soon as a check fails. The store filter then only needs
-to be inside the loop.
+The filter on line 8 adds four points because it sits inside a loop and
+two other `if` statements. Using `next` to skip invalid files leaves
+the filter inside just the loop.
 
 ```r
 # sales.R
@@ -163,9 +154,7 @@ read_sales <- function(files, stores = NULL) {
 }
 ```
 
-Both versions have 22 lines. The loop and four checks now cost
-**1 + 4 × 2 = 9**. Shallower nesting saves five points. Removing
-the two `else` branches saves another two.
+Both versions have 22 lines. The score drops from 16 to 9.
 
 See [how knalr scores other R examples](docs/scoring.md).
 
