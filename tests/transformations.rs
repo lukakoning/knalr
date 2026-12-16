@@ -1,0 +1,136 @@
+use knalr::analyze;
+
+fn measures(body: &str) -> (usize, usize, usize) {
+    let source = format!("f <- function() {{\n{body}\n}}");
+    let regions = analyze(&source).unwrap();
+    let r = &regions[0];
+    (r.score, r.transformation_branches, r.transformation_depth)
+}
+
+#[test]
+fn joins_follow_matched_table_arguments_across_spellings() {
+    for expr in [
+        "x |> left_join(y |> filter(active))",
+        "x %>% dplyr::left_join(., y %>% dplyr::filter(active))",
+        "left_join(x, filter(y, active))",
+        "left_join(y = (filter(y, active)), x = x)",
+        "filter(y, active) |> left_join(x = x, y = _)",
+        "filter(y, active) %>% left_join(x = x, y = .)",
+        "left_join(y |> filter_out(inactive), x = x)",
+        "left_join(x, y |> rename(id = key), by = join_by(id))",
+    ] {
+        assert_eq!(measures(expr), (0, 1, 1), "{expr}");
+    }
+}
+
+#[test]
+fn only_prepared_table_inputs_create_branches() {
+    for expr in [
+        "x |> left_join(y) |> inner_join(z)",
+        "x |> mutate(email = email |> trimws() |> tolower())",
+        "left_join(x, y, by = select(keys, id))",
+        "expect_equal(x |> count(id), y |> count(id))",
+        "bind_rows(a, b, .id = select(x, id))",
+        "bind_cols(a, select(b, id), .name_repair = select(x, id))",
+        "other::left_join(x, select(y, id))",
+        "left_join(x, other::select(y, id))",
+        "left_join(x, custom(y |> filter(active)))",
+        "quote(left_join(x, select(y, id)))",
+        "left_join(x, y + select(z, id))",
+    ] {
+        assert_eq!(measures(expr), (0, 0, 0), "{expr}");
+    }
+    let chain = format!("x{}", " |> mutate(a = a + 1)".repeat(300));
+    assert_eq!(measures(&chain), (0, 0, 0));
+    for param in ["left_join", "select"] {
+        let src = format!("f <- function({param}) left_join(x, select(y, id))");
+        assert_eq!(analyze(&src).unwrap()[0].transformation_branches, 0);
+    }
+    let shadowed =
+        analyze("f <- function(select) purrr::map(xs, ~ left_join(.x, select(y, id)))").unwrap();
+    assert_eq!(shadowed[1].transformation_branches, 0);
+    let explicit =
+        analyze("f <- function(select) purrr::map(xs, ~ left_join(.x, dplyr::select(y, id)))")
+            .unwrap();
+    assert_eq!(explicit[1].transformation_branches, 1);
+}
+
+#[test]
+fn nested_and_successive_joins_have_different_peaks() {
+    let nested = "x |> left_join(y |> inner_join(z |> select(id)) |> filter(active))";
+    let serial = "x |> left_join(filter(y, active)) |> inner_join(select(z, id))";
+    assert_eq!(measures(nested), (0, 2, 2));
+    assert_eq!(measures(serial), (0, 2, 1));
+    assert_eq!(measures(&format!("{nested}\n{serial}")), (0, 4, 2));
+    assert_eq!(
+        measures("x |> semi_join(filter(y, paid, shipped | collected))"),
+        (2, 1, 1)
+    );
+}
+
+#[test]
+fn binds_continue_the_deepest_input_in_any_order() {
+    for verb in ["bind_rows", "dplyr::bind_cols"] {
+        for args in [
+            "left_join(a, select(b, id)), count(c)",
+            "count(c), left_join(a, select(b, id))",
+        ] {
+            assert_eq!(measures(&format!("{verb}({args})")), (0, 2, 1));
+        }
+    }
+    assert_eq!(
+        measures("bind_rows(left_join(a, count(b)), left_join(c, count(d)))"),
+        (0, 3, 2)
+    );
+    assert_eq!(
+        measures("count(a) |> bind_rows(b = count(b), c = count(c), .id = 'src')"),
+        (0, 2, 1)
+    );
+    assert_eq!(
+        measures("x %>% {bind_rows(filter(., a), filter(., !a))}"),
+        (0, 1, 1)
+    );
+}
+
+#[test]
+fn adjacent_single_use_assignments_preserve_the_shape() {
+    for body in [
+        "tmp <- select(z, id)\nx |> left_join(y |> inner_join(tmp))",
+        "y <- select(z, id)\nleft_join(x, inner_join(b, y = y))\nother$y",
+        "tmp = (z |> select(id))\nnext_table <- inner_join(y, tmp)\nleft_join(x, next_table)",
+        "tmp <- inner_join(y, select(z, id))\n# prepared above\nleft_join(x, tmp)",
+    ] {
+        assert_eq!(measures(body), (0, 2, 2), "{body}");
+    }
+    for body in [
+        "tmp <- select(y, id)\nwork()\nleft_join(x, tmp)",
+        "tmp <- select(y, id)\nleft_join(x, tmp)\nprint(tmp)",
+        "tmp <- select(y, id)\nleft_join(tmp, tmp)",
+        "tmp <- select(y, id)\nleft_join(x, tmp)\ntmp$id",
+        "tmp <- select(y, id)\ntmp <- y\nleft_join(x, tmp)",
+        "tmp <- select(y, id)\nf <- function() left_join(x, tmp)",
+    ] {
+        let regions = analyze(body).unwrap();
+        assert!(
+            regions.iter().all(|r| r.transformation_branches == 0),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn branches_stay_in_their_script_callback_or_function() {
+    let regions = analyze(
+        "tmp <- select(y, id)\nleft_join(x, tmp)\nf <- function() purrr::map(xs, ~ left_join(.x, count(y)))",
+    ).unwrap();
+    assert_eq!(regions.len(), 3);
+    assert_eq!(regions[0].name, "<script>");
+    assert_eq!(regions[0].transformation_branches, 1);
+    assert_eq!(regions[1].transformation_branches, 0);
+    assert_eq!(regions[2].transformation_branches, 1);
+    assert!(
+        regions
+            .iter()
+            .all(|r| r.score == 0 && r.max_depth == 0 && r.contributions.is_empty())
+    );
+}

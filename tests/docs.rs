@@ -88,8 +88,8 @@ fn survey_example_reports_the_original_document_lines() {
 
 #[test]
 fn scoring_guide_covers_every_r_example_in_document_order() {
-    // All scores in each example, including callbacks. A script without
-    // contributions has no entry. Each example is an independent file.
+    // All scores in each example, including callbacks. Each example is an
+    // independent file.
     let scores: &[(&str, &[usize])] = &[
         ("nested order checks", &[16]),
         ("early returns", &[7]),
@@ -113,7 +113,10 @@ fn scoring_guide_covers_every_r_example_in_document_order() {
         ("fifelse", &[3]),
         ("fcase and replace_when", &[0]),
         ("if_else inside case_when", &[2]),
-        ("pipe", &[1]),
+        ("linear transformations", &[0]),
+        ("successive joins", &[0]),
+        ("nested joins", &[0]),
+        ("binding three tables", &[0]),
         ("lapply site model", &[0, 2]),
         ("purrr site model", &[0, 2]),
         ("across", &[0, 2]),

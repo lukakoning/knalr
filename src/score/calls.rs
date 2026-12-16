@@ -3,11 +3,13 @@ mod masks;
 mod methods;
 mod quotation;
 mod tables;
+mod transformations;
 pub(super) use methods::{binding_name, registered_method};
+pub(super) use transformations::Transformations;
 
 // Control flow expressed through calls in R. Only special-case known
 // direct spellings. Do not evaluate the callee or load a package.
-use air_r_syntax::{RCall, RFunctionDefinition};
+use air_r_syntax::RCall;
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
 use super::{Context, Expr, RArgument, RBinaryExpression, Walker};
@@ -26,6 +28,7 @@ enum Role {
     Quotation(quotation::Mode),
     Conditional(&'static str, &'static str),
     Mask(masks::Mask),
+    Transform(transformations::Transform),
     Table(&'static str),
     Handlers(Handler),
 }
@@ -53,8 +56,9 @@ fn classify(package: &str, name: &str) -> Option<Role> {
         ("" | "base", "tryCatch") => Some(Handlers(Handler::TryCatch)),
         ("" | "rlang", "try_fetch") => Some(Handlers(Handler::TryFetch)),
         ("" | "base", "withCallingHandlers") => Some(Handlers(Handler::Calling)),
-        _ => callbacks::mapping(package, name)
-            .map(Callback)
+        _ => transformations::classify(package, name)
+            .map(Transform)
+            .or_else(|| callbacks::mapping(package, name).map(Callback))
             .or_else(|| quotation::classify(package, name).map(Quotation)),
     }
 }
@@ -82,21 +86,13 @@ impl Walker<'_> {
         let bare = package.is_empty();
         let same_name = self.regions[ctx.region].name.trim_matches('`') == name;
         let role = classify(&package, &name);
-        let local = (bare && (same_name || role.is_some()))
-            .then(|| {
-                call.syntax()
-                    .ancestors()
-                    .find_map(RFunctionDefinition::cast)
-            })
-            .flatten();
-        let shadowed = local.as_ref().is_some_and(|f| has_parameter(f, &name));
-        let recursive = same_name
-            && !shadowed
-            && local.is_some_and(|f| {
-                f.syntax()
-                    .parent()
-                    .is_some_and(|p| RBinaryExpression::can_cast(p.kind()))
-            });
+        // Walking up from every verb to its function is quadratic in the
+        // number of steps of a long pipe.
+        let local = ctx.function.map(|i| &self.functions[i]);
+        let shadowed = bare
+            && (same_name || role.is_some())
+            && local.is_some_and(|f| f.parameters.contains(&name));
+        let recursive = bare && same_name && !shadowed && local.is_some_and(|f| f.assigned);
         if recursive {
             self.add(ctx, token, "recursion", 1);
         } else if let Some(role) = role.filter(|_| !shadowed) {
@@ -107,6 +103,14 @@ impl Walker<'_> {
                     self.conditional(call, ctx, pipe, kind, selector)
                 }
                 Role::Mask(mask) => self.mask(call, incoming, pipe, mask),
+                Role::Transform(kind) => {
+                    let args = arguments(&call, pipe)?;
+                    self.transformations.record(&call, ctx.region, kind, &args);
+                    for value in args.into_iter().filter_map(|a| a.value) {
+                        self.push(value, ctx);
+                    }
+                    Ok(())
+                }
                 Role::Table(kind) => self.table(call, ctx, pipe, kind),
                 Role::Handlers(mode) => self.handlers(call, ctx, pipe, mode),
             };
@@ -250,16 +254,6 @@ fn parameter(args: &[Argument], formals: &[&str], target: usize) -> Option<usize
             .filter(|(_, a)| a.name.is_none())
             .nth(skip)
             .map(|(i, _)| i)
-    })
-}
-
-fn has_parameter(function: &RFunctionDefinition, name: &str) -> bool {
-    let Ok(parameters) = function.parameters() else {
-        return false;
-    };
-    parameters.items().iter().flatten().any(|arg| {
-        arg.name()
-            .is_ok_and(|n| n.syntax().text_trimmed().to_string().trim_matches('`') == name)
     })
 }
 

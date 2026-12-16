@@ -23,6 +23,14 @@ impl Walker<'_> {
         let ctx = incoming.child();
         let args = arguments(&call, pipe)?;
         let filter = matches!(mask, Mask::Filter);
+        if filter {
+            self.transformations.record(
+                &call,
+                ctx.region,
+                super::transformations::Transform::Rows(".data"),
+                &args,
+            );
+        }
         let data = filter.then(|| parameter(&args, &[".data"], 0)).flatten();
         // A filter returns rows. Only when_all/when_any return a mask that
         // can join an enclosing run of operators.

@@ -311,6 +311,11 @@ source order, including unchanged functions in changed files.
   By default `contributions` contains up to three highlights. Git starts
   with `largest_new_contribution` when available. Use the reported score
   for the total. The highlights may account for only part of it.
+- Development builds after 0.5.0 also report `transformation_branches`
+  and `transformation_depth` for each region. These describe
+  [table inputs to joins and binds](scoring.md#pipes-and-data-transformations).
+  They can be zero. With `--explain`, a script with branches can appear
+  even when its score is zero. Only cognitive complexity affects the limit.
 
 The terminal shows up to 100 characters of a source line. JSON omits these
 excerpts. As with other diagnostics, paths, function names and parser

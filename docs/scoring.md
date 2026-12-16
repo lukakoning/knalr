@@ -18,7 +18,9 @@ decisions or inflating scores. For example, it recognises
 Each example shows the output of `knalr check --explain` without the
 file summary. By default, `knalr check` only reports scores above 15.
 
-The examples use knalr 0.5.0 and jarl 0.7.1.
+The examples use the development version of knalr and jarl 0.7.1.
+The [data transformation counts](#pipes-and-data-transformations)
+require a newer build than knalr 0.5.0.
 
 This page shows **0** wherever jarl reported no score [with its limit set to 1](research/jarl.toml).
 
@@ -400,16 +402,16 @@ The report marks it as `implicit &`.
 
 ```r
 paid_orders <- function(orders) {
-  orders |> dplyr::filter(paid, shipped | collected)
+  dplyr::filter(orders, paid, shipped | collected)
 }
 ```
 
 ```text
 orders.R:1:16  paid_orders
   Cognitive complexity 2  (3 lines, depth 0)
-  2 | orders |> dplyr::filter(paid, shipped | collected)
-    |                             ^ +1  implicit &
-    |                                       ^ +1  |
+  2 | dplyr::filter(orders, paid, shipped | collected)
+    |                           ^ +1  implicit &
+    |                                     ^ +1  |
 ```
 
 The same filter in data.table uses an explicit `&`. Counting the
@@ -476,7 +478,7 @@ A missing delivery date means the order hasn't arrived.
 library(dplyr)
 
 delivery_status <- function(orders, today = Sys.Date()) {
-  orders |> mutate(
+  mutate(orders,
     days_late = if_else(
       cancelled, NA_integer_,
       pmax(as.integer(if_else(is.na(delivered), today, delivered) - due), 0L)
@@ -526,6 +528,10 @@ knalr flags `delivery_status()` at **17**. The two checks on
 jarl scores the function **0**. knalr treats nested `ifelse()` and
 `data.table::fifelse()` calls the same way as `dplyr::if_else()`.
 
+knalr matches named arguments first. A choice inside `missing` or
+`na` counts as a nested result. Options like `ptype` and `size` stay
+at the surrounding depth.
+
 ### `case_when()`
 
 `coalesce()` uses today's date for orders still in transit.
@@ -536,7 +542,7 @@ rule preserves the missing result when `cancelled` is unknown.
 library(dplyr)
 
 delivery_status <- function(orders, today = Sys.Date()) {
-  orders |> mutate(
+  mutate(orders,
     days_late = if_else(
       cancelled, NA_integer_,
       pmax(as.integer(coalesce(delivered, today) - due), 0L)
@@ -668,32 +674,151 @@ sales.R:1:14  net_sales
     |               ^^^^^^^ +2  if_else inside case_when at 2:10
 ```
 
-### Pipes and named arguments
+## Pipes and data transformations
 
-With or without the pipe, knalr scores `flag_late()` **1** and jarl
-scores it **0**. The choice between “Late” and “On time” stays the same.
+**Pipe length has no cost.** Each `|>` or `%>%` adds zero points
+and leaves control flow depth unchanged. knalr scores the decisions
+inside each step using the same rules as for direct calls.
 
 ```r
-flag_late <- function(days) {
-  (days > 0) |> ifelse(no = "On time", yes = "Late")
+library(dplyr)
+
+sales_by_store <- function(orders) {
+  orders |>
+    filter(paid) |>
+    mutate(amount = price * quantity) |>
+    group_by(store) |>
+    summarise(sales = sum(amount)) |>
+    arrange(desc(sales))
 }
 ```
 
 ```text
-delivery.R:1:14  flag_late
-  Cognitive complexity 1  (3 lines, depth 1)
-  2 | (days > 0) |> ifelse(no = "On time", yes = "Late")
-    |               ^^^^^^ +1  ifelse
+sales.R:3:19  sales_by_store
+  Cognitive complexity 0  (8 lines, depth 0)
 ```
 
-knalr matches named arguments first and recognises direct `_`
-and `.` placeholders in `|>` and `%>%`. A choice inside `missing`
-or `na` counts as a nested result. Options like `ptype` and `size`
-stay at the surrounding depth.
+All five steps together score **0**. Changing `filter(paid)` to
+`filter(paid, shipped | collected)` would give **2** for the
+[mixed filter conditions](#row-filters-in-dplyr-and-datatable).
+Splitting the five steps into five assignments would leave those
+points unchanged.
 
-knalr recognises direct calls such as `if_else()` and `dplyr::if_else()`.
-It reads the code without running R, so it can't reliably identify
-aliases or functions created at runtime.
+For calls it recognises, knalr matches named arguments and follows
+the piped value into the call. For example, `x |> ifelse(yes, no)`
+and `ifelse(x, yes, no)` both score **1** for the choice. A direct
+`_` placeholder in `|>` or `.` in `%>%` can put the value in a
+different argument.
+
+### Successive and nested joins
+
+Use `knalr check --explain` to see how tables come together. The
+**Data transformations** line reports how many extra tables you
+prepare for joins and binds (**branches**) and how deeply those
+preparations nest (**depth**). These numbers have no effect on
+cognitive complexity or CI. The text report omits this line when
+there are no branches.
+
+Here the first join looks up active customers. The second looks up
+store locations.
+
+```r
+library(dplyr)
+
+label_orders <- function(orders, customers, stores) {
+  orders |>
+    left_join(customers |> filter(active), by = "customer_id") |>
+    left_join(stores |> select(store_id, city), by = "store_id")
+}
+```
+
+```text
+stores.R:3:17  label_orders
+  Cognitive complexity 0  (5 lines, depth 0)
+  Data transformations  2 branches, depth 1
+```
+
+Each join prepares its second table (the `y` argument), so there
+are **2 branches**.
+Both attach directly to the orders table, giving **depth 1**.
+A join against an existing table, such as `left_join(orders, customers)`,
+adds no branch. Writing `left_join(orders, filter(customers, active))`
+counts the same branch as the first join above.
+
+Now we want each customer's country. We need to join regions to
+customers before we can join customers to orders.
+
+```r
+library(dplyr)
+
+label_orders <- function(orders, customers, regions) {
+  orders |>
+    left_join(
+      customers |>
+        filter(active) |>
+        left_join(regions |> select(region_id, country), by = "region_id"),
+      by = "customer_id"
+    )
+}
+```
+
+```text
+regions.R:3:17  label_orders
+  Cognitive complexity 0  (9 lines, depth 0)
+  Data transformations  2 branches, depth 2
+```
+
+There are still **2 branches**. The regions lookup sits inside the
+customers lookup, so the depth rises to **2**. All three functions
+above score **0** in both knalr and jarl.
+
+### Combining results
+
+For `bind_rows()` and `bind_cols()`, knalr counts the prepared
+inputs. One prepared input adds no branches, two add one and three
+add two. Here two channel counts and an overall count give **2 branches**.
+
+```r
+library(dplyr)
+
+sales_counts <- function(sales) {
+  bind_rows(
+    online = sales |> filter(channel == "online") |> count(store),
+    shop = sales |> filter(channel == "shop") |> count(store),
+    total = sales |> count(store),
+    .id = "channel"
+  )
+}
+```
+
+```text
+counts.R:3:17  sales_counts
+  Cognitive complexity 0  (8 lines, depth 0)
+  Data transformations  2 branches, depth 1
+```
+
+The three counts are independent, so depth is **1**. If the inputs
+already contain branches, knalr treats the deepest input as the
+main table. Reordering the inputs preserves both measurements.
+
+### What knalr can follow
+
+- knalr recognises dplyr's `left_join()`, `right_join()`, `inner_join()`,
+  `full_join()`, `semi_join()`, `anti_join()`, `nest_join()`, `cross_join()`
+  and the two binds above. The names can be bare or prefixed with `dplyr::`.
+- A prepared table is the result of one of those calls or a recognised
+  transformation such as `filter()`, `select()`, `mutate()`, `group_by()`,
+  `summarise()` or `count()`. Cleaning a column inside `mutate()`, as in
+  `email = email |> trimws() |> tolower()`, adds no table branch.
+- If `current <- filter(customers, active)` immediately precedes
+  `left_join(orders, current)`, knalr counts the same branch as the
+  inline version, provided the name appears only once more in that
+  block. It follows simple `<-` and `=` assignments within a single
+  scoring region.
+- knalr reads the source without running R. It cannot infer what a
+  custom helper returns, resolve aliases reliably or trace a table
+  through arbitrary assignments. A zero branch count can also mean
+  that knalr couldn't follow the inputs.
 
 ## Callbacks
 
@@ -770,7 +895,7 @@ where `mean()` would return `NaN`.
 
 ```r
 summarise_scores <- function(df) {
-  df |> dplyr::summarise(
+  dplyr::summarise(df,
     dplyr::across(starts_with("score_"),
       ~ if (all(is.na(.x))) NA_real_ else mean(.x, na.rm = TRUE)
     )
@@ -979,7 +1104,7 @@ knalr also recognises `observe()`, `eventReactive()`, `renderPlot()`,
 DT's `renderDT()` and `renderDataTable()`, `plotly::renderPlotly()`
 and `leaflet::renderLeaflet()`.
 
-The report keeps the output name through a pipe to
+The report keeps the output name when you pass a renderer through
 [`bindCache()` or `bindEvent()`](https://shiny.posit.co/r/reference/shiny/latest/bindevent.html).
 
 ## Errors and warnings

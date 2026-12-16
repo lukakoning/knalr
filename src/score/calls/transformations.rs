@@ -1,0 +1,219 @@
+//! Count extra prepared table inputs independently of control flow. Only
+//! calls the normal walker visits can participate, including in callbacks.
+use std::collections::{BTreeMap, HashMap};
+
+use air_r_syntax::{
+    RArgumentNameClause, RCall, RExpressionStatement, RExtractExpression, RIdentifier,
+    RNamespaceExpression, RSyntaxNode as Node,
+};
+use biome_rowan::AstNode;
+
+use super::{Argument, Expr, parameter};
+use crate::Region;
+
+pub(super) enum Transform {
+    Rows(&'static str),
+    Join,
+    Bind(&'static str),
+}
+
+pub(super) fn classify(package: &str, name: &str) -> Option<Transform> {
+    if !matches!(package, "" | "dplyr") {
+        return None;
+    }
+    Some(match name {
+        "left_join" | "right_join" | "inner_join" | "full_join" | "semi_join" | "anti_join"
+        | "nest_join" | "cross_join" => Transform::Join,
+        "bind_rows" => Transform::Bind(".id"),
+        "bind_cols" => Transform::Bind(".name_repair"),
+        "count" | "add_count" | "ungroup" => Transform::Rows("x"),
+        "arrange" | "mutate" | "transmute" | "select" | "distinct" | "group_by" | "rename"
+        | "rename_with" | "summarise" | "summarize" | "reframe" | "slice" | "slice_min"
+        | "slice_max" | "slice_head" | "slice_tail" | "slice_sample" => Transform::Rows(".data"),
+        // filter() and filter_out() register their inputs when scoring masks.
+        _ => return None,
+    })
+}
+
+enum Inputs {
+    Rows(Option<usize>),
+    Join(Option<usize>, Option<usize>),
+    Bind(Vec<usize>),
+}
+
+// The closing parenthesis identifies a call in both direct and piped forms.
+// Every input ends before its consumer, so processing in this order also
+// handles long chains without recursion.
+#[derive(Default)]
+pub(in crate::score) struct Transformations {
+    steps: BTreeMap<usize, (usize, Inputs)>,
+}
+
+fn end(node: &Node) -> usize {
+    node.text_trimmed_range().end().into()
+}
+
+fn input(expr: &Expr) -> Option<usize> {
+    let mut value = expr.clone();
+    while let Expr::RParenthesizedExpression(group) = value {
+        value = group.body().ok()?;
+    }
+    match value {
+        Expr::RCall(_) | Expr::RIdentifier(_) => Some(end(value.syntax())),
+        Expr::RBinaryExpression(binary)
+            if matches!(binary.operator().ok()?.text_trimmed(), "|>" | "%>%") =>
+        {
+            // Trimming the whole chain would visit its first token for every step.
+            let Expr::RCall(call) = binary.right().ok()? else {
+                return None;
+            };
+            Some(end(call.syntax()))
+        }
+        _ => None,
+    }
+}
+
+// In left_join(x, y = y), only the value refers to the local binding.
+// Field names and namespace-qualified names are also independent of it.
+fn local_name(node: &Node) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if RArgumentNameClause::can_cast(parent.kind()) || RNamespaceExpression::can_cast(parent.kind())
+    {
+        return false;
+    }
+    if let Some(extract) = RExtractExpression::cast(parent) {
+        return extract.left().is_ok_and(|lhs| lhs.syntax() == node);
+    }
+    true
+}
+
+fn assignment(stmt: RExpressionStatement) -> Option<(String, usize)> {
+    let Expr::RBinaryExpression(binary) = stmt.expression().ok()? else {
+        return None;
+    };
+    if !matches!(binary.operator().ok()?.text_trimmed(), "<-" | "=") {
+        return None;
+    }
+    let Expr::RIdentifier(id) = binary.left().ok()? else {
+        return None;
+    };
+    let name = id.syntax().text_trimmed().to_string();
+    Some((
+        name.trim_matches('`').to_owned(),
+        input(&binary.right().ok()?)?,
+    ))
+}
+
+impl Transformations {
+    pub(super) fn record(
+        &mut self,
+        call: &RCall,
+        region: usize,
+        kind: Transform,
+        args: &[Argument],
+    ) {
+        let slot = |names: &[&str], i| {
+            args[parameter(args, names, i)?]
+                .value
+                .as_ref()
+                .and_then(input)
+        };
+        let inputs = match kind {
+            Transform::Rows(name) => Inputs::Rows(slot(&[name], 0)),
+            Transform::Join => {
+                let names = ["x", "y"];
+                Inputs::Join(slot(&names, 0), slot(&names, 1))
+            }
+            Transform::Bind(option) => Inputs::Bind(
+                args.iter()
+                    .filter(|a| a.name.as_deref() != Some(option))
+                    .filter_map(|a| input(a.value.as_ref()?))
+                    .collect(),
+            ),
+        };
+        self.steps.insert(end(call.syntax()), (region, inputs));
+    }
+
+    pub(in crate::score) fn finish(self, root: &Node, regions: &mut [Region]) {
+        if self
+            .steps
+            .values()
+            .all(|(_, inputs)| matches!(inputs, Inputs::Rows(_)))
+        {
+            return;
+        }
+        let links = self.adjacent_bindings(root);
+        let mut depths = HashMap::new();
+        for (at, (region, inputs)) in self.steps {
+            let depth = |pos| {
+                let source = links.get(&pos).copied().unwrap_or(pos);
+                depths.get(&(region, source)).copied()
+            };
+            let (branches, peak) = match inputs {
+                Inputs::Rows(x) => (0, x.and_then(depth).unwrap_or(0)),
+                Inputs::Join(x, y) => {
+                    let main = x.and_then(depth).unwrap_or(0);
+                    match y.and_then(depth) {
+                        Some(side) => (1, main.max(side + 1)),
+                        None => (0, main),
+                    }
+                }
+                Inputs::Bind(inputs) => {
+                    // A bind has no preferred input. Continue the deepest
+                    // branch so changing argument order cannot change depth.
+                    let mut paths: Vec<_> = inputs.into_iter().filter_map(depth).collect();
+                    paths.sort_unstable_by(|a, b| b.cmp(a));
+                    match paths.as_slice() {
+                        [] => (0, 0),
+                        [main] => (0, *main),
+                        [main, second, ..] => (paths.len() - 1, (*main).max(second + 1)),
+                    }
+                }
+            };
+            depths.insert((region, at), peak);
+            let r = &mut regions[region];
+            r.transformation_branches += branches;
+            r.transformation_depth = r.transformation_depth.max(peak);
+        }
+    }
+
+    // Follow only a simple table assignment with a single subsequent mention
+    // of its name in the block, in the very next statement. Index mentions
+    // once to avoid rescanning the rest of the block for every assignment.
+    fn adjacent_bindings(&self, root: &Node) -> HashMap<usize, usize> {
+        let mut mentions = HashMap::<String, Vec<usize>>::new();
+        let mut candidates = Vec::new();
+        for node in root.descendants() {
+            if let Some(id) = RIdentifier::cast(node.clone()) {
+                let name = id.syntax().text_trimmed().to_string();
+                if let Some(uses) = mentions.get_mut(name.trim_matches('`'))
+                    && local_name(&node)
+                {
+                    uses.push(end(&node));
+                }
+            } else if let Some((name, source)) =
+                RExpressionStatement::cast(node.clone()).and_then(assignment)
+                && self.steps.contains_key(&source)
+                && let Some(next) = node.next_sibling()
+                && let Some(block) = node.parent()
+            {
+                mentions.entry(name.clone()).or_default();
+                candidates.push((name, source, end(&node), end(&next), end(&block)));
+            }
+        }
+        let mut links = HashMap::new();
+        for (name, source, start, next, stop) in candidates {
+            let uses = &mentions[&name];
+            let after = &uses[uses.partition_point(|&at| at <= start)..];
+            if let Some(&first) = after.first()
+                && first <= next
+                && after.get(1).is_none_or(|&second| second > stop)
+            {
+                links.insert(first, source);
+            }
+        }
+        links
+    }
+}

@@ -114,6 +114,15 @@ pub(super) fn details(
         "  ({} {unit}, depth {})",
         region.lines, region.max_depth
     )?;
+    if region.transformation_branches > 0 {
+        let branches = region.transformation_branches;
+        let unit = if branches == 1 { "branch" } else { "branches" };
+        writeln!(
+            out,
+            "  Data transformations  {branches} {unit}, depth {}",
+            region.transformation_depth
+        )?;
+    }
 
     // Rank highlights before selection, then present the marked source in
     // reading order. JSON keeps the most important charge first.

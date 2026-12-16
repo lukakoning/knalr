@@ -28,6 +28,32 @@ fn advisory_enforcement_and_equality() {
 }
 
 #[test]
+fn data_transformations_are_descriptive_even_at_a_zero_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("x.R"),
+        "left_join(x, count(y))\nf <- function() count(x)",
+    )
+    .unwrap();
+    let normal = run(root, &["--max-complexity", "0", "--fail"], 0);
+    assert!(
+        !String::from_utf8(normal.stdout)
+            .unwrap()
+            .contains("Data transformations")
+    );
+    let output = run(root, &["--explain", "--format", "json"], 0);
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let regions = &report["files"][0]["regions"];
+    assert_eq!(regions[0]["name"], "<script>");
+    assert_eq!(regions[0]["score"], 0);
+    assert_eq!(regions[0]["transformation_branches"], 1);
+    assert_eq!(regions[0]["transformation_depth"], 1);
+    assert_eq!(regions[1]["transformation_branches"], 0);
+    assert_eq!(regions[1]["transformation_depth"], 0);
+}
+
+#[test]
 fn json_is_deterministic_and_threshold_independent() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

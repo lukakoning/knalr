@@ -52,6 +52,10 @@ pub struct Region {
     /// Inclusive physical span, including comments and nested definitions.
     pub lines: usize,
     pub max_depth: usize,
+    /// Extra prepared table inputs across joins and binds, independent of score.
+    pub transformation_branches: usize,
+    /// Maximum number of nested branches along a table input.
+    pub transformation_depth: usize,
     pub score: usize,
     pub contribution_count: usize,
     pub contributions: Vec<Contribution>,

@@ -97,6 +97,21 @@ fn inserted_guard_is_highlighted_even_if_an_old_one_has_the_same_cost() {
 }
 
 #[test]
+fn adding_data_branches_cannot_fail_a_comparison() {
+    let before = "f <- function() if (ready) left_join(x, y)";
+    let after = "f <- function() if (ready) x |> left_join(y |> filter(active))";
+    let change = diff(before, after, 0).pop().unwrap();
+    assert!(!change.regression);
+    assert!(change.largest_new_contribution.is_none());
+    assert_eq!(change.before.unwrap().region.transformation_branches, 0);
+    let new = change.after.unwrap().region;
+    assert_eq!(
+        (new.score, new.max_depth, new.transformation_depth),
+        (1, 1, 1)
+    );
+}
+
+#[test]
 fn pipe_rewrite_does_not_change_the_gate() {
     let direct = "f <- function() if (active && ready) if (valid) ifelse(x, ifelse(y, ifelse(z, 1, 0), 0), 0)";
     let pipe = direct.replace("ifelse(x, ", "x |> ifelse(");

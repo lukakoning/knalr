@@ -5,13 +5,16 @@ use air_r_syntax::{
     AnyRExpression as Expr, RArgument, RBinaryExpression, RElseClause, RParameter,
     RParameterDefault, RSyntaxNode as Node, RSyntaxToken as Token,
 };
-use biome_rowan::{AstNode, SyntaxResult};
+use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
 use crate::{Contribution, Lines, Position, Region};
 
 #[derive(Clone, Copy, Default)]
 struct Context {
     region: usize,
+    // Formula and block callbacks have a separate score but still see the
+    // enclosing function's parameters.
+    function: Option<usize>,
     // Only the immediate argument of a known evaluator can unwrap a capture.
     evaluated: bool,
     // Stay on the model terms of a two-sided formula, stopping at calls.
@@ -48,18 +51,26 @@ struct LogicalOp {
     kind: &'static str,
 }
 
+struct FunctionScope {
+    parameters: Vec<String>,
+    assigned: bool,
+}
+
 struct Walker<'a> {
     lines: &'a Lines<'a>,
     work: Vec<(Node, Context)>,
     regions: Vec<Region>,
+    functions: Vec<FunctionScope>,
     // Air's binary tree follows R precedence. Runs follow source order.
     logical_groups: Vec<(Context, Vec<LogicalOp>)>,
+    transformations: calls::Transformations,
 }
 
 pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>> {
     let mut walker = Walker {
         lines,
-        work: vec![(root, Context::default())],
+        work: vec![(root.clone(), Context::default())],
+        functions: Vec::new(),
         regions: vec![Region {
             name: "<script>".into(),
             at: lines.position(0),
@@ -68,19 +79,24 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
             callback: None,
             lines: lines.source.lines().count(),
             max_depth: 0,
+            transformation_branches: 0,
+            transformation_depth: 0,
             score: 0,
             contribution_count: 0,
             contributions: Vec::new(),
             suggestion: None,
         }],
         logical_groups: Vec::new(),
+        transformations: Default::default(),
     };
     // Use a work list so long chains of pipes don't consume the Rust call stack.
     while let Some((node, context)) = walker.work.pop() {
         walker.visit(node, context)?;
     }
     walker.finish_logic();
-    if walker.regions[0].contributions.is_empty() {
+    walker.transformations.finish(&root, &mut walker.regions);
+    if walker.regions[0].contributions.is_empty() && walker.regions[0].transformation_branches == 0
+    {
         walker.regions.remove(0);
     }
     for region in &mut walker.regions {
@@ -103,6 +119,7 @@ impl Walker<'_> {
         let enclosing = (ctx.region != 0).then(|| self.regions[ctx.region].at);
         let child = Context {
             region: self.regions.len(),
+            function: ctx.function,
             ..Default::default()
         };
         let callback = (name == "<anonymous>")
@@ -116,6 +133,8 @@ impl Walker<'_> {
             enclosing,
             lines: self.lines.position(span.end().into()).line - at.line + 1,
             max_depth: 0,
+            transformation_branches: 0,
+            transformation_depth: 0,
             score: 0,
             contribution_count: 0,
             contributions: Vec::new(),
@@ -163,9 +182,28 @@ impl Walker<'_> {
         match Expr::cast(node.clone()) {
             Some(Expr::RFunctionDefinition(function)) => {
                 let name = binding(&node).unwrap_or_else(|| "<anonymous>".into());
-                let child = self.begin_region(&node, name, ctx);
-                self.work
-                    .push((function.parameters()?.into_syntax(), child));
+                let mut child = self.begin_region(&node, name, ctx);
+                child.function = Some(self.functions.len());
+                let parameters = function.parameters()?;
+                self.functions.push(FunctionScope {
+                    parameters: parameters
+                        .items()
+                        .iter()
+                        .flatten()
+                        .filter_map(|arg| arg.name().ok())
+                        .map(|n| {
+                            n.syntax()
+                                .text_trimmed()
+                                .to_string()
+                                .trim_matches('`')
+                                .to_owned()
+                        })
+                        .collect(),
+                    assigned: node
+                        .parent()
+                        .is_some_and(|p| RBinaryExpression::can_cast(p.kind())),
+                });
+                self.work.push((parameters.into_syntax(), child));
                 self.push(function.body()?, child);
             }
             Some(Expr::RIfStatement(branch)) => {
