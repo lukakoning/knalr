@@ -240,6 +240,17 @@ impl Walker<'_> {
             }
             Some(Expr::RCall(call)) => self.call(call, incoming, None)?,
             Some(Expr::RParenthesizedExpression(group)) => self.push(group.body()?, incoming),
+            // Negating part of a mask still requires following its grouping.
+            // Leave potential tidy injection (!! or !!!) as a separate expression.
+            Some(Expr::RUnaryExpression(unary))
+                if matches!(incoming.logic, Some((_, true)))
+                    && unary.operator()?.text_trimmed() == "!" =>
+            {
+                let arg = unary.argument()?;
+                let injection = matches!(&arg, Expr::RUnaryExpression(inner)
+                    if inner.operator()?.text_trimmed() == "!");
+                self.push(arg, if injection { ctx } else { incoming });
+            }
             Some(Expr::RBinaryExpression(binary)) => {
                 let token = binary.operator()?;
                 if let marker @ ("|>" | "%>%") = token.text_trimmed()
