@@ -2,7 +2,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use knalr::compare::{Change, Kind, Snapshot, compare_with_limits};
+use knalr::compare::{Change, Kind, Located, Snapshot, compare_with_limits};
 use serde::Serialize;
 
 use crate::{
@@ -22,6 +22,8 @@ struct Review {
     files_changed: usize,
     regressions: usize,
     changes: Vec<Change>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    head_findings: Vec<Located>,
     errors: Vec<String>,
 }
 
@@ -75,6 +77,7 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
         files_changed: 0,
         regressions: 0,
         changes: vec![],
+        head_findings: vec![],
         errors: vec![],
     };
     let diff = match input {
@@ -112,6 +115,13 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
         report.changes =
             compare_with_limits(before, after, |unit| report.thresholds.effective(unit));
         report.regressions = report.changes.iter().filter(|c| c.regression).count();
+    } else {
+        for mut item in after.into_regions() {
+            if item.region.score > report.thresholds.effective(item.region.unit) {
+                output::prepare(&mut item.region, false, true, None);
+                report.head_findings.push(item);
+            }
+        }
     }
     report
 }
@@ -133,6 +143,16 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
     } else if !report.errors.is_empty() {
         for error in &report.errors {
             eprintln!("knalr: incomplete comparison: {error}");
+        }
+        for item in &report.head_findings {
+            write!(out, "Head only (uncompared)  ")?;
+            output::header(&mut out, &item.path, &item.region, &report.thresholds)?;
+            output::summary(
+                &mut out,
+                &item.region,
+                &item.region.score.to_string(),
+                report.thresholds.effective(item.region.unit),
+            )?;
         }
     } else {
         for change in &report.changes {

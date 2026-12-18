@@ -78,6 +78,8 @@ def render(report):
             error = error["message"]
         print(f"::error::{escape(error)}")
         details.append(error)
+    for item in report.get("head_findings", []):
+        details.append(f"Head only (uncompared) {item['path']}:{item['at']['line']} score {item['score']}")
     for change in report.get("changes", []):
         if change["kind"] == "ambiguous":
             item = change["after"] or change["before"]

@@ -154,6 +154,8 @@ fn invalid_base_and_missing_commits_are_incomplete() {
     let report = repo.check(&["--base", "HEAD", "--fail"], 2);
     assert!(report["errors"][0].as_str().unwrap().starts_with("base "));
     assert_eq!(report["changes"], serde_json::json!([]));
+    assert_eq!(report["head_findings"][0]["score"], 3);
+    assert_eq!(report["regressions"], 0);
     repo.check(&["--base", "no-such-reference"], 2);
 }
 

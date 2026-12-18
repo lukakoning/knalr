@@ -53,6 +53,11 @@ pub struct Change {
 }
 
 impl Snapshot {
+    /// Successfully parsed regions, without asserting correspondence.
+    pub fn into_regions(self) -> impl Iterator<Item = Located> {
+        self.entries.into_iter().map(|e| e.item)
+    }
+
     pub fn add(&mut self, path: &Path, source: &str) -> Result<(), AnalysisError> {
         let mut file = Self::default();
         for unit in crate::source::units(path, source)? {

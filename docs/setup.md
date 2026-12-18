@@ -297,6 +297,12 @@ Exit status **0** means the selected policy passed, **1** means an enforced
 score exceeded the limit and **2** means incomplete analysis or invalid
 usage. Errors take precedence.
 
+If an edit repairs invalid R in the base, the comparison still exits 2.
+In that case `changes` stays empty. Development builds show any over-limit
+units from successfully parsed head files separately in `head_findings`.
+These are unverified against the base. Run a file check on the repaired
+tree for a complete inventory.
+
 ## Review an agent's edits
 
 Suppose you want to add the `stores` argument to
