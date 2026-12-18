@@ -296,3 +296,22 @@ fn replacing_a_trigger_and_its_handler_requires_review() {
             .all(|c| c.kind == Kind::Ambiguous && !c.regression)
     );
 }
+
+#[test]
+fn moving_a_passing_function_to_a_stricter_callback_limit_is_a_new_breach() {
+    let f = "function(x) if(x) if(y) 1";
+    let c = knalr::compare::compare_with_limits(
+        snapshot("a.R", &format!("f <- {f}")),
+        snapshot("a.R", &format!("lapply(xs,{f})")),
+        |unit| {
+            if unit == knalr::UnitKind::Callback {
+                1
+            } else {
+                10
+            }
+        },
+    );
+    assert_eq!(c[0].kind, Kind::Moved);
+    assert!(c[0].regression && c[0].newly_over_unit_limit);
+    assert!(c[0].largest_new_contribution.is_none());
+}

@@ -48,6 +48,7 @@ pub struct Change {
     pub before: Option<Located>,
     pub after: Option<Located>,
     pub regression: bool,
+    pub newly_over_unit_limit: bool,
     pub largest_new_contribution: Option<Contribution>,
 }
 
@@ -336,10 +337,16 @@ fn change(
     limit: &impl Fn(UnitKind) -> usize,
 ) -> Change {
     let increased = matches!(kind, Kind::Added | Kind::Increased);
-    let regression = increased
-        && after
-            .as_ref()
-            .is_some_and(|item| item.region.score > limit(item.region.unit));
+    let newly_over_unit_limit = before.as_ref().zip(after.as_ref()).is_some_and(|(a, b)| {
+        a.region.unit != b.region.unit
+            && a.region.score <= limit(a.region.unit)
+            && b.region.score > limit(b.region.unit)
+    });
+    let regression = newly_over_unit_limit
+        || increased
+            && after
+                .as_ref()
+                .is_some_and(|item| item.region.score > limit(item.region.unit));
     let largest_new_contribution = if increased {
         largest_extra(before.as_ref(), after.as_mut().unwrap())
     } else {
@@ -350,6 +357,7 @@ fn change(
         before,
         after,
         regression,
+        newly_over_unit_limit,
         largest_new_contribution,
     }
 }

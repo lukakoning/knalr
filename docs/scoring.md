@@ -7,7 +7,8 @@ adds. The surrounding function, callback or script gets those points.
 Run `knalr check file.R --explain` to see the individual contributions.
 With the default limit, **15 passes and 16 is flagged**. A file check
 shows every score above the limit. A [Git comparison](setup.md#command-reference)
-flags only new or increased scores above it. The limit is a starting
+flags new or increased scores above it. A passing unit that moves to
+a different unit type and exceeds its new limit also counts as a regression. The limit is a starting
 point for review. Even a score of zero can hide interactions among
 callbacks or rules that depend on the order of the rows in a table.
 

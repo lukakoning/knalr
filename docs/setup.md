@@ -263,7 +263,9 @@ The preliminary count includes comments and string literals.
 Git matching uses file, enclosing scope and name or callback role. Unique
 bodies can identify moves. Renaming and editing a function at once can
 look like a removal and an addition. Uncertain matches appear for review
-and never block.
+and never block. A passing unit moved into a stricter unit category
+can newly exceed its limit even at the same score. This is a regression,
+marked by `newly_over_unit_limit` in JSON.
 
 Exit status **0** means the selected policy passed, **1** means an enforced
 score exceeded the limit and **2** means incomplete analysis or invalid
