@@ -26,6 +26,11 @@ for nesting, giving 16. For findings with at least two decisions sharing a
 nesting level, the report identifies the level contributing the most points.
 Its subtotal is included in the score. It is not a guaranteed saving.
 
+When a finding has a tip, its location appears in the highlights and
+in JSON as `suggestion_at`. A Git tip applies to the highlighted change.
+knalr suggests `sum()` only for a loop whose sole statement adds each
+item to a running total.
+
 Here is how fixed and nesting costs combine in a loop.
 
 ```r

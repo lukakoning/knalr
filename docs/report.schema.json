@@ -256,6 +256,7 @@
         "enclosing_name": {"type": "string"},
         "callback": {"type": "string"},
         "suggestion": {"type": "string"},
+        "suggestion_at": {"$ref": "#/definitions/position"},
         "children": {
           "type": "object",
           "required": ["count", "highest_at", "highest_score"],

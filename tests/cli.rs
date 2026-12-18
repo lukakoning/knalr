@@ -156,6 +156,7 @@ fn json_is_deterministic_and_threshold_independent() {
     for file in files.as_array_mut().unwrap() {
         for region in file["regions"].as_array_mut().unwrap() {
             region.as_object_mut().unwrap().remove("suggestion");
+            region.as_object_mut().unwrap().remove("suggestion_at");
         }
     }
     assert_eq!(files, scan("15")["files"]);
@@ -283,6 +284,31 @@ fn fixed_costs_and_nesting_are_distinguishable_in_text() {
 }
 
 #[test]
+fn tips_keep_their_source_in_the_three_highlights() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("f.R"),
+        "f <- function() {\nif(a) x\nif(b) y\nif(c) z\nifelse(d, 1, 0)\n}",
+    )
+    .unwrap();
+    for mode in [vec![], vec!["--explain"]] {
+        let mut args = vec!["--format=json", "--max-complexity=0"];
+        args.extend(mode);
+        let result = run(dir.path(), &args, 0);
+        let json: Value = serde_json::from_slice(&result.stdout).unwrap();
+        let r = &json["files"][0]["regions"][0];
+        assert_eq!(r["suggestion_at"]["line"], 5);
+        assert!(
+            r["contributions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["at"] == r["suggestion_at"])
+        );
+    }
+}
+
+#[test]
 fn tips_require_evidence_and_callbacks_retain_context() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -295,6 +321,10 @@ fn tips_require_evidence_and_callbacks_retain_context() {
         "f <- function() if (x) { label <- if (y) a else b; show(label) }",
         "f <- function() { if (x) { if(y) work() }; finalize() }",
         "f <- function() if (x) tryCatch(go(), error = recover)",
+        "f <- function() for (i in ix) out[[i]] <- interpolate(i)",
+        "f <- function() for (x in xs) { total <- total + x; log(x) }",
+        "f <- function() for (x in xs) y <- z + x",
+        "f <- function() while (active) flush()",
         "f <- function() for(x in xs) if(x) next",
         "f <- function() while(x) if(x) { log(x); break }",
         "f <- function() for(x in xs) if(x) { log(x); return(x) }",
@@ -304,6 +334,8 @@ fn tips_require_evidence_and_callbacks_retain_context() {
     ] {
         assert!(report(source).get("suggestion").is_none(), "{source}");
     }
+    let sum = report("f <- function() for (x in xs) { total <- total + x }");
+    assert!(sum["suggestion"].as_str().unwrap().contains("sum()"));
     let guard = report("f <- function() { if (x) { if(y) work() } }");
     let skip = report("f <- function() for(x in xs) { if(valid(x)) { log(x); work(x) } }");
     assert!(skip["suggestion"].as_str().unwrap().contains("next"));

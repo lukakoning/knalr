@@ -91,7 +91,11 @@
             "parent_at": null
           }
         ],
-        "suggestion": "Consider an early return for the outer condition. Keep the same result for skipped inputs."
+        "suggestion": "Consider an early return for the outer condition. Keep the same result for skipped inputs.",
+        "suggestion_at": {
+          "line": 1,
+          "column": 25
+        }
       },
       "regression": true,
       "newly_over_unit_limit": false,

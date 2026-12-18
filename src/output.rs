@@ -34,24 +34,34 @@ pub(super) fn prepare(
                 .iter()
                 .min_by_key(|p| (Reverse(p.points), p.at))
         });
-        region.suggestion = first.and_then(|point| {
-            suggestion(point, region).or_else(|| {
-                // A Git suggestion must still refer to the highlighted change.
-                if added.is_some() {
-                    return None;
-                }
+        if let Some(first) = first {
+            let tip = |p: &Contribution| suggestion(p, region).map(|text| (p.at, text));
+            // A Git tip must refer to the highlighted change. In a file
+            // scan prefer an actionable contribution among equal costs.
+            let selected = if added.is_some() {
+                tip(first)
+            } else {
                 region
                     .contributions
                     .iter()
-                    .filter(|p| p.points == point.points)
-                    .find_map(|p| suggestion(p, region))
-            })
-        });
+                    .filter(|p| p.points == first.points)
+                    .find_map(tip)
+            };
+            if let Some((at, text)) = selected {
+                region.suggestion = Some(text);
+                region.suggestion_at = Some(at);
+            }
+        }
     }
     if !explain {
         region.contributions.sort_by_key(|p| {
             let priority = added.is_some_and(|new| new.at == p.at);
-            (!priority, Reverse(p.points), p.at)
+            (
+                !priority,
+                Reverse(p.points),
+                region.suggestion_at != Some(p.at),
+                p.at,
+            )
         });
         region.contributions.truncate(3);
     }
@@ -89,8 +99,8 @@ fn suggestion(point: &Contribution, region: &Region) -> Option<&'static str> {
         ("switch" | "else if", _) => {
             "If each case selects a value, try a lookup table and check the fallback."
         }
-        ("for" | "while" | "repeat", _) => {
-            "If the loop only counts or combines values, try a summary such as sum() or any()."
+        ("for", _) if point.sum_candidate => {
+            "If the items are numeric, consider sum(). Check the initial total, empty input, missing values and precision."
         }
         ("if", Some("for" | "while" | "repeat")) if point.guard_candidate => {
             "For a flatter layout, consider next when the condition is false. The guard itself keeps its cost."
@@ -372,8 +382,8 @@ pub(super) fn details(
             group.kind, group.at.line, group.at.column, group.points
         )?;
     }
-    if let Some(tip) = region.suggestion {
-        writeln!(out, "  Tip  {tip}")?;
+    if let (Some(tip), Some(at)) = (region.suggestion, region.suggestion_at) {
+        writeln!(out, "  Tip at {}:{}  {tip}", at.line, at.column)?;
     }
     if region.contribution_count > 0 {
         writeln!(out)?;

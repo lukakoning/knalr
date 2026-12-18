@@ -33,6 +33,8 @@ pub struct Contribution {
     pub parent_at: Option<Position>,
     #[serde(skip)]
     pub guard_candidate: bool,
+    #[serde(skip)]
+    pub sum_candidate: bool,
     /// A bounded line from the scored snapshot. Keep source out of JSON artifacts.
     #[serde(skip)]
     pub excerpt: String,
@@ -126,6 +128,8 @@ pub struct Region {
     /// Optional review guidance populated for findings by the CLI.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion_at: Option<Position>,
 }
 
 #[derive(Debug, Serialize)]

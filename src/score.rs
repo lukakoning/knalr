@@ -102,6 +102,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
             contribution_count: 0,
             contributions: Vec::new(),
             suggestion: None,
+            suggestion_at: None,
         }],
         logical_groups: Vec::new(),
         tests: Vec::new(),
@@ -216,6 +217,7 @@ impl Walker<'_> {
             contribution_count: 0,
             contributions: Vec::new(),
             suggestion: None,
+            suggestion_at: None,
         });
         child
     }
@@ -242,6 +244,7 @@ impl Walker<'_> {
             depth: ctx.depth,
             parent: ctx.parent,
             parent_at: ctx.parent_at,
+            sum_candidate: kind == "for" && sums_items(&token),
             guard_candidate: kind == "if"
                 && match ctx.parent {
                     Some("if") => terminal_guard(&token, false),
@@ -436,7 +439,7 @@ impl Walker<'_> {
                 break;
             };
             let alternative = clause.alternative()?;
-            if let Some(next) = lone_if(alternative.clone())? {
+            if let Some(Expr::RIfStatement(next)) = single_expression(alternative.clone())? {
                 branch = next;
                 kind = "else if";
                 points = 1;
@@ -488,10 +491,9 @@ impl Walker<'_> {
 
 // Braces that only wrap the next alternative do not introduce another
 // decision. Any work before or after it makes this a real nested block.
-fn lone_if(mut expr: Expr) -> SyntaxResult<Option<RIfStatement>> {
+fn single_expression(mut expr: Expr) -> SyntaxResult<Option<Expr>> {
     loop {
         expr = match expr {
-            Expr::RIfStatement(branch) => return Ok(Some(branch)),
             Expr::RParenthesizedExpression(group) => group.body()?,
             Expr::RBracedStatements(group) => {
                 let list = group.statements();
@@ -504,9 +506,40 @@ fn lone_if(mut expr: Expr) -> SyntaxResult<Option<RIfStatement>> {
                 }
                 stmt.expression()?
             }
-            _ => return Ok(None),
+            other => return Ok(Some(other)),
         };
     }
+}
+
+// Deliberately narrow. Writes to elements, calls and loops with other work
+// do not justify suggesting a numeric reduction.
+fn sums_items(token: &Token) -> bool {
+    let Some(loop_) = token.parent().and_then(air_r_syntax::RForStatement::cast) else {
+        return false;
+    };
+    let Some(Expr::RBinaryExpression(assign)) = loop_
+        .body()
+        .ok()
+        .and_then(|b| single_expression(b).ok().flatten())
+    else {
+        return false;
+    };
+    let (Ok(Expr::RIdentifier(total)), Ok(Expr::RBinaryExpression(add)), Ok(var)) =
+        (assign.left(), assign.right(), loop_.variable())
+    else {
+        return false;
+    };
+    let (Ok(Expr::RIdentifier(left)), Ok(Expr::RIdentifier(right))) = (add.left(), add.right())
+    else {
+        return false;
+    };
+    matches!(
+        assign.operator().ok().as_ref().map(|t| t.text_trimmed()),
+        Some("<-" | "=")
+    ) && add.operator().is_ok_and(|op| op.text_trimmed() == "+")
+        && total.syntax().text_trimmed() != var.syntax().text_trimmed()
+        && total.syntax().text_trimmed() == left.syntax().text_trimmed()
+        && var.syntax().text_trimmed() == right.syntax().text_trimmed()
 }
 
 // Parentheses around a function or formula do not change its binding or
