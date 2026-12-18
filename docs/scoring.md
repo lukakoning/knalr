@@ -627,6 +627,13 @@ It skips stored code in `expression()`, `alist()` and the expression
 argument of `substitute()`. The environment argument of `substitute()`
 still counts.
 
+`bquote()` also stores code. An expression inside `.()` runs while
+building the template, as does `..()` with literal `splice = TRUE`.
+In `bquote(if (x) .(if (ready) 1 else 2))` only the second choice
+counts, for 2 points. Wrapping it in `eval()` adds 1 for the outer
+test. The injected choice keeps its original depth. Decisions in
+`where` and `splice` are visited separately.
+
 #### Injection with `!!` and `!!!`
 
 Injection needs a value while R builds the expression. Any choice

@@ -72,4 +72,9 @@ stopifnot(
   identical(dplyr::rename_with(df, ~ if (length(.x)) toupper(.x) else .x),
             dplyr::rename_with(df, function(x) if (length(x)) toupper(x) else x))
 )
+stopifnot(
+  identical(bquote(if (x) if (y) 1 else 2), quote(if (x) if (y) 1 else 2)),
+  identical(bquote(if (x) .(if (TRUE) 1 else 2)), quote(if (x) 1)),
+  identical(bquote(f(..(if (TRUE) list(1, 2))), splice = TRUE), quote(f(1, 2)))
+)
 cat("R checks passed.\n")

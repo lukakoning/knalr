@@ -120,6 +120,14 @@ impl Walker<'_> {
             return Ok(());
         };
         let bare = package.is_empty();
+        if bare
+            && matches!(name.as_str(), "." | "..")
+            && self
+                .unquoted
+                .contains(&usize::from(call.syntax().text_trimmed_range().end()))
+        {
+            return Ok(());
+        }
         let same_name = self.regions[ctx.region].name.trim_matches(['`', '\'', '"']) == name;
         let role = classify(&package, &name);
         let recall = ctx.explicit_function && name == "Recall" && (bare || package == "base");

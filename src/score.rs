@@ -65,6 +65,8 @@ struct Walker<'a> {
     logical_groups: Vec<(Context, Vec<LogicalOp>)>,
     nesting: Vec<nesting::Level>,
     transformations: calls::Transformations,
+    // Calls already evaluated while building an immediately evaluated bquote.
+    unquoted: std::collections::HashSet<usize>,
 }
 
 pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxResult<Vec<Region>> {
@@ -95,6 +97,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
         logical_groups: Vec::new(),
         nesting: Vec::new(),
         transformations: calls::Transformations::new(lines.source),
+        unquoted: Default::default(),
     };
     // Use a work list so long chains of pipes don't consume the Rust call stack.
     while let Some((node, context)) = walker.work.pop() {

@@ -165,6 +165,35 @@ fn conditional_selectors_respect_r_matching_and_switch_position() {
 }
 
 #[test]
+fn bquote_visits_injections_once_in_the_construction_context() {
+    for (expr, expected) in [
+        ("bquote(if(x) if(y) 1 else 2)", 0),
+        ("base::bquote(function() .(if(x) 1 else 2))", 2),
+        ("bquote(if(x) .(if(y) 1 else 2))", 2),
+        ("eval(bquote(if(x) .(if(y) 1 else 2)))", 3),
+        ("eval(bquote(quote(.(if(x) 1))))", 1),
+        ("bquote(f(..(if(x) xs)))", 0),
+        ("bquote(f(..(if(x) xs)), env, TRUE)", 1),
+        ("bquote(sp=TRUE, ex=f(..(if(x) xs)), wh=if(y) env)", 2),
+        ("bquote(f(..(if(x) xs)), splice=if(y) TRUE)", 1),
+        ("bquote(if(x) .(quote(if(y) 1)))", 0),
+        ("bquote(other::.(if(x) a))", 0),
+        ("other::bquote(if(x) y)", 1),
+    ] {
+        assert_eq!(
+            scores(&format!("f <- function() {expr}")),
+            [expected],
+            "{expr}"
+        );
+    }
+    assert_eq!(scores("function(bquote) bquote(if(x) 1)"), [1]);
+    assert_eq!(
+        scores("function() eval(bquote(function() if(x) .(if(y) a else b)))"),
+        [2, 1]
+    );
+}
+
+#[test]
 fn quoted_syntax_is_data_but_substitute_evaluates_its_environment() {
     for call in [
         "quote(if(a) if(b) c)",
