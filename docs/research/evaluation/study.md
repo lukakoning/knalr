@@ -1,13 +1,13 @@
 # Reader study protocol
 
-The [corpus comparison](scoring-v2.md) measures checker behaviour. We still
+The [corpus comparison](scoring-v3.md) measures checker behaviour. We still
 need independent readers to learn which changes help them predict R code.
 This workflow prepares candidates and records responses. It has only been
 tested with synthetic ratings.
 
 ## Prepare a sample
 
-Run [the audit](reproduce.md#compare-the-development-build-with-060) and
+Run [the audit](reproduce.md#compare-the-development-build-with-070) and
 keep the matching `jarl.json` and `cyclomatic.csv` in the same cache.
 From the repository root, choose a new output directory.
 
@@ -19,8 +19,17 @@ The default seed is 2026. A hash of project and seed reserves roughly
 one third of projects for evaluation. Within each split, the script
 selects up to three examples from different projects per group. It looks
 for units of 4–60 lines near 15, disagreements with jarl at equal alert
-volume, zero scores, Shiny, table operations, tests, available notebooks
-and random controls. The smaller pools get first choice. The sample
+volume, zero scores, Shiny, table operations, adjacent dependent tests,
+tests, available notebooks and random controls. One notebook group
+specifically samples zero-point chunks with joins, grouping or updates.
+Use a scoring v3 audit for these groups. Its expanded report includes
+the same chunks as `--summary`.
+
+Two more groups sample whole package bodies longer than 60 lines,
+one above the limit and one at or below it. Only 134 of 498 package
+findings in the v3 run fit the original length range. A separate group
+includes units of four or more lines that declare shared Shiny state
+with multiple writers. The smaller pools get first choice. The sample
 excludes repeated files and whitespace-normalised copies. Review the
 remaining cases for near duplicates. Some groups can be short or absent.
 The table group uses syntax as a proxy for data work. Collect independent
@@ -39,11 +48,17 @@ cache and respect its original terms.
    prediction task and an answer key per case. Provide inputs, relevant
    context and the expected value, warning, error or state change. Check
    the answer independently. Exclude cases that need unavailable context.
-   Freeze exclusions and the scoring rubric before collecting ratings.
+   For a long body, ask about one outcome and keep the full code available.
+   For example, ask which rows remain after a join or which selection a
+   plot shows after a sequence of events. Pair similar-length cases with
+   the same score when testing whether an observation helps. Include
+   routine uses as well as cases where the earlier decision changes the
+   answer. Freeze exclusions and the scoring rubric before collecting ratings.
 2. Pilot instructions on the pilot projects only. Randomise the order of
-   cases. For a separate explanation experiment assign each reader to
+   cases. Use prediction accuracy as the primary outcome. For a separate
+   experiment on source references, assign each reader to
    one arm per case. Show identical code and inputs with or without the
-   explanation. Hide scores, thresholds, tool names and authors. Use
+   relevant line reference. Hide scores, thresholds, tool names and authors. Use
    different readers for repeated presentations of the same case.
 3. Collect several independent ratings per case and arm. Record a
    pseudonymous reviewer ID, explanation (0 or 1), answer, elapsed seconds,

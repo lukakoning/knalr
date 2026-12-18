@@ -25,7 +25,7 @@ def candidates(cache, cohort, source, seed):
         split = "held_out" if int(digest(seed, project), 16) % 3 == 0 else "pilot"
         lines = (source / path).read_text(encoding="utf-8-sig").splitlines()
         for r in file["regions"]:
-            if not 4 <= r["lines"] <= 60:
+            if r["lines"] < 4:
                 continue
             start = r.get("span_start", r["at"])["line"] - 1
             snippet = "\n".join(lines[start:start+r["lines"]])
@@ -36,9 +36,13 @@ def candidates(cache, cohort, source, seed):
                        path=key[0], line=key[1], column=key[2], unit=r["unit"],
                        knalr=r["score"], depth=r["max_depth"], lines=r["lines"],
                        children=r.get("children", {}).get("count", 0),
-                       interactions=signals["reactive read"] + signals["reactive write"] +
-                                    signals["input read"] + signals["input update"],
-                       context=signals["join"] + signals["grouping"] + signals["in-place update"],
+                       interactions=sum(signals[k] for k in (
+                           "reactive read", "reactive write", "reactive trigger", "input read",
+                           "input update", "isolated input read", "isolated reactive read")),
+                       shared=len(r.get("shared_state", [])),
+                       dependencies=signals["dependent test"],
+                       context=sum(signals[k] for k in (
+                           "join", "grouping", "local grouping", "in-place update")),
                        overlap=signals["covered threshold"],
                        handlers=signals["handler reference"] + signals["inline handler"],
                        snippet=snippet)
@@ -69,10 +73,22 @@ def prepare(cache, folder, seed, per_group):
         row.update(cyclocomp=cyclo[k] if matched else None, jarl=jarl.get(k) if matched else None)
         def add(group):
             groups[row["split"], group].append(row)
+        if row["shared"]:
+            add("shared_state")
+        # Keep the original groups comparable in length. Sample whole longer
+        # package bodies separately on both sides of the limit.
+        if row["lines"] > 60:
+            if row["cohort"] == "src" and k[0].startswith("package/") and row["unit"] != "script":
+                add("long_flagged" if row["knalr"] > 15 else "long_passing")
+            continue
+        if row["dependencies"]:
+            add("dependent")
         if matched and k in package and k in jarl and (k in top) != (row["knalr"] > 15):
             add("jarl_only" if k in top else "knalr_only")
         if row["cohort"] == "notebooks":
             add("notebook")
+            if row["unit"] == "chunk" and row["knalr"] == 0 and row["context"]:
+                add("advisory_chunk")
         if row["unit"] in ("shiny", "test"):
             add(row["unit"])
         if row["context"]:
@@ -136,7 +152,7 @@ def ratings(folder, file):
 
 
 def compare(rows, field):
-    known = [r for r in rows if r[field] != ""]
+    known = [r for r in rows if r.get(field, "") != ""]
     n = sum(int(r["knalr"]) > 15 for r in known)
     if not 0 < n < len(known):
         return None
@@ -163,7 +179,7 @@ def summarize(folder, file):
             continue
         projects = {r["project"] for r in eligible}
         for field in ("depth", "lines", "cyclocomp", "jarl", "children", "interactions",
-                      "context", "overlap", "handlers"):
+                      "context", "overlap", "handlers", "dependencies", "shared"):
             delta = compare(eligible, field)
             if delta is None:
                 continue
