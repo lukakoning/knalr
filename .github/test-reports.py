@@ -3,11 +3,14 @@ from contextlib import redirect_stdout
 import html
 import io
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
 import sys
 import tempfile
+
+from unittest.mock import patch
 
 from jsonschema import Draft7Validator
 
@@ -15,7 +18,8 @@ exe = Path(sys.argv[1]).resolve()
 schema = json.loads(Path("docs/report.schema.json").read_bytes())
 Draft7Validator.check_schema(schema)
 validator = Draft7Validator(schema)
-render = runpy.run_path(".github/review.py")["render"]
+action = runpy.run_path(".github/review.py")
+render = action["render"]
 
 
 def check(status, *args, save=None):
@@ -60,3 +64,25 @@ with tempfile.TemporaryDirectory() as folder:
     path.write_text("f <- function(x) if (x) if (y) 1\n")
     assert "Head only" in check(2, "--base=HEAD")
     assert "Incomplete comparison" in check(2, "--head=HEAD")
+
+    # Exercise the Action's status and artifact handoff with the local CLI.
+    commit()
+    env = dict(KNALR_BASE="HEAD^", KNALR_HEAD="HEAD", KNALR_LIMIT="1", KNALR_FAIL="false",
+               KNALR_DIRECTORY=folder, RUNNER_TEMP=folder, GITHUB_OUTPUT=str(root / "output"),
+               GITHUB_STEP_SUMMARY=str(root / "summary"))
+    main = action["main"]
+    with patch.dict(os.environ, env), patch.dict(main.__globals__, download_checker=lambda: exe):
+        with redirect_stdout(io.StringIO()):
+            main()
+    outputs = dict(line.split("=", 1) for line in (root / "output").read_text().splitlines())
+    assert outputs["status"] == "2"
+    incomplete = json.loads(Path(outputs["report"]).read_bytes())
+    validator.validate(incomplete)
+    assert incomplete["errors"] and incomplete["head_findings"] and not incomplete["changes"]
+
+    # A long run of uncertain matches must not crowd out a regression.
+    increased = json.loads(Path("docs/reports/increase.json").read_bytes())
+    ambiguous = json.loads(Path("docs/reports/ambiguous.json").read_bytes())
+    increased["changes"] = ambiguous["changes"] * 30 + increased["changes"]
+    with redirect_stdout(io.StringIO()):
+        assert "1 -> 3" in html.unescape(render(increased))

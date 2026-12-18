@@ -80,7 +80,14 @@ def render(report):
         details.append(error)
     for item in report.get("head_findings", []):
         details.append(f"Head only (uncompared) {item['path']}:{item['at']['line']} score {item['score']}")
-    for change in report.get("changes", []):
+    # Keep regressions visible before the summary is clipped to 50 entries.
+    def priority(change):
+        if change["regression"]:
+            return 0
+        item = change["after"] or change["before"]
+        return 1 if item["score"] > limits.get(item["unit"], default) else 2
+
+    for change in sorted(report.get("changes", []), key=priority):
         if change["kind"] == "ambiguous":
             item = change["after"] or change["before"]
             limit = limits.get(item["unit"], default)
@@ -104,6 +111,10 @@ def render(report):
             f"{name}  {old} -> {item['score']}  (limit {limit}, "
             f"{item['lines']} {unit}, depth {item['max_depth']})"
         )
+        if change.get("newly_over_unit_limit"):
+            previous = change["before"]
+            old_limit = limits.get(previous["unit"], default)
+            message += f"  {previous['unit']} limit {old_limit} -> {item['unit']} limit {limit}"
         if point:
             if "previous_points" in point:
                 message += f"  {point['kind']} cost {point['previous_points']} -> {point['points']}"
