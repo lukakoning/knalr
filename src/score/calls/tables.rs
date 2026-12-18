@@ -13,7 +13,10 @@ impl Walker<'_> {
         pipe: Option<Pipe>,
         kind: &'static str,
     ) -> SyntaxResult<()> {
-        let Some(token) = call.function()?.syntax().last_token() else {
+        let Some(token) = super::unparenthesized(call.function()?)?
+            .syntax()
+            .last_token()
+        else {
             return Ok(());
         };
         let at = if matches!(ctx.parent, Some("case_when" | "replace_when" | "fcase")) {

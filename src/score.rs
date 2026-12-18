@@ -507,7 +507,7 @@ fn callback_name(node: &Node) -> Option<String> {
     use air_r_syntax::RCall;
     let arg = binding_parent(node).and_then(RArgument::cast)?;
     let call = arg.syntax().ancestors().find_map(RCall::cast)?;
-    let callee = call.function().ok()?;
+    let callee = calls::unparenthesized(call.function().ok()?).ok()?;
     match callee {
         Expr::RIdentifier(_) | Expr::RNamespaceExpression(_) | Expr::RExtractExpression(_) => Some(
             callee

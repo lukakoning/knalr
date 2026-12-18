@@ -80,7 +80,7 @@ impl Walker<'_> {
         pipe: Option<Pipe>,
     ) -> SyntaxResult<()> {
         let ctx = incoming.child();
-        let function = call.function()?;
+        let function = unparenthesized(call.function()?)?;
         let Some((package, name)) = callee(&function)? else {
             if let Some((lhs, _)) = pipe {
                 self.push(lhs, ctx);
@@ -141,7 +141,7 @@ impl Walker<'_> {
         kind: &'static str,
         formals: &[&str],
     ) -> SyntaxResult<()> {
-        let Some(token) = call.function()?.syntax().last_token() else {
+        let Some(token) = unparenthesized(call.function()?)?.syntax().last_token() else {
             return Ok(());
         };
         let at = self.add(ctx, token, kind, ctx.depth + 1);
@@ -201,7 +201,7 @@ pub(super) fn unparenthesized(mut value: Expr) -> SyntaxResult<Expr> {
 }
 
 pub(super) fn callee(expr: &Expr) -> SyntaxResult<Option<(String, String)>> {
-    let (package, name) = match expr {
+    let (package, name) = match unparenthesized(expr.clone())? {
         Expr::RIdentifier(id) => (String::new(), id.syntax().text_trimmed().to_string()),
         Expr::RNamespaceExpression(ns) => (
             ns.left()?.syntax().text_trimmed().to_string(),

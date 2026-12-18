@@ -989,3 +989,19 @@ fn enforce_r_pipe_formal_and_escape_restrictions() {
         assert!(analyze(s).is_ok(), "{s}");
     }
 }
+
+#[test]
+fn parenthesized_callees_preserve_decisions_and_binding_lookup() {
+    for s in ["(ifelse)(x,1,2)", "((base::ifelse))(x,1,2)"] {
+        assert_eq!(
+            scores(&format!("function(x) if(x) if(x) if(x) if(x) if(x) {s}")),
+            [21]
+        );
+    }
+    assert_eq!(scores("function(x) (quote)(if(x) 1)"), [0]);
+    assert_eq!(scores("function(ifelse) (ifelse)(x,1,2)"), [0]);
+    assert_eq!(scores("function() (purrr::map)(xs, ~ if(.x) 1)"), [0, 1]);
+    assert_eq!(scores("(if(x) a else b)(if(y) 1)"), [3]);
+    let r = analyze("(base::ifelse)(x,1,2)").unwrap();
+    assert_eq!(r[0].contributions[0].at.column, 8);
+}
