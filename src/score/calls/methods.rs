@@ -33,7 +33,8 @@ pub(in crate::score) fn method_assignment(target: &Expr) -> Option<String> {
 
 // A function literal passed as an argument is a callback, except when
 // it is stored in a list or supplied as a named R6 member.
-pub(in crate::score) fn argument_unit(arg: &RArgument) -> UnitKind {
+pub(in crate::score) fn argument_binding(arg: &RArgument, member: String) -> (String, UnitKind) {
+    const FORMALS: &[&str] = &["classname", "public", "private", "active"];
     let mut calls = arg.syntax().ancestors().filter_map(RCall::cast);
     let name = |call: RCall| callee(&call.function().ok()?).ok().flatten();
     if let Some(list) = calls.next()
@@ -46,17 +47,26 @@ pub(in crate::score) fn argument_unit(arg: &RArgument) -> UnitKind {
             && matches!(pkg.as_str(), "" | "R6")
             && f == "R6Class"
             && arg.name_clause().is_some()
-            && let Ok(args) = arguments(&class, None)
+            && let Ok(args) = arguments(&class, super::pipe_input(&class))
             && (1..=3).any(|i| {
-                parameter(&args, &["classname", "public", "private", "active"], i)
-                    .is_some_and(|j| args[j].source.as_ref() == Some(&slot))
+                parameter(&args, FORMALS, i).is_some_and(|j| args[j].source.as_ref() == Some(&slot))
             })
         {
-            return UnitKind::Method;
+            if let Some(i) = parameter(&args, FORMALS, 0)
+                && let Some(Expr::AnyRValue(value)) = &args[i].value
+                && let Some(literal) = value.as_r_string_value()
+            {
+                let text = literal.syntax().text_trimmed().to_string();
+                let class = text.trim_matches(['\'', '"']);
+                if !class.is_empty() && !class.contains(char::is_control) {
+                    return (format!("{class}${member}"), UnitKind::Method);
+                }
+            }
+            return (member, UnitKind::Method);
         }
-        return UnitKind::Function;
+        return (member, UnitKind::Function);
     }
-    UnitKind::Callback
+    (member, UnitKind::Callback)
 }
 
 pub(in crate::score) fn registered_method(arg: &RArgument) -> Option<String> {

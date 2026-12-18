@@ -824,13 +824,14 @@ Each method gets its own score. Registration adds no points.
 | S3 assignment | `describe3.record` |
 | S4 registration | `setMethod("describe4", signature(x = "Record4"))` |
 | S7 validator or method | `"Record7" validator` or `S7::method(describe7, Record7)` |
-| R6 named member | `add` or `total` |
+| R6 named member | `Account$add` or `Account$total` |
 
 The [method examples](../tests/fixtures/methods.R) show how the first
 three labels relate to the source. knalr also recognises S3 methods
 registered with `registerS3method()`. Those use `method`, as do recognised
 S4 and S7 registrations and named members in R6 `public`, `private` and
-`active` lists. A plain assignment like `describe3.record <- function(...)`
+`active` lists. A literal R6 class name qualifies the member label. With a
+dynamic or missing class name, only the member is shown. A plain assignment like `describe3.record <- function(...)`
 uses `function` because a dot alone cannot establish S3 dispatch.
 
 ### Shiny

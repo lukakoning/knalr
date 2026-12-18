@@ -530,7 +530,7 @@ fn named_binding(node: &Node) -> Option<(String, UnitKind)> {
                 || "<anonymous>".into(),
                 |name| name.syntax().text_trimmed().to_string(),
             );
-        return Some((name, calls::argument_unit(&argument)));
+        return Some(calls::argument_binding(&argument, name));
     }
     if RParameterDefault::can_cast(parent.kind()) {
         let name = RParameter::cast(parent.parent()?)?.name().ok()?;

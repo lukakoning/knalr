@@ -286,7 +286,7 @@ fn shiny_expressions_versus_explicit_callbacks_and_r6_methods() {
             ("server", 0),
             ("<observeEvent>", 1),
             ("<anonymous>", 1),
-            ("get", 1)
+            ("Account$get", 1)
         ]
     );
 }
@@ -1023,6 +1023,14 @@ fn r6_visibility_slots_follow_positional_and_named_arguments() {
         ))
         .unwrap();
         assert_eq!(r[0].unit, knalr::UnitKind::Method, "{args}");
+        assert_eq!(
+            r[0].name,
+            if args == "public=list" {
+                "run"
+            } else {
+                "A$run"
+            }
+        );
     }
     assert_eq!(
         analyze("other::R6Class('A',list(run=function() 1))").unwrap()[0].unit,
