@@ -1209,3 +1209,14 @@ fn data_context_and_recovery_observations_do_not_change_scoring() {
         analyze("function(group_by){group_by(x,g); quote(req(x)); other::left_join(x,y)}").unwrap();
     assert!(r[0].observations.is_empty());
 }
+
+#[test]
+fn explicit_exit_sites_are_descriptive_and_respect_capture() {
+    let r = analyze("function(x){for(i in x){if(i) next; break}; quote(return(x)); return(x)}")
+        .unwrap();
+    assert_eq!(r[0].score, 3);
+    assert_eq!(
+        r[0].observations.iter().map(|o| o.kind).collect::<Vec<_>>(),
+        ["next", "break", "return"]
+    );
+}

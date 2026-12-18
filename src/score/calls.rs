@@ -175,6 +175,7 @@ impl Walker<'_> {
                 ("" | "dplyr", "group_by" | "ungroup" | "rowwise") => Some("grouping"),
                 ("" | "shiny", "req" | "validate" | "need") => Some("validation"),
                 ("" | "base", "on.exit") => Some("cleanup"),
+                ("" | "base", "return") => Some("return"),
                 _ if matches!(
                     &role,
                     Some(Role::Transform(transformations::Transform::Join))

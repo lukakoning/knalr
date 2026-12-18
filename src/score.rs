@@ -299,6 +299,17 @@ impl Walker<'_> {
                 self.observe(ctx, "input read", at, Some(name), None);
                 self.work.extend(node.children().map(|child| (child, ctx)));
             }
+            Some(Expr::RBreakExpression(_) | Expr::RNextExpression(_)) => {
+                let at = self
+                    .lines
+                    .position(node.text_trimmed_range().start().into());
+                let kind = if node.text_trimmed() == "next" {
+                    "next"
+                } else {
+                    "break"
+                };
+                self.observe(ctx, kind, at, None, None);
+            }
             Some(Expr::RIfStatement(branch)) => self.branches(branch, ctx)?,
             Some(Expr::RWhileStatement(loop_)) => {
                 let at = self.add(ctx, loop_.while_token()?, "while", cost);

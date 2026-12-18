@@ -1004,7 +1004,8 @@ knalr reports the shape of joins and binds separately from the score.
 
 Development builds also report grouping changes, joins, direct
 `DT[, column := value]` updates, `on.exit()` cleanup, Shiny validation
-and inline versus referenced condition handlers as observations. Use
+explicit `return`, `next` and `break` sites, and inline versus referenced
+condition handlers as observations. Use
 `--summary` or read `observations` in JSON. These are syntactic hints.
 They cannot determine the table class or runtime grouping state. Each
 handler keeps its existing registration cost. The observations add zero.
