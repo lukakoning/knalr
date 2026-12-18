@@ -113,7 +113,13 @@ impl Snapshot {
                 normalized(tree.syntax())
             } else {
                 let node = &definitions[&region.at];
-                scope.push(role(node, &region.name));
+                // A named Shiny output keeps its identity when a decorator
+                // moves between ordinary and piped calls.
+                if region.unit == UnitKind::Shiny && !region.name.starts_with('<') {
+                    scope.push(region.name.clone());
+                } else {
+                    scope.push(role(node, &region.name));
+                }
                 site.extend(call_site(node));
                 sites.insert(region.at, site.clone());
                 scopes.insert(region.at, scope.clone());

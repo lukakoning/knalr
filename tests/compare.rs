@@ -315,3 +315,17 @@ fn moving_a_passing_function_to_a_stricter_callback_limit_is_a_new_breach() {
     assert!(c[0].regression && c[0].newly_over_unit_limit);
     assert!(c[0].largest_new_contribution.is_none());
 }
+
+#[test]
+fn direct_and_piped_shiny_decorators_keep_named_output_identity() {
+    for wrapper in ["bindCache", "bindEvent"] {
+        let direct = format!("output$a <- {wrapper}(renderText(if(ok) 1), input$x)");
+        let piped = format!("output$a <- renderText(if(yes) 1) |> {wrapper}(input$x)");
+        for (old, new) in [(&direct, &piped), (&piped, &direct)] {
+            let changes = diff(old, new, 0);
+            assert_eq!(changes.len(), 1);
+            assert_eq!(changes[0].kind, Kind::Modified);
+            assert!(!changes[0].regression);
+        }
+    }
+}
