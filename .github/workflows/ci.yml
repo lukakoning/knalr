@@ -81,7 +81,7 @@ jobs:
       - name: Check upgrades from the previous release
         shell: python
         env:
-          PREVIOUS_VERSION: 0.5.0
+          PREVIOUS_VERSION: 0.6.0
           KNALR_NO_MODIFY_PATH: '1'
         run: |
           import hashlib, os, pathlib, runpy, subprocess, tempfile

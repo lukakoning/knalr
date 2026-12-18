@@ -14,7 +14,7 @@ path <- Sys.which("knalr")[[1]]
 stopifnot(identical(normalizePath(dirname(path)), normalizePath(bin)))
 stopifnot(identical(
   system2("knalr", "--version", stdout = TRUE),
-  "knalr 0.6.0"
+  "knalr 0.7.0"
 ))
 args <- c("check", "docs/research/cases.R", "--fail", "--max-complexity", "6")
 stopifnot(system2("knalr", args) == 0L)

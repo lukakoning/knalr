@@ -2,17 +2,17 @@
 # Install the released knalr executable and set up PATH for the current user.
 (
     set -eu
-    version=0.6.0
+    version=0.7.0
     case "$(uname -s)-$(uname -m)" in
         Linux-x86_64)
             asset=knalr-linux-x86_64
-            expected=951920f40c295144677d642c186b403477169ec6c6628eb89971489bd251d778
-            previous=510176da5d106e2ba13b83425ba94e4367bab05bdd2f736b06442ca9ef568e1c
+            expected=80ef77fcb69bb0d2ccf6dfd42500c20a18c079a98394b1c30a4befd9cde6380d
+            previous=951920f40c295144677d642c186b403477169ec6c6628eb89971489bd251d778
             ;;
         Darwin-arm64)
             asset=knalr-macos-arm64
-            expected=1d626e752c374f696feece49bdaf86cd48310bad4197881966f09e318a812c5d
-            previous=6cd18768f5c0dab7e6faef63b7967c928bfb7113e47f44c8e6a6bacb40178e4e
+            expected=6a7bcc57e9c196e8ccd29595eb141ad6f3c6055fce137befd5d85e319ad5d4fe
+            previous=1d626e752c374f696feece49bdaf86cd48310bad4197881966f09e318a812c5d
             ;;
         *)
             echo "knalr supports Linux x86-64 and macOS on Apple silicon. See docs/setup.md for other systems." >&2

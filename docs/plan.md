@@ -8,12 +8,13 @@ Use the same scoring policy locally and in CI.
 
 ## Progress
 
-[knalr 0.6.0](https://github.com/lukakoning/knalr/releases/tag/v0.6.0)
+[knalr 0.7.0](https://github.com/lukakoning/knalr/releases/tag/v0.7.0)
 checks R scripts, R Markdown and Quarto. The CLI, GitHub Action and
 testthat example share [project settings](setup.md#project-settings)
 for per-unit complexity limits and excluded files. The default
 report highlights up to three decisions per finding. Git marks the largest
-added cost. `--explain` expands the same check. Length and depth
+added cost. `--explain` expands the same check. `--summary` lists scores
+and highlights the highest-scoring child of each unit. Length and depth
 provide context. Only cognitive complexity has a limit. See the [setup guide](setup.md), [scoring rules](scoring.md)
 and [research notes](research/README.md).
 

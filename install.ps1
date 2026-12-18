@@ -2,9 +2,9 @@
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    $version = '0.6.0'
-    $expected = 'ada57521e9a9adb272782d974a8427685121efcb2cfc9de5f4ae3b248e1345b7'
-    $previous = 'de393e7b5d02e888f237f34e4d45cb158e82d0326da3f52beb0f11ff5a4cd0cf'
+    $version = '0.7.0'
+    $expected = 'a7816e75976bd599f33a19661fc847e9e34c7a8540120c26a83208547b61e2a5'
+    $previous = 'ada57521e9a9adb272782d974a8427685121efcb2cfc9de5f4ae3b248e1345b7'
     if ($env:OS -ne 'Windows_NT' -or 'AMD64' -notin @($env:PROCESSOR_ARCHITECTURE, $env:PROCESSOR_ARCHITEW6432)) {
         throw 'This installer requires x86-64 Windows. Use install.sh on Linux or macOS.'
     }
