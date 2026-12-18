@@ -109,7 +109,11 @@ impl Snapshot {
                 site.extend(call_site(node));
                 sites.insert(region.at, site.clone());
                 scopes.insert(region.at, scope.clone());
-                normalized(node)
+                // A registration's label identifies the site, but the
+                // deferred expression identifies a moved or edited body.
+                let body =
+                    RCall::cast(node.clone()).and_then(|call| crate::score::block_body(&call));
+                normalized(body.as_ref().map_or(node, |v| v.syntax()))
             };
             self.entries.push(Entry {
                 item: Located {

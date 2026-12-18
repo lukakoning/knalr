@@ -265,3 +265,19 @@ fn piped_callbacks_follow_their_effective_inputs_across_rewrites() {
         }
     }
 }
+
+#[test]
+fn deferred_fingerprints_track_the_body_including_piped_expressions() {
+    let old = "test_that('old', { if(x) if(y) 1 })";
+    let moved = diff(old, &old.replace("old", "new"), 1);
+    assert_eq!(moved.len(), 1);
+    assert_eq!(moved[0].kind, Kind::Moved);
+    assert!(!moved[0].regression);
+    let copied = diff(old, &format!("{old}\n{}", old.replace("old", "copy")), 1);
+    assert!(copied[1].regression);
+    let old = "r <- {\n if(x) if(y) 1\n} |>\n reactive()";
+    let edited = diff(old, &old.replace("if(y)", "if(z)"), 1);
+    assert_eq!(edited[0].kind, Kind::Modified);
+    let r = &edited[0].after.as_ref().unwrap().region;
+    assert_eq!((r.span_start.unwrap().line, r.at.line, r.lines), (1, 4, 4));
+}

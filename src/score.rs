@@ -1,6 +1,6 @@
 mod bindings;
 mod calls;
-pub(crate) use calls::{event_input, site_inputs};
+pub(crate) use calls::{block_body, event_input, site_inputs};
 
 use air_r_syntax::{
     AnyRExpression as Expr, RArgument, RBinaryExpression, RExpressionStatement, RIfStatement,
@@ -77,6 +77,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
             enclosing: None,
             enclosing_name: None,
             callback: None,
+            span_start: None,
             lines: lines.source.lines().count(),
             max_depth: 0,
             transformation_branches: 0,
@@ -132,6 +133,7 @@ impl Walker<'_> {
             name,
             at,
             enclosing,
+            span_start: None,
             lines: self.lines.position(span.end().into()).line - at.line + 1,
             max_depth: 0,
             transformation_branches: 0,

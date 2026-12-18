@@ -160,6 +160,14 @@ impl Walker<'_> {
                     && let Some(body) = args[i].value.take()
                 {
                     let child = self.begin_region(call.syntax(), label, unit, ctx);
+                    let start = self
+                        .lines
+                        .position(body.syntax().text_trimmed_range().start().into());
+                    let region = &mut self.regions[child.region];
+                    if start < region.at {
+                        region.span_start = Some(start);
+                        region.lines += region.at.line - start.line;
+                    }
                     self.push(body, child);
                 }
                 for value in args.into_iter().filter_map(|arg| arg.value) {

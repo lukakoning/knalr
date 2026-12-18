@@ -328,7 +328,9 @@ source order, including unchanged functions in changed files.
 - A region has `name`, `at` (one-based line and column), `score`, `lines`,
   `max_depth` and `contribution_count`. A finding may include a `suggestion`
   when the source supports a specific change. `parent_at` locates the
-  enclosing decision. `callback` and `enclosing_name` help identify callbacks.
+  enclosing decision. For piped blocks `at` locates the registration and
+  optional `span_start` gives the earlier start used by `lines`.
+  `callback` and `enclosing_name` help identify callbacks.
   By default `contributions` contains up to three highlights. Git starts
   with `largest_new_contribution` when available. knalr 0.6.0
   includes `previous_points` for matched contributions whose cost changed

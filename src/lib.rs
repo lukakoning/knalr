@@ -67,6 +67,9 @@ pub struct Region {
     pub enclosing_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub callback: Option<String>,
+    /// Earlier start when a pipe supplies the deferred expression.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub span_start: Option<Position>,
     /// Inclusive physical span, including comments and nested definitions.
     pub lines: usize,
     pub max_depth: usize,

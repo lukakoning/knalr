@@ -322,6 +322,17 @@ pub(crate) fn site_inputs(call: &RCall) -> Vec<(Option<String>, Expr)> {
         .collect()
 }
 
+pub(crate) fn block_body(call: &RCall) -> Option<Expr> {
+    let (pkg, name) = callee(&call.function().ok()?).ok()??;
+    let callbacks::Callback::Block(formals, _) = callbacks::mapping(&pkg, &name)? else {
+        return None;
+    };
+    let args = arguments(call, pipe_input(call)).ok()?;
+    args[parameter(&args, formals, formals.len() - 1)?]
+        .value
+        .clone()
+}
+
 pub(crate) fn event_input(call: &RCall) -> Option<Expr> {
     let (_, name) = callee(&call.function().ok()?).ok()??;
     if !matches!(name.as_str(), "observeEvent" | "eventReactive") {
