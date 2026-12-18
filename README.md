@@ -85,20 +85,6 @@ To flag complex code in pull requests, you can run knalr in CI with
 For an R package, you can add a [testthat test](docs/setup.md#optional-testthat-check)
 that fails when the code exceeds your complexity limit.
 
-## What a passing check means
-
-By default, findings are advisory. Use `knalr check . --fail` to return
-exit 1 for a score above its limit. Exit 2 means invalid input or an
-incomplete check. Keep running R's own parser and tests. knalr reads
-source without executing it, so it can miss invalid R and cannot resolve
-dynamic chunk options. Inline R and explicitly disabled chunks are skipped.
-
-A Git comparison checks changed files. Uncertain matches need review
-even when the check passes. In development builds, moving a passing
-function into a category with a stricter limit can also fail the check.
-See [exit codes and Git matching](docs/setup.md#command-reference)
-and [the JSON reports](docs/setup.md#json-for-coding-agents).
-
 ## Example
 
 Suppose you have a function in `sales.R` that combines monthly CSV files.
@@ -205,7 +191,7 @@ expression separately.
 See the [scoring rules](docs/scoring.md) for more information on how knalr
 calculates cognitive complexity scores and how they differ from jarl's cyclomatic complexity scores.
 
-## Licence
+## License
 
-knalr is available under the [MIT licence](LICENSE). See the
+knalr is available under the [MIT license](LICENSE). See the
 [contributing guide](CONTRIBUTING.md) to run the tests or propose a rule.
