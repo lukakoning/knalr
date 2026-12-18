@@ -134,3 +134,19 @@ fn branches_stay_in_their_script_callback_or_function() {
             .all(|r| r.score == 0 && r.max_depth == 0 && r.contributions.is_empty())
     );
 }
+
+#[test]
+fn quoted_names_and_shadowed_parameters_do_not_consume_tables() {
+    for (tail, expected) in [
+        ("quote(tmp)", 1),
+        ("function(tmp) tmp", 1),
+        ("function(other) tmp", 0),
+        ("eval(quote(tmp))", 0),
+    ] {
+        let r = analyze(&format!(
+            "f <- function(data) {{tmp <- filter(data,x); x <- left_join(other,tmp); {tail} }}"
+        ))
+        .unwrap();
+        assert_eq!(r[0].transformation_branches, expected, "{tail}");
+    }
+}

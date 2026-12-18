@@ -47,6 +47,8 @@ enum Inputs {
 #[derive(Default)]
 pub(in crate::score) struct Transformations {
     steps: BTreeMap<usize, (usize, Inputs)>,
+    // End of an evaluated identifier -> start of any shadowing parameter scope.
+    mentions: Option<HashMap<usize, usize>>,
 }
 
 fn end(node: &Node) -> usize {
@@ -107,6 +109,28 @@ fn assignment(stmt: RExpressionStatement) -> Option<(String, usize)> {
 }
 
 impl Transformations {
+    pub(in crate::score) fn new(source: &str) -> Self {
+        let track = source.contains("_join")
+            || source.contains("bind_rows")
+            || source.contains("bind_cols");
+        Self {
+            mentions: track.then(HashMap::new),
+            ..Default::default()
+        }
+    }
+
+    pub(in crate::score) fn track_names(&self) -> bool {
+        self.mentions.is_some()
+    }
+
+    pub(in crate::score) fn mention(&mut self, node: &Node, bound: usize) {
+        if let Some(mentions) = &mut self.mentions
+            && local_name(node)
+        {
+            mentions.insert(end(node), bound);
+        }
+    }
+
     pub(super) fn record(
         &mut self,
         call: &RCall,
@@ -183,15 +207,18 @@ impl Transformations {
     // of its name in the block, in the very next statement. Index mentions
     // once to avoid rescanning the rest of the block for every assignment.
     fn adjacent_bindings(&self, root: &Node) -> HashMap<usize, usize> {
-        let mut mentions = HashMap::<String, Vec<usize>>::new();
+        let Some(visited) = &self.mentions else {
+            return HashMap::new();
+        };
+        let mut mentions = HashMap::<String, Vec<(usize, usize)>>::new();
         let mut candidates = Vec::new();
         for node in root.descendants() {
             if let Some(id) = RIdentifier::cast(node.clone()) {
                 let name = id.syntax().text_trimmed().to_string();
                 if let Some(uses) = mentions.get_mut(name.trim_matches('`'))
-                    && local_name(&node)
+                    && let Some(bound) = visited.get(&end(&node))
                 {
-                    uses.push(end(&node));
+                    uses.push((end(&node), *bound));
                 }
             } else if let Some((name, source)) =
                 RExpressionStatement::cast(node.clone()).and_then(assignment)
@@ -206,10 +233,13 @@ impl Transformations {
         let mut links = HashMap::new();
         for (name, source, start, next, stop) in candidates {
             let uses = &mentions[&name];
-            let after = &uses[uses.partition_point(|&at| at <= start)..];
-            if let Some(&first) = after.first()
+            let mut after = uses[uses.partition_point(|&(at, _)| at <= start)..]
+                .iter()
+                .take_while(|(at, _)| *at <= stop)
+                .filter(|(_, bound)| *bound <= start);
+            if let Some(&(first, _)) = after.next()
                 && first <= next
-                && after.get(1).is_none_or(|&second| second > stop)
+                && after.next().is_none()
             {
                 links.insert(first, source);
             }

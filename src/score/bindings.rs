@@ -8,6 +8,7 @@ use super::{Context, Expr, Node, Walker, calls};
 pub(super) enum Origin {
     Function(usize),
     Local,
+    Parameter(usize),
     Unknown,
 }
 
