@@ -72,6 +72,17 @@ pub struct ChildSummary {
     pub highest_at: Position,
 }
 
+/// Descriptive observations never participate in scoring or enforcement.
+#[derive(Debug, Serialize)]
+pub struct Observation {
+    pub kind: &'static str,
+    pub at: Position,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub related_at: Option<Position>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Region {
     pub unit: UnitKind,
@@ -80,6 +91,8 @@ pub struct Region {
     pub enclosing: Option<Position>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub children: Option<ChildSummary>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub observations: Vec<Observation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enclosing_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -118,7 +131,12 @@ pub fn analyze(source: &str) -> Result<Vec<Region>, AnalysisError> {
 
 /// Documents without R chunks are skipped, including in mixed-language projects.
 pub fn analyze_path(path: &Path, text: &str) -> Result<Option<Vec<Region>>, AnalysisError> {
-    with_parser_stack(text, || analyze_inner(path, text))
+    analyze_inner(path, text, false)
+}
+
+/// Include script rows that only have advisory observations.
+pub fn inventory(path: &Path, text: &str) -> Result<Option<Vec<Region>>, AnalysisError> {
+    analyze_inner(path, text, true)
 }
 
 // Both Air's tree and Biome's parent-linked cursors can drop recursively,
@@ -154,15 +172,21 @@ fn with_parser_stack<T: Send>(
     })
 }
 
-fn analyze_inner(path: &Path, text: &str) -> Result<Option<Vec<Region>>, AnalysisError> {
+fn analyze_inner(
+    path: &Path,
+    text: &str,
+    inventory: bool,
+) -> Result<Option<Vec<Region>>, AnalysisError> {
     let units = source::units(path, text)?;
     if units.is_empty() {
         return Ok(None);
     }
     let mut regions = Vec::new();
     for unit in units {
-        let (tree, lines) = parse(&unit)?;
-        regions.extend(score_file(&tree, &lines, unit.chunk.as_deref())?);
+        regions.extend(with_parser_stack(unit.code.as_ref(), || {
+            let (tree, lines) = parse(&unit)?;
+            score_file(&tree, &lines, unit.chunk.as_deref(), inventory)
+        })?);
     }
     regions.sort_by_key(|region| region.at);
     Ok(Some(regions))
@@ -192,9 +216,10 @@ fn score_file(
     tree: &RRoot,
     lines: &Lines<'_>,
     chunk: Option<&str>,
+    inventory: bool,
 ) -> Result<Vec<Region>, AnalysisError> {
     let mut regions =
-        score::regions(tree.syntax().clone(), lines).map_err(|error| AnalysisError {
+        score::regions(tree.syntax().clone(), lines, inventory).map_err(|error| AnalysisError {
             at: None,
             message: format!("Incomplete R syntax tree: {error:?}"),
         })?;

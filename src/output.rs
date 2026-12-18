@@ -144,6 +144,15 @@ pub(super) fn summary(
             children.highest_at.column
         )?;
     }
+    for item in &region.observations {
+        write!(out, "  {} at {}", item.kind, item.at.line)?;
+        if let Some(name) = &item.name {
+            write!(out, " {name}")?;
+        }
+        if let Some(other) = item.related_at {
+            write!(out, " (see line {})", other.line)?;
+        }
+    }
     writeln!(out)
 }
 

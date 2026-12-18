@@ -485,6 +485,11 @@ cases.R:1:11  status
 Each row now gives a result directly, so the score drops to zero.
 The first matching row still determines the result.
 
+In development builds, `--summary` notes a covered threshold when an earlier
+simple numeric inequality on the same variable covers a later one, such as
+`x > 10` before `x > 20`. This assumes ordinary numeric comparisons. It adds
+no points and cannot infer overlap in arbitrary expressions.
+
 The same scoring rules apply to `dplyr::replace_when()` and
 `data.table::fcase()`. In `replace_when(x, a ~ y)`, the original
 input `x` keeps its depth. In `fcase(a, x, b, y, default = z)`,

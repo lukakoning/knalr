@@ -67,7 +67,7 @@ struct Walker<'a> {
     transformations: calls::Transformations,
 }
 
-pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>> {
+pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxResult<Vec<Region>> {
     let mut walker = Walker {
         lines,
         work: vec![(root.clone(), Context::default())],
@@ -85,6 +85,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
             transformation_branches: 0,
             transformation_depth: 0,
             score: 0,
+            observations: Vec::new(),
             children: None,
             largest_nesting_group: None,
             contribution_count: 0,
@@ -102,11 +103,14 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
     walker.finish_logic();
     nesting::aggregate(walker.nesting, &mut walker.regions);
     walker.transformations.finish(&root, &mut walker.regions);
-    if walker.regions[0].contributions.is_empty() && walker.regions[0].transformation_branches == 0
+    if walker.regions[0].contributions.is_empty()
+        && walker.regions[0].transformation_branches == 0
+        && (!inventory || walker.regions[0].observations.is_empty())
     {
         walker.regions.remove(0);
     }
     for region in &mut walker.regions {
+        region.observations.sort_by_key(|item| item.at);
         region.contributions.sort_by_key(|point| point.at);
         // Count a direct recursion cycle once at the first recursive call.
         let mut recursive = false;
@@ -143,6 +147,24 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
 }
 
 impl Walker<'_> {
+    fn observe(
+        &mut self,
+        ctx: Context,
+        kind: &'static str,
+        at: Position,
+        name: Option<String>,
+        related_at: Option<Position>,
+    ) {
+        self.regions[ctx.region]
+            .observations
+            .push(crate::Observation {
+                kind,
+                at,
+                name,
+                related_at,
+            });
+    }
+
     fn begin_region(&mut self, node: &Node, name: String, unit: UnitKind, ctx: Context) -> Context {
         let span = node.text_trimmed_range();
         let at = self.lines.position(span.start().into());
@@ -168,6 +190,7 @@ impl Walker<'_> {
             transformation_branches: 0,
             transformation_depth: 0,
             score: 0,
+            observations: Vec::new(),
             children: None,
             largest_nesting_group: None,
             contribution_count: 0,

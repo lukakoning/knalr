@@ -180,7 +180,12 @@ pub fn check(options: &crate::Options) -> Report {
                 continue;
             }
         };
-        match analyze_path(&path, &source) {
+        let analyze = if options.summary {
+            knalr::inventory
+        } else {
+            analyze_path
+        };
+        match analyze(&path, &source) {
             Ok(None) => continue,
             Ok(Some(mut regions)) => {
                 files_scored += 1;

@@ -1114,3 +1114,27 @@ fn unconditional_groups_share_bindings_and_quoted_names_can_recurse() {
     assert_eq!(r[0].name, "'j'");
     assert_eq!(r[0].score, 2);
 }
+
+#[test]
+fn covered_case_thresholds_are_advisory_and_local_to_the_table() {
+    for call in [
+        "case_when(x>10 ~ 1, x>20 ~ 2)",
+        "fcase(x<=3,1,x<3,2)",
+        "replace_when(x,x>=1 ~ 2,x>1 ~ 3)",
+    ] {
+        let r = knalr::inventory(std::path::Path::new("x.R"), call)
+            .unwrap()
+            .unwrap();
+        assert_eq!(r[0].score, 0);
+        assert_eq!(r[0].observations[0].kind, "covered threshold");
+        assert!(r[0].observations[0].related_at.unwrap() < r[0].observations[0].at);
+    }
+    for call in [
+        "case_when(x>20 ~ 1,x>10 ~ 2)",
+        "fcase(x<3,1,x<=3,2)",
+        "case_when(x>1 ~ 1,y>2 ~ 2)",
+    ] {
+        let r = analyze(&format!("function(x) {call}")).unwrap();
+        assert!(r[0].observations.is_empty());
+    }
+}

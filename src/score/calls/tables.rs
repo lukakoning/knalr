@@ -35,6 +35,7 @@ impl Walker<'_> {
             .then(|| parameter(&args, &["x"], 0))
             .flatten();
         let mut next_is_value = false;
+        let mut bounds = Bounds::default();
         for (i, arg) in args.into_iter().enumerate() {
             let Some(value) = arg.value else { continue };
             if Some(i) == input {
@@ -49,12 +50,16 @@ impl Walker<'_> {
                         is_value
                     }
                 };
+                if !is_result {
+                    self.check_bound(&mut bounds, &value, ctx);
+                }
                 self.push(value, if is_result { result } else { ctx });
             } else if arg.name.as_deref() == Some(".default") {
                 self.push(value, result);
             } else if let Expr::RBinaryExpression(row) = super::unparenthesized(value.clone())?
                 && row.operator()?.text_trimmed() == "~"
             {
+                self.check_bound(&mut bounds, &row.left()?, ctx);
                 self.push(row.left()?, ctx);
                 self.push(row.right()?, result);
             } else {
@@ -62,5 +67,55 @@ impl Walker<'_> {
             }
         }
         Ok(())
+    }
+}
+
+// For each identifier and direction keep the broadest earlier threshold.
+// Ignore calls, masks, computed bounds, and comparisons across variables.
+#[derive(Default)]
+struct Bounds(std::collections::BTreeMap<(String, bool), (f64, bool, crate::Position)>);
+
+impl Walker<'_> {
+    fn check_bound(&mut self, bounds: &mut Bounds, expr: &Expr, ctx: Context) {
+        let Some(Expr::RBinaryExpression(test)) = super::unparenthesized(expr.clone()).ok() else {
+            return;
+        };
+        let (Ok(Expr::RIdentifier(id)), Ok(token), Ok(rhs)) =
+            (test.left(), test.operator(), test.right())
+        else {
+            return;
+        };
+        let (greater, inclusive) = match token.text_trimmed() {
+            ">" => (true, false),
+            ">=" => (true, true),
+            "<" => (false, false),
+            "<=" => (false, true),
+            _ => return,
+        };
+        let Ok(value) = rhs
+            .syntax()
+            .text_trimmed()
+            .to_string()
+            .trim_end_matches('L')
+            .parse::<f64>()
+        else {
+            return;
+        };
+        if !value.is_finite() {
+            return;
+        }
+        let value = if greater { value } else { -value };
+        let name = id.syntax().text_trimmed().to_string();
+        let at = self
+            .lines
+            .position(token.text_trimmed_range().start().into());
+        let key = (name.clone(), greater);
+        if let Some(&(prev, closed, earlier)) = bounds.0.get(&key)
+            && (value > prev || (value == prev && (closed || !inclusive)))
+        {
+            self.observe(ctx, "covered threshold", at, Some(name), Some(earlier));
+        } else {
+            bounds.0.insert(key, (value, inclusive, at));
+        }
     }
 }

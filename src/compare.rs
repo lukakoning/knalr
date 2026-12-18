@@ -69,7 +69,7 @@ impl Snapshot {
         unit: &crate::source::Unit<'_>,
     ) -> Result<(), AnalysisError> {
         let (tree, lines) = parse(unit)?;
-        let regions = score_file(&tree, &lines, unit.chunk.as_deref())?;
+        let regions = score_file(&tree, &lines, unit.chunk.as_deref(), false)?;
         let definitions: BTreeMap<_, _> = tree
             .syntax()
             .descendants()
