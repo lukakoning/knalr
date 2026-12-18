@@ -239,6 +239,7 @@ tests for your actual R results.
 | --- | --- |
 | `knalr check .` | All R files under the current folder |
 | `knalr check analysis.R` | One file |
+| `knalr check --stdin-filename analysis.qmd` | UTF-8 read from standard input using the supplied path for settings, exclusions and document coordinates. Its directory must exist. |
 | `knalr check R tests` | Both folders |
 | `knalr check --base HEAD` | Local changes since the last commit, including new files Git would add |
 | `knalr check --staged` | The Git index compared with HEAD, ignoring later unstaged edits |

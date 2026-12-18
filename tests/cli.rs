@@ -600,3 +600,38 @@ fn nesting_groups_include_fixed_branches_and_unscored_case_levels() {
     assert_eq!(group["at"]["column"], 12);
     assert_eq!(group["points"], 3);
 }
+
+#[test]
+fn stdin_uses_virtual_document_coordinates_and_nearest_policy() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("pkg")).unwrap();
+    fs::write(dir.path().join("pkg/knalr.toml"), "[limits]\nchunk=0").unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_knalr"))
+        .current_dir(dir.path())
+        .args([
+            "check",
+            "--stdin-filename",
+            "pkg/unsaved.qmd",
+            "--format=json",
+            "--fail",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"Intro\n```{r}\nif(x) 1\n```\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["files"][0]["regions"][0]["at"]["line"], 3);
+    assert!(!dir.path().join("pkg/unsaved.qmd").exists());
+    run(dir.path(), &["--stdin-filename", "bad.txt"], 2);
+    run(dir.path(), &["--stdin-filename", "x.R", "--staged"], 2);
+}

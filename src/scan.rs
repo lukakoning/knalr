@@ -51,8 +51,22 @@ impl Failure {
     }
 }
 
-pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
-    let policy = match Policy::discover(paths) {
+pub fn check(options: &crate::Options) -> Report {
+    let paths = &options.paths;
+    let limit = options.max_complexity;
+    let explain = options.explain;
+    let input = options.stdin_filename.as_deref();
+    let folder = input.map(|path| {
+        path.parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .to_path_buf()
+    });
+    let policy = match Policy::discover(
+        folder
+            .as_ref()
+            .map_or(paths.as_slice(), std::slice::from_ref),
+    ) {
         Ok(policy) => policy,
         Err((path, error)) => {
             return Report {
@@ -69,7 +83,26 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
     let mut sources = BTreeMap::new();
     let mut found_source = false;
     let pruned = Arc::new(AtomicBool::new(false));
-    for root in paths {
+    if let Some(path) = input {
+        found_source = true;
+        if !supports(path) {
+            errors.push(Failure::new(
+                path,
+                "expected a .R, .Rmd or .qmd virtual filename",
+            ));
+        } else {
+            match folder.unwrap().canonicalize() {
+                Ok(dir) => {
+                    let key = dir.join(path.file_name().unwrap());
+                    if !policy.excludes(&key) {
+                        sources.insert(key, path.to_owned());
+                    }
+                }
+                Err(e) => errors.push(Failure::new(path, e)),
+            }
+        }
+    }
+    for root in paths.iter().filter(|_| input.is_none()) {
         if root.is_dir() && policy.excludes_directory(root) {
             found_source = true;
             continue;
@@ -135,7 +168,12 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
     let mut files_scored = 0;
     let mut above_limit = 0;
     for path in sources.into_values() {
-        let source = match fs::read_to_string(&path) {
+        let contents = if input.is_some() {
+            std::io::read_to_string(std::io::stdin().lock())
+        } else {
+            fs::read_to_string(&path)
+        };
+        let source = match contents {
             Ok(source) => source,
             Err(err) => {
                 errors.push(Failure::new(&path, err));

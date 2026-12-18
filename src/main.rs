@@ -30,6 +30,10 @@ struct Options {
     #[arg(default_value = ".")]
     paths: Vec<PathBuf>,
 
+    /// Read UTF-8 from stdin using this virtual filename and its project settings
+    #[arg(long, value_name="PATH", conflicts_with_all=["paths","staged","base","head"])]
+    stdin_filename: Option<PathBuf>,
+
     /// Set one limit for every unit, overriding all knalr.toml limits (default 15)
     #[arg(long)]
     max_complexity: Option<usize>,
@@ -77,7 +81,7 @@ fn main() -> ExitCode {
         };
         return review::run(request, &options);
     }
-    let report = scan::check(&options.paths, options.max_complexity, options.explain);
+    let report = scan::check(&options);
     let status = if !report.errors.is_empty() {
         2
     } else if options.fail && report.above_limit > 0 {
