@@ -70,10 +70,27 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
 // doesn't tell us which output this is.
 fn output_target(call: &RCall) -> Option<String> {
     // bindCache() and bindEvent() decorate the same Shiny renderer.
-    let mut assignment = call.syntax().parent().and_then(RBinaryExpression::cast)?;
-    while matches!(assignment.operator().ok()?.text_trimmed(), "|>" | "%>%") {
-        let Expr::RCall(wrapper) = assignment.right().ok()? else {
-            return None;
+    let mut node = call.syntax().clone();
+    let assignment = loop {
+        let parent = crate::score::binding_parent(&node)?;
+        let wrapper = if let Some(binary) = RBinaryExpression::cast(parent.clone()) {
+            if !matches!(binary.operator().ok()?.text_trimmed(), "|>" | "%>%") {
+                break binary;
+            }
+            let Expr::RCall(wrapper) = binary.right().ok()? else {
+                return None;
+            };
+            node = binary.into_syntax();
+            wrapper
+        } else {
+            let arg = air_r_syntax::RArgument::cast(parent)?;
+            let wrapper = arg.syntax().ancestors().find_map(RCall::cast)?;
+            let args = arguments(&wrapper, None).ok()?;
+            if args[parameter(&args, &["x"], 0)?].source.as_ref() != Some(&arg) {
+                return None;
+            }
+            node = wrapper.syntax().clone();
+            wrapper
         };
         let (package, name) = callee(&wrapper.function().ok()?).ok()??;
         if !matches!(package.as_str(), "" | "shiny")
@@ -81,11 +98,7 @@ fn output_target(call: &RCall) -> Option<String> {
         {
             return None;
         }
-        assignment = assignment
-            .syntax()
-            .parent()
-            .and_then(RBinaryExpression::cast)?;
-    }
+    };
     let target = match assignment.operator().ok()?.text_trimmed() {
         "<-" | "<<-" | "=" => assignment.left().ok()?,
         "->" | "->>" => assignment.right().ok()?,
@@ -141,6 +154,15 @@ fn block_name(call: &RCall, name: &str, formals: Formals, args: &[Argument]) -> 
     Some(format!("<{name}>"))
 }
 
+fn literal_flag(args: &[Argument], flag: &str) -> bool {
+    args.iter().any(|a| {
+        a.name.as_deref() == Some(flag)
+            && a.value
+                .as_ref()
+                .is_some_and(|v| matches!(v, Expr::RTrueExpression(_)))
+    })
+}
+
 impl Walker<'_> {
     pub(super) fn callback(
         &mut self,
@@ -168,10 +190,31 @@ impl Walker<'_> {
                         region.span_start = Some(start);
                         region.lines += region.at.line - start.line;
                     }
-                    self.push(body, child);
+                    let flag = match name {
+                        "observeEvent" => "handler.quoted",
+                        "eventReactive" => "value.quoted",
+                        _ => "quoted",
+                    };
+                    let evaluated = unit == UnitKind::Shiny && literal_flag(&args, flag);
+                    self.push(body, Context { evaluated, ..child });
                 }
-                for value in args.into_iter().filter_map(|arg| arg.value) {
-                    self.push(value, ctx);
+                let event = if matches!(name, "observeEvent" | "eventReactive")
+                    && literal_flag(&args, "event.quoted")
+                {
+                    parameter(&args, formals, 0)
+                } else {
+                    None
+                };
+                for (i, arg) in args.into_iter().enumerate() {
+                    if let Some(value) = arg.value {
+                        self.push(
+                            value,
+                            Context {
+                                evaluated: Some(i) == event,
+                                ..ctx
+                            },
+                        );
+                    }
                 }
                 return Ok(());
             }

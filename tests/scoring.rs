@@ -1027,3 +1027,28 @@ fn r6_visibility_slots_follow_positional_and_named_arguments() {
         knalr::UnitKind::Function
     );
 }
+
+#[test]
+fn shiny_quoted_bodies_and_explicit_decorators_preserve_ownership() {
+    for s in [
+        "reactive(quote(if(x) 1 else 2),quoted=TRUE)",
+        "shiny::renderText(quote(if(x) 1 else 2),quoted=TRUE)",
+        "observeEvent(x,quote(if(x) 1 else 2),handler.quoted=TRUE)",
+        "eventReactive(x,quote(if(x) 1 else 2),value.quoted=TRUE)",
+    ] {
+        assert_eq!(scores(s), [2], "{s}");
+    }
+    assert_eq!(
+        scores("observeEvent(quote(if(x) 1), quote(if(y) 2), event.quoted=TRUE)"),
+        [1, 0]
+    );
+    assert_eq!(scores("reactive(quote(if(x) 1),quoted=flag)"), [0]);
+    let r =
+        analyze("output$a <- bindEvent(shiny::bindCache(x=renderText(if(ok) 1), key),input$go)")
+            .unwrap();
+    assert_eq!(r[0].name, "output$a <renderText>");
+    assert_eq!(
+        analyze("output$a <- bindCache(other,renderText(1))").unwrap()[0].name,
+        "<renderText>"
+    );
+}

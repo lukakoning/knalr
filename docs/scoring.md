@@ -882,7 +882,10 @@ knalr recognises `reactive()`, `observe()`, `observeEvent()` and
 `renderCachedPlot()`, `renderImage()` and `renderDataTable()` separately.
 This also applies to DT's `renderDT()` and `renderDataTable()`,
 `plotly::renderPlotly()` and `leaflet::renderLeaflet()`.
-The report keeps the output name through `bindCache()` and `bindEvent()`.
+The report keeps the output name through direct and piped `bindCache()` and
+`bindEvent()` calls. A literal named `quoted = TRUE`, `event.quoted = TRUE`,
+`handler.quoted = TRUE` or `value.quoted = TRUE` allows one layer of direct
+quotation in the corresponding argument. Dynamic flags cannot be resolved.
 
 </details>
 
