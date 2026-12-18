@@ -329,3 +329,15 @@ fn direct_and_piped_shiny_decorators_keep_named_output_identity() {
         }
     }
 }
+
+#[test]
+fn replacing_a_trigger_alone_is_a_modification() {
+    let changes = diff(
+        "observeEvent(input$old, if(x) 1)",
+        "observeEvent(input$new, if(x) 1)",
+        0,
+    );
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, Kind::Modified);
+    assert!(!changes[0].regression);
+}

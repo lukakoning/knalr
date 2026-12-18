@@ -163,7 +163,7 @@ fn call_site(node: &RSyntaxNode) -> Vec<String> {
         && let Ok(args) = call.arguments()
     {
         if let Some(event) = crate::score::event_input(&call) {
-            keys.push(format!("event:{}", normalized(event.syntax())));
+            keys.push(format!("event={}", normalized(event.syntax())));
         }
         for arg in args.items().iter().flatten() {
             if let Some(label) = arg.name_clause()
@@ -215,6 +215,10 @@ fn normalized(node: &RSyntaxNode) -> String {
         write!(result, "{}:{text}", text.len()).unwrap();
     }
     result
+}
+
+fn events(entry: &Entry) -> impl Iterator<Item = &String> {
+    entry.site.iter().filter(|s| s.starts_with("event="))
 }
 
 type Slots = Vec<Option<Entry>>;
@@ -290,15 +294,9 @@ pub fn compare_with_limits(
         for (i, j) in matches.pairs {
             // The broad role fallback must not turn a replacement of
             // both trigger and handler into a confident score decrease.
-            let events = |entry: &Entry| {
-                entry
-                    .site
-                    .iter()
-                    .filter(|s| s.starts_with("event:"))
-                    .cloned()
-                    .collect::<Vec<_>>()
-            };
-            if pass == 2 && events(old[i].as_ref().unwrap()) != events(new[j].as_ref().unwrap()) {
+            let changed_event =
+                pass != 0 && events(old[i].as_ref().unwrap()).ne(events(new[j].as_ref().unwrap()));
+            if pass == 2 && changed_event {
                 uncertain_old.insert(i);
                 uncertain_new.insert(j);
                 continue;
@@ -309,7 +307,7 @@ pub fn compare_with_limits(
                 std::cmp::Ordering::Greater => Kind::Increased,
                 std::cmp::Ordering::Less => Kind::Decreased,
                 _ if a.item.path != b.item.path || a.scope != b.scope => Kind::Moved,
-                _ if a.syntax != b.syntax => Kind::Modified,
+                _ if changed_event || a.syntax != b.syntax => Kind::Modified,
                 _ => Kind::Unchanged,
             };
             changes.push(change(kind, Some(a.item), Some(b.item), &limit));
