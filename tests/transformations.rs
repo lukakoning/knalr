@@ -8,6 +8,52 @@ fn measures(body: &str) -> (usize, usize, usize) {
 }
 
 #[test]
+fn local_grouping_does_not_flow_into_the_next_verb() {
+    for expr in [
+        "x |> summarise(n=n(), .by=c(team, year)) |> mutate(z=n)",
+        "slice_head(x, by = c('team', 'year'))",
+        "x |> dplyr::filter(ok, .by = c(team,year))",
+        "DT[, .N, keyby = .(team, year)]",
+    ] {
+        let rows = analyze(&format!("function() {expr}")).unwrap();
+        let r = &rows[0];
+        assert_eq!(r.score, 0);
+        assert_eq!(r.observations.len(), 1, "{expr}");
+        assert_eq!(r.observations[0].kind, "local grouping");
+        assert_eq!(r.observations[0].name.as_deref(), Some("team, year"));
+    }
+    let rows = analyze("function(mutate) { mutate(x, .by=g); other::summarise(x,.by=g); select(x,.by=g); left_join(x,y,by='id'); filter(d,ok,.by=NULL) }").unwrap();
+    assert_eq!(rows[0].observations.len(), 1);
+    assert_eq!(rows[0].observations[0].kind, "join");
+}
+
+#[test]
+fn functional_and_infix_table_updates_name_the_same_column() {
+    for expr in [
+        "DT[a>0, b := if (ok) 2 else 1, by=g]",
+        "DT[a>0, `:=`(b = if (ok) 2 else 1), by=g]",
+        "DT[by=g, j=(b := if(ok) 2 else 1)]",
+    ] {
+        let rows = analyze(expr).unwrap();
+        assert_eq!(rows[0].score, 2);
+        let notes = &rows[0].observations;
+        assert_eq!(notes.len(), 2);
+        let update = notes.iter().find(|o| o.kind == "in-place update").unwrap();
+        assert_eq!(update.name.as_deref(), Some("DT[b]"));
+    }
+    let src = "function() {DT[, `:=`(a=1, b=2)]; DT[, (col) := value]; quote(DT[, a:=1]); f(`:=`(a=2)); DT[, other::`:=`(b=1)]}";
+    let rows = analyze(src).unwrap();
+    assert_eq!(
+        rows[0]
+            .observations
+            .iter()
+            .map(|o| o.name.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        ["DT[a, b]", "DT"]
+    );
+}
+
+#[test]
 fn joins_follow_matched_table_arguments_across_spellings() {
     for expr in [
         "x |> left_join(y |> filter(active))",

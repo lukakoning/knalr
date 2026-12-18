@@ -347,6 +347,10 @@ impl Walker<'_> {
                 self.push(loop_.body()?, ctx.nested("repeat", at));
             }
             Some(Expr::RCall(call)) => self.call(call, incoming, None)?,
+            Some(Expr::RSubset(subset)) => {
+                self.table_context(&subset, ctx)?;
+                self.work.extend(node.children().map(|child| (child, ctx)));
+            }
             Some(Expr::RParenthesizedExpression(group)) => self.push(group.body()?, incoming),
             // Negating part of a mask still requires following its grouping.
             // Leave potential tidy injection (!! or !!!) as a separate expression.
@@ -369,28 +373,6 @@ impl Walker<'_> {
                 }
                 let mut child = ctx;
                 let op = token.text_trimmed();
-                if op == ":="
-                    && let Some(table) = node
-                        .ancestors()
-                        .skip(1)
-                        .take_while(|n| {
-                            !air_r_syntax::RCall::can_cast(n.kind())
-                                && !air_r_syntax::RFunctionDefinition::can_cast(n.kind())
-                        })
-                        .find_map(air_r_syntax::RSubset::cast)
-                    && let Expr::RIdentifier(id) = table.function()?
-                {
-                    let at = self
-                        .lines
-                        .position(token.text_trimmed_range().start().into());
-                    self.observe(
-                        ctx,
-                        "in-place update",
-                        at,
-                        Some(id.syntax().text_trimmed().to_string()),
-                        None,
-                    );
-                }
                 if op == "~" {
                     // Formula callbacks and case table rows are handled at their call site.
                     self.push(binary.left()?, ctx);

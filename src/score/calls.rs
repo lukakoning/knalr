@@ -1,4 +1,5 @@
 mod callbacks;
+mod data;
 mod masks;
 mod methods;
 mod quotation;
@@ -228,6 +229,14 @@ impl Walker<'_> {
                 Role::Mask(mask) => self.mask(call, incoming, pipe, mask),
                 Role::Transform(kind) => {
                     let args = arguments(&call, pipe)?;
+                    if let Some(key) = match name.as_str() {
+                        "mutate" | "summarise" | "summarize" | "reframe" | "slice" => Some(".by"),
+                        "slice_min" | "slice_max" | "slice_head" | "slice_tail"
+                        | "slice_sample" => Some("by"),
+                        _ => None,
+                    } {
+                        self.local_grouping(ctx, &args, key)?;
+                    }
                     self.transformations.record(&call, ctx.region, kind, &args);
                     // A verb such as rename_with() also accepts a formula.
                     // Record the table edge, then visit each argument once.

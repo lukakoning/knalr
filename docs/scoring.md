@@ -1049,6 +1049,13 @@ verb's closing parenthesis links back to a directly supplied `group_by()`
 or `rowwise()` call. These are syntactic hints. They cannot determine the table class or runtime grouping state. Each
 handler keeps its existing registration cost. The observations add zero.
 
+The `local grouping` observation marks `.by` in dplyr filters, mutations,
+summaries, `reframe()` and `slice()`, `by` in the slice helpers and
+named `by` or `keyby` in table subsets with a second argument. It does
+not carry over to the next operation. For direct data.table updates,
+`DT[, b := 2]` and ``DT[, `:=`(b = 2)]`` both report `DT[b]`.
+Computed targets retain only the table name.
+
 ```r
 library(dplyr)
 

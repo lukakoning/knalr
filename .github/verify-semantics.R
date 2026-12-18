@@ -89,4 +89,9 @@ stopifnot(
     ifelse(a, dplyr::case_when(b ~ 1, !b ~ 0, .default = NA_real_), 0)
   ))
 )
+left <- data.table::data.table(a = c(-1, 1, 1), b = 1:3, g = c("a", "a", "b"))
+right <- data.table::copy(left)
+left[a > 0, b := 2, by = g]
+right[a > 0, `:=`(b = 2), by = g]
+stopifnot(identical(left, right))
 cat("R checks passed.\n")

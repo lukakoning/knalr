@@ -79,6 +79,7 @@ impl Walker<'_> {
         let args = arguments(&call, pipe)?;
         let filter = matches!(mask, Mask::Filter);
         if filter {
+            self.local_grouping(ctx, &args, ".by")?;
             self.transformations.record(
                 &call,
                 ctx.region,
