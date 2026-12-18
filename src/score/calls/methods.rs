@@ -40,14 +40,17 @@ pub(in crate::score) fn argument_unit(arg: &RArgument) -> UnitKind {
         && name(list.clone())
             .is_some_and(|(pkg, f)| matches!(pkg.as_str(), "" | "base") && f == "list")
     {
-        let slot = super::super::binding_parent(list.syntax())
-            .and_then(RArgument::cast)
-            .and_then(|a| argument_name(&a).ok().flatten());
-        if let Some((pkg, f)) = calls.next().and_then(name)
+        if let Some(slot) = super::super::binding_parent(list.syntax()).and_then(RArgument::cast)
+            && let Some(class) = calls.next()
+            && let Some((pkg, f)) = name(class.clone())
             && matches!(pkg.as_str(), "" | "R6")
             && f == "R6Class"
-            && matches!(slot.as_deref(), Some("public" | "private" | "active"))
             && arg.name_clause().is_some()
+            && let Ok(args) = arguments(&class, None)
+            && (1..=3).any(|i| {
+                parameter(&args, &["classname", "public", "private", "active"], i)
+                    .is_some_and(|j| args[j].source.as_ref() == Some(&slot))
+            })
         {
             return UnitKind::Method;
         }

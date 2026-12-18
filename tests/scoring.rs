@@ -1006,3 +1006,24 @@ fn parenthesized_callees_preserve_decisions_and_binding_lookup() {
     let r = analyze("(base::ifelse)(x,1,2)").unwrap();
     assert_eq!(r[0].contributions[0].at.column, 8);
 }
+
+#[test]
+fn r6_visibility_slots_follow_positional_and_named_arguments() {
+    for args in [
+        "'A', list",
+        "public=list",
+        "classname='A', list",
+        "'A',list(),list",
+        "'A',list(),NULL,list",
+    ] {
+        let r = analyze(&format!(
+            "R6::R6Class({args}(run=function(x) if(x) 1 else 2))"
+        ))
+        .unwrap();
+        assert_eq!(r[0].unit, knalr::UnitKind::Method, "{args}");
+    }
+    assert_eq!(
+        analyze("other::R6Class('A',list(run=function() 1))").unwrap()[0].unit,
+        knalr::UnitKind::Function
+    );
+}
