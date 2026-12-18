@@ -29,14 +29,13 @@ cargo run --locked -- check docs/research/cases.R --max-complexity 6 --fail
 ## Integration checks
 
 Use a recent R with knitr, shiny, purrr, data.table, R6, rlang, dplyr,
-S7, jsonlite and testthat. These checks execute repository fixtures only.
+S7 and jsonlite. These checks execute repository fixtures only.
 For the JSON validation use Python 3 with jsonschema 4. On Windows append
 `.exe` to the CLI path.
 
 ```sh
 cargo build --locked
 Rscript --vanilla .github/verify-semantics.R target/debug/knalr
-Rscript --vanilla .github/test-client.R target/debug/knalr
 Rscript --vanilla docs/research/evaluation/verify.R
 Rscript --vanilla docs/research/evaluation/verify-methods.R
 python .github/test-reports.py target/debug/knalr

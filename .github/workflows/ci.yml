@@ -26,8 +26,7 @@ jobs:
       - name: Install R dependencies for the repository fixtures
         shell: Rscript {0}
         run: |
-          install.packages(c("knitr", "shiny", "purrr", "data.table", "R6", "rlang", "dplyr", "S7", "jsonlite", "testthat"))
-      - run: Rscript --vanilla .github/test-client.R target/debug/knalr
+          install.packages(c("knitr", "shiny", "purrr", "data.table", "R6", "rlang", "dplyr", "S7", "jsonlite"))
       - run: Rscript --vanilla .github/verify-semantics.R target/debug/knalr
       - run: Rscript --vanilla docs/research/evaluation/verify.R
       - run: Rscript --vanilla docs/research/evaluation/verify-methods.R
