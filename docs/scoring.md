@@ -12,9 +12,9 @@ a different unit type and exceeds its new limit also counts as a regression. The
 point for review. Even a score of zero can hide interactions among
 callbacks or rules that depend on the order of the rows in a table.
 
-This guide covers knalr 0.6.0. The examples omit the file summary.
-[Version 0.5.0](https://github.com/lukakoning/knalr/blob/v0.5.0/docs/scoring.md)
-uses the earlier rules and a shorter report.
+This guide covers knalr 0.7.0-dev (scoring version 2). The examples omit
+the file summary. See the [0.6.0 guide](https://github.com/lukakoning/knalr/blob/v0.6.0/docs/scoring.md)
+for the current release.
 
 ### Reading a score
 
