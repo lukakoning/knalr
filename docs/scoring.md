@@ -795,7 +795,7 @@ in the column selector `cols` stays in the surrounding function.
 
 | Where a formula appears | When it gets a separate score |
 | --- | --- |
-| purrr | In recognised mapper, predicate and fallback arguments, including `map()`, `map_if()`, `walk()`, `reduce()`, `keep()`, `discard()`, `safely()`, `possibly()` and `quietly()` |
+| purrr | In recognised mapper, predicate and fallback arguments, including `map()`, `map_if()`, `walk()`, `map_depth()`, `modify_depth()`, `none()`, `reduce()`, `reduce2()`, `accumulate2()`, `keep()`, `discard()`, `safely()`, `possibly()` and `quietly()` |
 | dplyr | In `.fns` of `across()`, `if_any()` and `if_all()`, including direct lists of formulas, or `.f` of `group_map()`, `group_modify()` and `group_walk()` |
 | ggplot2 | In the named `data` argument of `geom_*()`, `stat_*()` and `ggplot2::layer()`, or named `labels`, `breaks`, `minor_breaks` and `limits` of `scale_*()` |
 | Function conversion | In `rlang::as_function()` and `purrr::as_mapper()` |

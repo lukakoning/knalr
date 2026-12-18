@@ -51,12 +51,14 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
             | "map_dfc" | "walk" | "imap" | "imap_lgl" | "imap_int" | "imap_dbl" | "imap_chr"
             | "imap_vec" | "iwalk" | "modify" | "reduce" | "accumulate" | "detect",
         ) => Formula(&[".x", ".f"]),
+        ("" | "purrr", "map_depth" | "modify_depth") => Formula(&[".x", ".depth", ".f"]),
         ("" | "purrr", "map_if" | "modify_if") => Formula(&[".x", ".p", ".f"]),
         ("" | "purrr", "map_at" | "modify_at") => Formula(&[".x", ".at", ".f"]),
-        ("" | "purrr", "keep" | "discard" | "some" | "every") => Formula(&[".x", ".p"]),
+        ("" | "purrr", "keep" | "discard" | "some" | "every" | "none") => Formula(&[".x", ".p"]),
         (
             "" | "purrr",
-            "map2" | "map2_lgl" | "map2_int" | "map2_dbl" | "map2_chr" | "map2_vec" | "walk2",
+            "map2" | "map2_lgl" | "map2_int" | "map2_dbl" | "map2_chr" | "map2_vec" | "walk2"
+            | "reduce2" | "accumulate2",
         ) => Formula(&[".x", ".y", ".f"]),
         (
             "" | "purrr",

@@ -1079,3 +1079,23 @@ fn factory_returns_keep_the_function_limit() {
     let r = analyze("function(identity) identity(function(x) 1)").unwrap();
     assert_eq!(r[1].unit, knalr::UnitKind::Callback);
 }
+
+#[test]
+fn mapper_variants_keep_formula_and_lambda_owners_equal() {
+    for call in [
+        "map_depth(x,1,",
+        "modify_depth(x,.depth=1,.f=",
+        "none(x,",
+        "reduce2(x,y,",
+        "accumulate2(x,y,",
+    ] {
+        for body in ["~ if(.x) 1", "function(x) if(x) 1"] {
+            let r = analyze(&format!("function(x) if(ok) purrr::{call}{body})")).unwrap();
+            assert_eq!(r.len(), 2);
+            assert_eq!(
+                (r[0].score, r[1].score, r[1].unit),
+                (1, 1, knalr::UnitKind::Callback)
+            );
+        }
+    }
+}
