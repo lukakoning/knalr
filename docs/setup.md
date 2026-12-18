@@ -5,11 +5,6 @@ to read in a pull request. Run the CLI locally for faster feedback while you
 edit. The optional testthat check suits packages that already meet a fixed
 limit and want to keep it that way.
 
-The installers and example Action use CLI 0.6.0. This branch also describes
-0.7.0-dev features such as `--summary`, `--stdin-filename`, notebook
-coverage and stricter limits after a change of unit. Use a
-[local build](../README.md#installation) for those features.
-
 ## Project settings
 
 By default, all scores up to 15 pass. Set `max-complexity` in

@@ -24,17 +24,7 @@ from [Air](https://github.com/posit-dev/air), so it's fast too.
 
 ## Installation
 
-These installers and the [example GitHub Action](examples/knalr.yaml)
-use the published CLI **0.6.0**. The examples on this branch describe
-**0.7.0-dev**. To try the new scoring rules, notebook diagnostics,
-`--summary` and editor input, build from this checkout with Rust 1.94 or later.
-
-```sh
-cargo build --release --locked
-target/release/knalr check . --summary
-```
-
-For the released version, choose one of the following methods.
+Choose one of the following installation methods.
 
 ```r
 # R console
