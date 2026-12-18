@@ -35,8 +35,12 @@ pub(crate) fn units<'a>(path: &Path, text: &'a str) -> Result<Vec<Unit<'a>>, Ana
         }]);
     }
     let lines = Lines::new(source);
+    // A container tag such as <details> can hide a following executable
+    // fence inside a CommonMark HTML block. Neutralise just the markup in
+    // the Markdown view, preserving byte offsets and the original R text.
+    let markdown = container_view(source);
     let mut events =
-        Parser::new_ext(source, Options::ENABLE_YAML_STYLE_METADATA_BLOCKS).into_offset_iter();
+        Parser::new_ext(&markdown, Options::ENABLE_YAML_STYLE_METADATA_BLOCKS).into_offset_iter();
     let mut chunks = Vec::new();
     while let Some((event, span)) = events.next() {
         let Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) = event else {
@@ -62,7 +66,11 @@ pub(crate) fn units<'a>(path: &Path, text: &'a str) -> Result<Vec<Unit<'a>>, Ana
                         .chars()
                         .map(|c| if c == '\r' { c } else { ' ' }),
                 );
-                code.push_str(&text);
+                if markdown[part.clone()] != source[part.clone()] {
+                    code.push_str(&source[part.clone()]);
+                } else {
+                    code.push_str(&text);
+                }
                 cursor = part.end;
             }
         }
@@ -83,6 +91,39 @@ pub(crate) fn units<'a>(path: &Path, text: &'a str) -> Result<Vec<Unit<'a>>, Ana
         });
     }
     Ok(chunks)
+}
+
+fn container_view(source: &str) -> Cow<'_, str> {
+    let mut view = Cow::Borrowed(source);
+    let mut start = 0;
+    for line in source.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if let Some(tag) = trimmed.strip_prefix('<') {
+            let name = tag
+                .trim_start_matches('/')
+                .split([' ', '>', '\t'])
+                .next()
+                .unwrap_or("");
+            if [
+                "details",
+                "summary",
+                "div",
+                "section",
+                "article",
+                "aside",
+                "figure",
+                "figcaption",
+            ]
+            .iter()
+            .any(|candidate| name.eq_ignore_ascii_case(candidate))
+            {
+                let at = start + line.len() - trimmed.len();
+                view.to_mut().replace_range(at..at + 1, "x");
+            }
+        }
+        start += line.len();
+    }
+    view
 }
 
 // Require knitr/Quarto's braced engine. Plain highlighted examples and
@@ -111,6 +152,7 @@ fn chunk_name(options: &str, code: &str) -> Option<String> {
             label = part;
         }
     }
+    let mut margin = None;
     for line in code
         .lines()
         .map(str::trim)
@@ -119,7 +161,16 @@ fn chunk_name(options: &str, code: &str) -> Option<String> {
         let Some(option) = line.strip_prefix("#|") else {
             break;
         };
-        let Some((key, value)) = option.split_once(':') else {
+        if option.trim().is_empty() || option.trim_start().starts_with('#') {
+            continue;
+        }
+        // Only a top-level key is an option. Indented text can belong to
+        // a YAML block scalar, e.g. a caption containing "eval: false".
+        let indent = option.len() - option.trim_start().len();
+        if indent != *margin.get_or_insert(indent) {
+            continue;
+        }
+        let Some((key, value)) = option.split_once([':', '=']) else {
             continue;
         };
         match key.trim() {

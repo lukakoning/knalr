@@ -524,3 +524,21 @@ fn invalid_policy_is_an_input_error_even_with_an_explicit_limit() {
         );
     }
 }
+
+#[test]
+fn executable_fences_inside_html_and_caption_text_are_not_lost() {
+    let dir = tempfile::tempdir().unwrap();
+    let fence = "```";
+    for gap in ["", "\n"] {
+        let doc = format!(
+            "<details>\n<summary>Code</summary>\n{gap}{fence}{{r}}\nif (TRUE) 1\n{fence}\n</details>\n\n{fence}{{r}}\n#| fig-cap: |\n#|   eval: false\nif (TRUE) 1\n{fence}\n\n{fence}{{r}}\n#| eval = FALSE\nbroken(\n{fence}\n"
+        );
+        fs::write(dir.path().join("demo.Rmd"), doc).unwrap();
+        let out = run(dir.path(), &["--explain", "--format=json"], 0);
+        let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let regions = data["files"][0]["regions"].as_array().unwrap();
+        assert_eq!(regions.len(), 2);
+        assert_eq!(regions[0]["at"]["line"], 4 + gap.len());
+        assert_eq!(regions[1]["score"], 1);
+    }
+}

@@ -958,7 +958,9 @@ survey.qmd:9:1  <chunk display>
 The `display` chunk uses `estimate` but starts its own score on line 9.
 
 knalr reads braced R fences, including `{r estimate}`. It skips
-inline R and chunks marked `eval=FALSE` or `#| eval: false`.
+inline R and chunks marked `eval=FALSE` or `#| eval: false`. The literal `#| eval = FALSE` spelling also works.
+Only top-level chunk options disable analysis. Container markup such as
+`<details>` can immediately precede the fence.
 Hidden setup chunks still count. Invalid R in a checked chunk or
 a missing closing fence makes the check incomplete.
 
