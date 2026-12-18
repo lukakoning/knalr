@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "cli_version": "0.7.0-dev",
+  "scoring_version": 2,
+  "max_complexity": 1,
+  "above_limit": 1,
+  "files_scored": 1,
+  "chunks": {
+    "selected": 0,
+    "skipped": 0,
+    "uncertain": 0
+  },
+  "files": [
+    {
+      "path": "f.R",
+      "regions": [
+        {
+          "unit": "function",
+          "name": "f",
+          "at": {
+            "line": 1,
+            "column": 6
+          },
+          "enclosing": null,
+          "lines": 1,
+          "max_depth": 2,
+          "transformation_branches": 0,
+          "transformation_depth": 0,
+          "score": 3,
+          "contribution_count": 2,
+          "contributions": [
+            {
+              "at": {
+                "line": 1,
+                "column": 25
+              },
+              "kind": "if",
+              "points": 2,
+              "depth": 1,
+              "parent": "if",
+              "parent_at": {
+                "line": 1,
+                "column": 18
+              }
+            },
+            {
+              "at": {
+                "line": 1,
+                "column": 18
+              },
+              "kind": "if",
+              "points": 1,
+              "depth": 0,
+              "parent": null,
+              "parent_at": null
+            }
+          ],
+          "suggestion": "Consider an early return for the outer condition. Keep the same result for skipped inputs."
+        }
+      ]
+    }
+  ],
+  "errors": []
+}

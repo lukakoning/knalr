@@ -1,0 +1,115 @@
+{
+  "schema_version": 2,
+  "cli_version": "0.7.0-dev",
+  "scoring_version": 2,
+  "base": "14b5132f1b029f0fb722bddb2e54c0d5259cd4c6",
+  "head": "worktree",
+  "max_complexity": 1,
+  "files_changed": 1,
+  "base_chunks": {
+    "selected": 0,
+    "skipped": 0,
+    "uncertain": 0
+  },
+  "head_chunks": {
+    "selected": 0,
+    "skipped": 0,
+    "uncertain": 0
+  },
+  "regressions": 1,
+  "changes": [
+    {
+      "kind": "increased",
+      "before": {
+        "path": "f.R",
+        "unit": "function",
+        "name": "f",
+        "at": {
+          "line": 1,
+          "column": 6
+        },
+        "enclosing": null,
+        "lines": 1,
+        "max_depth": 1,
+        "transformation_branches": 0,
+        "transformation_depth": 0,
+        "score": 1,
+        "contribution_count": 1,
+        "contributions": [
+          {
+            "at": {
+              "line": 1,
+              "column": 18
+            },
+            "kind": "if",
+            "points": 1,
+            "depth": 0,
+            "parent": null,
+            "parent_at": null
+          }
+        ]
+      },
+      "after": {
+        "path": "f.R",
+        "unit": "function",
+        "name": "f",
+        "at": {
+          "line": 1,
+          "column": 6
+        },
+        "enclosing": null,
+        "lines": 1,
+        "max_depth": 2,
+        "transformation_branches": 0,
+        "transformation_depth": 0,
+        "score": 3,
+        "contribution_count": 2,
+        "contributions": [
+          {
+            "at": {
+              "line": 1,
+              "column": 25
+            },
+            "kind": "if",
+            "points": 2,
+            "depth": 1,
+            "parent": "if",
+            "parent_at": {
+              "line": 1,
+              "column": 18
+            }
+          },
+          {
+            "at": {
+              "line": 1,
+              "column": 18
+            },
+            "kind": "if",
+            "points": 1,
+            "depth": 0,
+            "parent": null,
+            "parent_at": null
+          }
+        ],
+        "suggestion": "Consider an early return for the outer condition. Keep the same result for skipped inputs."
+      },
+      "regression": true,
+      "newly_over_unit_limit": false,
+      "largest_new_contribution": {
+        "at": {
+          "line": 1,
+          "column": 25
+        },
+        "kind": "if",
+        "points": 2,
+        "depth": 1,
+        "parent": "if",
+        "parent_at": {
+          "line": 1,
+          "column": 18
+        }
+      }
+    }
+  ],
+  "errors": []
+}

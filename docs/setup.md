@@ -355,6 +355,9 @@ Run the relevant tests and check again. Report remaining findings and errors.
 ## JSON for coding agents
 
 Run `knalr check R --format json` or `knalr check --base HEAD --format json`.
+See the [JSON schema for development builds](report.schema.json) and
+sample reports for a [finding](reports/finding.json), [increase](reports/increase.json),
+[ambiguous match](reports/ambiguous.json) and [parser error](reports/error.json).
 In schema **2**, read `errors` first. Development builds report
 `cli_version` and `scoring_version` separately. Scoring version 2 starts
 with the 0.7 development series. A usage error in JSON mode returns

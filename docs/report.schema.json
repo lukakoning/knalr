@@ -1,0 +1,316 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "knalr check JSON reports, schema 2 (scoring version 2)",
+  "type": "object",
+  "required": ["schema_version", "cli_version", "scoring_version"],
+  "properties": {
+    "schema_version": {"const": 2},
+    "cli_version": {"type": "string"},
+    "scoring_version": {"const": 2}
+  },
+  "oneOf": [
+    {"$ref": "#/definitions/scan"},
+    {"$ref": "#/definitions/comparison"},
+    {"$ref": "#/definitions/usage"}
+  ],
+  "definitions": {
+    "scan": {
+      "type": "object",
+      "required": ["max_complexity", "files_scored", "above_limit", "chunks", "files", "errors"],
+      "properties": {
+        "max_complexity": {"type": "integer", "minimum": 0},
+        "files_scored": {"type": "integer", "minimum": 0},
+        "above_limit": {"type": "integer", "minimum": 0},
+        "chunks": {"$ref": "#/definitions/chunks"},
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "regions"],
+            "properties": {
+              "path": {"type": "string"},
+              "regions": {
+                "type": "array",
+                "items": {"$ref": "#/definitions/region"}
+              }
+            }
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "at", "message"],
+            "properties": {
+              "path": {"type": "string"},
+              "at": {
+                "anyOf": [
+                  {"$ref": "#/definitions/position"},
+                  {"type": "null"}
+                ]
+              },
+              "message": {"type": "string"}
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "script",
+              "chunk",
+              "function",
+              "callback",
+              "method",
+              "shiny",
+              "test"
+            ]
+          },
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "required": [
+        "max_complexity",
+        "base",
+        "head",
+        "base_chunks",
+        "head_chunks",
+        "files_changed",
+        "regressions",
+        "changes",
+        "errors"
+      ],
+      "properties": {
+        "max_complexity": {"type": "integer", "minimum": 0},
+        "base": {
+          "anyOf": [
+            {"type": "string"},
+            {"type": "null"}
+          ]
+        },
+        "head": {
+          "anyOf": [
+            {"type": "string"},
+            {"type": "null"}
+          ]
+        },
+        "base_chunks": {"$ref": "#/definitions/chunks"},
+        "head_chunks": {"$ref": "#/definitions/chunks"},
+        "files_changed": {"type": "integer", "minimum": 0},
+        "regressions": {"type": "integer", "minimum": 0},
+        "changes": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/change"}
+        },
+        "errors": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "limits": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "script",
+              "chunk",
+              "function",
+              "callback",
+              "method",
+              "shiny",
+              "test"
+            ]
+          },
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        },
+        "head_findings": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/located"}
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "required": ["errors"],
+      "properties": {
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "message"],
+            "properties": {
+              "kind": {"const": "usage"},
+              "message": {"type": "string"}
+            }
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "chunks": {
+      "type": "object",
+      "required": ["selected", "skipped", "uncertain"],
+      "properties": {
+        "selected": {"type": "integer", "minimum": 0},
+        "skipped": {"type": "integer", "minimum": 0},
+        "uncertain": {"type": "integer", "minimum": 0}
+      }
+    },
+    "position": {
+      "type": "object",
+      "required": ["line", "column"],
+      "properties": {
+        "line": {"type": "integer", "minimum": 1},
+        "column": {"type": "integer", "minimum": 1}
+      }
+    },
+    "located": {
+      "allOf": [
+        {"$ref": "#/definitions/region"},
+        {
+          "type": "object",
+          "required": ["path"],
+          "properties": {
+            "path": {"type": "string"}
+          }
+        }
+      ]
+    },
+    "change": {
+      "type": "object",
+      "required": ["kind", "before", "after", "regression", "newly_over_unit_limit", "largest_new_contribution"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "added",
+            "removed",
+            "increased",
+            "decreased",
+            "moved",
+            "modified",
+            "unchanged",
+            "ambiguous"
+          ]
+        },
+        "before": {
+          "anyOf": [
+            {"$ref": "#/definitions/located"},
+            {"type": "null"}
+          ]
+        },
+        "after": {
+          "anyOf": [
+            {"$ref": "#/definitions/located"},
+            {"type": "null"}
+          ]
+        },
+        "regression": {"type": "boolean"},
+        "newly_over_unit_limit": {"type": "boolean"},
+        "largest_new_contribution": {
+          "anyOf": [
+            {"$ref": "#/definitions/contribution"},
+            {"type": "null"}
+          ]
+        }
+      }
+    },
+    "region": {
+      "type": "object",
+      "required": [
+        "unit",
+        "name",
+        "at",
+        "enclosing",
+        "lines",
+        "max_depth",
+        "transformation_branches",
+        "transformation_depth",
+        "score",
+        "contribution_count",
+        "contributions"
+      ],
+      "properties": {
+        "unit": {
+          "enum": ["script", "chunk", "function", "callback", "method", "shiny", "test"]
+        },
+        "name": {"type": "string"},
+        "at": {"$ref": "#/definitions/position"},
+        "enclosing": {
+          "anyOf": [
+            {"$ref": "#/definitions/position"},
+            {"type": "null"}
+          ]
+        },
+        "lines": {"type": "integer", "minimum": 0},
+        "max_depth": {"type": "integer", "minimum": 0},
+        "transformation_branches": {"type": "integer", "minimum": 0},
+        "transformation_depth": {"type": "integer", "minimum": 0},
+        "score": {"type": "integer", "minimum": 0},
+        "contribution_count": {"type": "integer", "minimum": 0},
+        "contributions": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/contribution"}
+        },
+        "span_start": {"$ref": "#/definitions/position"},
+        "enclosing_name": {"type": "string"},
+        "callback": {"type": "string"},
+        "suggestion": {"type": "string"},
+        "children": {
+          "type": "object",
+          "required": ["count", "highest_at", "highest_score"],
+          "properties": {
+            "count": {"type": "integer", "minimum": 1},
+            "highest_at": {"$ref": "#/definitions/position"},
+            "highest_score": {"type": "integer", "minimum": 0}
+          }
+        },
+        "largest_nesting_group": {
+          "type": "object",
+          "required": ["kind", "at", "points"],
+          "properties": {
+            "kind": {"type": "string"},
+            "at": {"$ref": "#/definitions/position"},
+            "points": {"type": "integer", "minimum": 1}
+          }
+        },
+        "observations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "at"],
+            "properties": {
+              "kind": {"type": "string"},
+              "at": {"$ref": "#/definitions/position"},
+              "related_at": {"$ref": "#/definitions/position"},
+              "name": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "contribution": {
+      "type": "object",
+      "required": ["kind", "at", "points", "depth", "parent", "parent_at"],
+      "properties": {
+        "kind": {"type": "string"},
+        "at": {"$ref": "#/definitions/position"},
+        "points": {"type": "integer", "minimum": 1},
+        "depth": {"type": "integer", "minimum": 0},
+        "parent": {
+          "anyOf": [
+            {"type": "string"},
+            {"type": "null"}
+          ]
+        },
+        "parent_at": {
+          "anyOf": [
+            {"$ref": "#/definitions/position"},
+            {"type": "null"}
+          ]
+        },
+        "previous_points": {"type": "integer", "minimum": 1}
+      }
+    }
+  }
+}

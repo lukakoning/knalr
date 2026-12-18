@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "cli_version": "0.7.0-dev",
+  "scoring_version": 2,
+  "max_complexity": 1,
+  "above_limit": 0,
+  "files_scored": 0,
+  "chunks": {
+    "selected": 0,
+    "skipped": 0,
+    "uncertain": 0
+  },
+  "files": [],
+  "errors": [
+    {
+      "path": "f.R",
+      "at": {
+        "line": 2,
+        "column": 1
+      },
+      "message": "Expected an expression but instead found the end of the file."
+    }
+  ]
+}

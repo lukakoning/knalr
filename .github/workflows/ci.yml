@@ -18,6 +18,8 @@ jobs:
       - run: python3 .github/sync-release.py
       - run: rustup toolchain install 1.94.1 --profile minimal
       - run: cargo +1.94.1 test --locked
+      - run: python3 -m pip install 'jsonschema>=4,<5'
+      - run: python3 .github/test-reports.py target/debug/knalr
       - uses: r-lib/actions/setup-r@465b7d8e732ca3921382b1674c59bada9cbf3399
         with:
           use-public-rspm: true
