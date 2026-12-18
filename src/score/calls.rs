@@ -40,7 +40,19 @@ enum Handler {
 }
 
 pub(super) fn known(name: &str) -> bool {
-    matches!(name, "Recall" | "return" | "invisible" | "identity") || classify("", name).is_some()
+    matches!(
+        name,
+        "Recall"
+            | "return"
+            | "invisible"
+            | "identity"
+            | "reactiveVal"
+            | "req"
+            | "validate"
+            | "need"
+            | "on.exit"
+            | "rowwise"
+    ) || classify("", name).is_some()
 }
 
 fn classify(package: &str, name: &str) -> Option<Role> {
@@ -114,11 +126,50 @@ impl Walker<'_> {
         // Walking up from every verb to its function is quadratic in the
         // number of steps of a long pipe.
         use super::bindings::Origin;
-        let origin = if bare && (same_name || recall || role.is_some()) {
+        let origin = if bare && (same_name || recall || role.is_some() || ctx.scope.is_some()) {
             self.lookup(ctx, &name)
         } else {
             Origin::Unknown
         };
+        if let Origin::Reactive(binding) = origin {
+            let write = pipe.is_some() || call.arguments()?.items().iter().next().is_some();
+            let at = self
+                .lines
+                .position(token.text_trimmed_range().start().into());
+            self.observe(
+                ctx,
+                if write {
+                    "reactive write"
+                } else {
+                    "reactive read"
+                },
+                at,
+                Some(name.clone()),
+                Some(binding),
+            );
+        } else if origin == Origin::Unknown
+            && matches!(package.as_str(), "" | "shiny")
+            && name.starts_with("update")
+            && name.ends_with("Input")
+        {
+            let args = arguments(&call, pipe.clone())?;
+            if let Some(i) = parameter(&args, &["session", "inputId"], 1)
+                && let Some(Expr::AnyRValue(value)) = &args[i].value
+                && let Some(id) = value.as_r_string_value()
+            {
+                let name = id.syntax().text_trimmed().to_string();
+                let at = self
+                    .lines
+                    .position(token.text_trimmed_range().start().into());
+                self.observe(
+                    ctx,
+                    "input update",
+                    at,
+                    Some(name.trim_matches(['\'', '"']).into()),
+                    None,
+                );
+            }
+        }
         if origin == Origin::Function(ctx.region) || (recall && origin == Origin::Unknown) {
             self.add(ctx, token, "recursion", 1);
         } else if let Some(role) = role.filter(|_| origin == Origin::Unknown) {

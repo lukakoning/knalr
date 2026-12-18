@@ -1138,3 +1138,22 @@ fn covered_case_thresholds_are_advisory_and_local_to_the_table() {
         assert!(r[0].observations.is_empty());
     }
 }
+
+#[test]
+fn reactive_accesses_link_to_the_local_declaration_without_adding_points() {
+    let code = "server <- function(input,output,session) {
+      count <- shiny::reactiveVal(0)
+      observeEvent(input$go, count(1))
+      output$n <- renderText(count())
+      observe(updateTextInput(session,'go'))
+      function(count) count()
+    }";
+    let r = analyze(code).unwrap();
+    assert!(r.iter().all(|region| region.score == 0));
+    assert_eq!(r[0].observations[0].kind, "input read");
+    assert_eq!(r[1].observations[0].kind, "reactive write");
+    assert_eq!(r[2].observations[0].kind, "reactive read");
+    assert_eq!(r[2].observations[0].related_at.unwrap().line, 2);
+    assert_eq!(r[3].observations[0].name.as_deref(), Some("go"));
+    assert!(r[4].observations.is_empty());
+}

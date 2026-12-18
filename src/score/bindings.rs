@@ -8,6 +8,7 @@ use super::{Context, Expr, Node, Walker, calls};
 pub(super) enum Origin {
     Function(usize),
     Local,
+    Reactive(crate::Position),
     Parameter(usize),
     Unknown,
 }
@@ -74,15 +75,27 @@ impl Walker<'_> {
             };
             let label = id.syntax().text_trimmed().to_string();
             let name = label.trim_matches('`');
+            let value = calls::unparenthesized(value)?;
+            if let Expr::RCall(call) = &value
+                && let Some((pkg, f)) = calls::callee(&call.function()?)?
+                && f == "reactiveVal"
+                && (pkg == "shiny" || (pkg.is_empty() && self.lookup(ctx, &f) == Origin::Unknown))
+            {
+                let at = self
+                    .lines
+                    .position(id.syntax().text_trimmed_range().start().into());
+                self.bind(&mut ctx, name.to_owned(), Origin::Reactive(at));
+                continue;
+            }
             // Track only names that can change how a call is scored.
             if name != self.regions[ctx.region].name.trim_matches(['`', '\'', '"'])
                 && !calls::known(name)
+                && !matches!(self.lookup(ctx, name), Origin::Reactive(_))
             {
                 continue;
             }
             // R skips non-functions in function lookup. A plain assignment
             // of data is insufficient evidence of a replacement function.
-            let value = calls::unparenthesized(value)?;
             if matches!(value, Expr::AnyRValue(_)) {
                 continue;
             }

@@ -882,6 +882,13 @@ can stop execution. The call costs zero, as do `validate()` and
 `need()`. Decisions in their arguments still count. A low server
 score leaves the interactions among outputs for you to review.
 
+Development builds list direct `input$id` reads, literal IDs in
+`update*Input()` calls and reads or writes of directly assigned
+`reactiveVal()` objects in `--summary`. JSON observations link access sites
+back to the declaration with `related_at`. These are source references,
+not a runtime dependency graph. Aliases, dynamic IDs and conditional
+assignments can hide relationships. These observations add no points.
+
 <details>
 <summary>Recognised Shiny calls and widgets</summary>
 

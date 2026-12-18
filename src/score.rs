@@ -290,6 +290,15 @@ impl Walker<'_> {
                 };
                 self.transformations.mention(id.syntax(), bound);
             }
+            Some(Expr::RExtractExpression(extract)) if matches!(extract.left()?,Expr::RIdentifier(ref id) if id.syntax().text_trimmed()=="input") =>
+            {
+                let at = self
+                    .lines
+                    .position(node.text_trimmed_range().start().into());
+                let name = extract.right()?.syntax().text_trimmed().to_string();
+                self.observe(ctx, "input read", at, Some(name), None);
+                self.work.extend(node.children().map(|child| (child, ctx)));
+            }
             Some(Expr::RIfStatement(branch)) => self.branches(branch, ctx)?,
             Some(Expr::RWhileStatement(loop_)) => {
                 let at = self.add(ctx, loop_.while_token()?, "while", cost);
