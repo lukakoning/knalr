@@ -193,6 +193,8 @@ impl Walker<'_> {
                 let (name, unit) = binding(&node);
                 let unit = if incoming.callback_slot {
                     UnitKind::Callback
+                } else if unit == UnitKind::Callback && self.returned_value(&node, ctx) {
+                    UnitKind::Function
                 } else {
                     unit
                 };

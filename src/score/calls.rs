@@ -40,7 +40,7 @@ enum Handler {
 }
 
 pub(super) fn known(name: &str) -> bool {
-    name == "Recall" || classify("", name).is_some()
+    matches!(name, "Recall" | "return" | "invisible" | "identity") || classify("", name).is_some()
 }
 
 fn classify(package: &str, name: &str) -> Option<Role> {
@@ -73,6 +73,21 @@ fn classify(package: &str, name: &str) -> Option<Role> {
 }
 
 impl Walker<'_> {
+    pub(super) fn returned_value(&self, node: &super::Node, ctx: Context) -> bool {
+        let Some(arg) = super::binding_parent(node).and_then(RArgument::cast) else {
+            return false;
+        };
+        let Some(call) = arg.syntax().ancestors().find_map(RCall::cast) else {
+            return false;
+        };
+        let Some((pkg, name)) = call.function().ok().and_then(|v| callee(&v).ok().flatten()) else {
+            return false;
+        };
+        matches!(name.as_str(), "return" | "identity" | "invisible")
+            && (pkg == "base"
+                || (pkg.is_empty() && self.lookup(ctx, &name) == super::bindings::Origin::Unknown))
+    }
+
     pub(super) fn call(
         &mut self,
         call: RCall,

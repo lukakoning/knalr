@@ -748,7 +748,8 @@ such as the second argument of `purrr::map()`.
 
 The `callback` limit covers inline functions passed directly to a call,
 even in a named argument. A function defined elsewhere keeps its `function`
-limit. Functions stored in `list()` also use `function`, except for R6
+limit. Functions returned through unshadowed `return()`, `invisible()`
+and `identity()` also keep that limit. Functions stored in `list()` also use `function`, except for R6
 members and callback lists in `across()`, `if_any()` and `if_all()`.
 
 ```r

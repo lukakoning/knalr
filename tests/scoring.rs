@@ -1069,3 +1069,13 @@ fn evaluation_formals_match_unique_prefixes_and_capture_options_run_now() {
         [2]
     );
 }
+
+#[test]
+fn factory_returns_keep_the_function_limit() {
+    for call in ["return", "base::return", "invisible", "identity"] {
+        let r = analyze(&format!("function() {call}(function(x) if(x) 1)")).unwrap();
+        assert_eq!(r[1].unit, knalr::UnitKind::Function);
+    }
+    let r = analyze("function(identity) identity(function(x) 1)").unwrap();
+    assert_eq!(r[1].unit, knalr::UnitKind::Callback);
+}
