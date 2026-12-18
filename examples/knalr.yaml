@@ -14,8 +14,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: lukakoning/knalr@1a34eb1d8fa18a7dec03dc90421478776edbf48e # CLI 0.6.0
+      - uses: lukakoning/knalr@dc5180c61d3571177802450d20abba506c78dd53 # CLI 0.7.0
         with:
           # Limits come from knalr.toml and default to 15 for each unit.
-          # Set to 'true' to block new or increased scores above the limit.
+          # Set to 'true' to block complexity regressions.
           fail: 'false'
