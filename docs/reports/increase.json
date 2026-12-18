@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "cli_version": "0.7.0-dev",
+  "cli_version": "0.7.0",
   "scoring_version": 2,
   "base": "14b5132f1b029f0fb722bddb2e54c0d5259cd4c6",
   "head": "worktree",

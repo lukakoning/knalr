@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "cli_version": "0.7.0-dev",
+  "cli_version": "0.7.0",
   "scoring_version": 2,
   "max_complexity": 1,
   "above_limit": 1,

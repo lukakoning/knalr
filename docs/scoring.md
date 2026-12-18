@@ -12,9 +12,9 @@ a different unit type and exceeds its new limit also counts as a regression. The
 point for review. Even a score of zero can hide interactions among
 callbacks or rules that depend on the order of the rows in a table.
 
-This guide covers knalr 0.7.0-dev (scoring version 2). The examples omit
+This guide covers knalr 0.7.0 (scoring version 2). The examples omit
 the file summary. See the [0.6.0 guide](https://github.com/lukakoning/knalr/blob/v0.6.0/docs/scoring.md)
-for the current release.
+for the previous release.
 
 ### Reading a score
 
@@ -485,7 +485,7 @@ cases.R:1:11  status
 Each row now gives a result directly, so the score drops to zero.
 The first matching row still determines the result.
 
-In development builds, `--summary` groups observations by kind. Count
+`--summary` groups observations by kind. Count
 `case row`, `case is.na` and `case TRUE` together for the number of visible
 conditions. The last two identify direct `is.na()` calls and literal
 `TRUE`. A named fallback appears as `case default`. JSON links each site
@@ -889,7 +889,7 @@ can stop execution. The call costs zero, as do `validate()` and
 `need()`. Decisions in their arguments still count. A low server
 score leaves the interactions among outputs for you to review.
 
-Development builds list direct `input$id` reads, literal IDs in
+knalr lists direct `input$id` reads, literal IDs in
 `update*Input()` calls and reads or writes of directly assigned
 `reactiveVal()` objects in `--summary`. JSON observations link access sites
 back to the declaration with `related_at`. These are source references,
@@ -1002,7 +1002,7 @@ Neither `|>` nor `%>%` adds points or increases control flow depth.
 Decisions inside a step follow the same rules as in a direct call.
 knalr reports the shape of joins and binds separately from the score.
 
-Development builds also report grouping changes, joins, direct
+knalr also reports grouping changes, joins, direct
 `DT[, column := value]` updates, `on.exit()` cleanup, Shiny validation,
 explicit `return`, `next` and `break` sites, and inline versus referenced
 condition handlers as observations. Use

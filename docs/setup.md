@@ -281,7 +281,7 @@ score exceeded the limit and **2** means incomplete analysis or invalid
 usage. Errors take precedence.
 
 If an edit repairs invalid R in the base, the comparison still exits 2.
-In that case `changes` stays empty. Development builds show any over-limit
+In that case `changes` stays empty. knalr 0.7.0 shows any over-limit
 units from successfully parsed head files separately in `head_findings`.
 These are unverified against the base. Run a file check on the repaired
 tree for a complete inventory.
@@ -336,12 +336,12 @@ Run the relevant tests and check again. Report remaining findings and errors.
 ## JSON for coding agents
 
 Run `knalr check R --format json` or `knalr check --base HEAD --format json`.
-See the [JSON schema for development builds](report.schema.json) and
+See the [JSON schema for 0.7.0](report.schema.json) and
 sample reports for a [finding](reports/finding.json), [increase](reports/increase.json),
 [ambiguous match](reports/ambiguous.json) and [parser error](reports/error.json).
-In schema **2**, read `errors` first. Development builds report
+In schema **2**, read `errors` first. knalr 0.7.0 reports
 `cli_version` and `scoring_version` separately. Scoring version 2 starts
-with the 0.7 development series. A usage error in JSON mode returns
+with knalr 0.7.0. A usage error in JSON mode returns
 exit 2 with a short envelope and `errors[0].kind = "usage"`. File errors
 carry a path, position when available, and message. Comparison errors
 are strings. Check for empty stdout when invoking older versions or
