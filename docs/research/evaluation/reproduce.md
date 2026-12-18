@@ -1,5 +1,19 @@
 # Reproduce the 30-package comparison
 
+## Compare the development build with 0.6.0
+
+See the [scoring version 2 results](scoring-v2.md) for the observed changes.
+Use the same [locked sources](packages.csv) and a full Git checkout.
+The script also scans a local `target/eval/notebooks` folder if present.
+It writes `audit-*.json` to the cache and leaves the historical reports intact.
+Supply `--repo PATH --revision SHA` to replay the first-parent history of
+another local repository. Use a fresh cache or one dedicated to this corpus.
+
+```sh
+cargo build --locked --release
+python -B docs/research/evaluation/audit.py target/eval /path/to/knalr-0.6.0 target/release/knalr
+```
+
 ## Package sources and the original results
 
 Run these commands from the current knalr repository root. The original
