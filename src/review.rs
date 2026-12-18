@@ -26,7 +26,7 @@ struct Review {
 
 pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
     let mut report = review(git::read(request, &options.paths), options.max_complexity);
-    if !options.explain {
+    if !options.explain && !options.summary {
         report
             .changes
             .retain(|c| c.regression || c.kind == Kind::Ambiguous);
@@ -42,6 +42,11 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
                 change.regression,
                 change.largest_new_contribution.as_ref(),
             );
+        }
+        if options.summary {
+            for item in change.before.iter_mut().chain(&mut change.after) {
+                item.region.contributions.clear();
+            }
         }
     }
     let status = if !report.errors.is_empty() {
@@ -140,6 +145,16 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
                 .as_ref()
                 .map_or("-".into(), |r| r.region.score.to_string());
             output::header(&mut out, &item.path, &item.region, &report.thresholds)?;
+            if options.summary {
+                write!(out, "  [{:?}]", change.kind)?;
+                output::summary(
+                    &mut out,
+                    &item.region,
+                    &format!("{old} -> {new}"),
+                    report.thresholds.effective(item.region.unit),
+                )?;
+                continue;
+            }
             writeln!(out, "  [{:?}]", change.kind)?;
             output::details(
                 &mut out,

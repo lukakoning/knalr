@@ -245,6 +245,12 @@ tests for your actual R results.
 | `knalr check --staged` | The Git index compared with HEAD, ignoring later unstaged edits |
 | `knalr check --base origin/main --head HEAD` | Committed changes since the two branches diverged |
 
+Use `--summary` for one line per unit including score, effective limit,
+depth, lines and a summary of direct children. JSON includes `children`
+when present. Summary mode keeps scores and contribution counts but
+empties the contribution arrays. Git summaries include unchanged units
+in changed files. Children never add to the parent score.
+
 Combine a command with `--explain` to see every score, `--max-complexity 10`
 to change the limit, `--fail` to enforce it, or `--format json` for an editor,
 agent or CI job. Both formats show findings and a summary by default.

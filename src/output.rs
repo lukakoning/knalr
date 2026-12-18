@@ -123,6 +123,30 @@ pub(super) fn header(
     Ok(())
 }
 
+pub(super) fn summary(
+    out: &mut impl Write,
+    region: &Region,
+    score: &str,
+    limit: usize,
+) -> io::Result<()> {
+    write!(
+        out,
+        "  score {score}/{limit}  depth {}  lines {}",
+        region.max_depth, region.lines
+    )?;
+    if let Some(children) = &region.children {
+        write!(
+            out,
+            "  children {}  highest {} at {}:{}",
+            children.count,
+            children.highest_score,
+            children.highest_at.line,
+            children.highest_at.column
+        )?;
+    }
+    writeln!(out)
+}
+
 pub(super) fn details(
     out: &mut impl Write,
     region: &Region,

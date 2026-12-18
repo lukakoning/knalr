@@ -85,6 +85,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
             transformation_branches: 0,
             transformation_depth: 0,
             score: 0,
+            children: None,
             largest_nesting_group: None,
             contribution_count: 0,
             contributions: Vec::new(),
@@ -115,6 +116,29 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
         region.contribution_count = region.contributions.len();
         region.score = region.contributions.iter().map(|point| point.points).sum();
     }
+    let mut parents = std::collections::BTreeMap::new();
+    for index in 0..walker.regions.len() {
+        let (previous, rest) = walker.regions.split_at_mut(index);
+        let child = &rest[0];
+        if let Some(parent) = child.enclosing.and_then(|at| parents.get(&at).copied()) {
+            let outer: &mut Region = &mut previous[parent];
+            let summary = outer.children.get_or_insert(crate::ChildSummary {
+                count: 0,
+                highest_score: child.score,
+                highest_at: child.at,
+            });
+            summary.count += 1;
+            if child.score > summary.highest_score
+                || (child.score == summary.highest_score && child.at < summary.highest_at)
+            {
+                summary.highest_score = child.score;
+                summary.highest_at = child.at;
+            }
+        }
+        if !child.is_script() {
+            parents.insert(child.at, index);
+        }
+    }
     Ok(walker.regions)
 }
 
@@ -144,6 +168,7 @@ impl Walker<'_> {
             transformation_branches: 0,
             transformation_depth: 0,
             score: 0,
+            children: None,
             largest_nesting_group: None,
             contribution_count: 0,
             contributions: Vec::new(),

@@ -66,11 +66,20 @@ pub struct NestingGroup {
 }
 
 #[derive(Debug, Serialize)]
+pub struct ChildSummary {
+    pub count: usize,
+    pub highest_score: usize,
+    pub highest_at: Position,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Region {
     pub unit: UnitKind,
     pub name: String,
     pub at: Position,
     pub enclosing: Option<Position>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub children: Option<ChildSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enclosing_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

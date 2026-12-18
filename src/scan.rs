@@ -186,14 +186,17 @@ pub fn check(options: &crate::Options) -> Report {
                 files_scored += 1;
                 regions.retain_mut(|region| {
                     let finding = region.score > thresholds.effective(region.unit);
-                    if !finding && !explain {
+                    if !finding && !explain && !options.summary {
                         return false;
                     }
                     above_limit += usize::from(finding);
                     output::prepare(region, explain, finding, None);
+                    if options.summary {
+                        region.contributions.clear();
+                    }
                     true
                 });
-                if !regions.is_empty() || explain {
+                if !regions.is_empty() || explain || options.summary {
                     files.push(FileScore { path, regions });
                 }
             }

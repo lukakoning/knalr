@@ -42,6 +42,10 @@ struct Options {
     #[arg(long)]
     explain: bool,
 
+    /// List all scores compactly, omitting contribution details
+    #[arg(long, conflicts_with = "explain")]
+    summary: bool,
+
     /// Exit with status 1 for over-limit scores
     #[arg(long)]
     fail: bool,
@@ -117,6 +121,10 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
                 for region in &file.regions {
                     let limit = report.thresholds.effective(region.unit);
                     output::header(&mut out, &file.path, region, &report.thresholds)?;
+                    if options.summary {
+                        output::summary(&mut out, region, &region.score.to_string(), limit)?;
+                        continue;
+                    }
                     writeln!(out)?;
                     output::details(
                         &mut out,

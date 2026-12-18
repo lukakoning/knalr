@@ -635,3 +635,30 @@ fn stdin_uses_virtual_document_coordinates_and_nearest_policy() {
     run(dir.path(), &["--stdin-filename", "bad.txt"], 2);
     run(dir.path(), &["--stdin-filename", "x.R", "--staged"], 2);
 }
+
+#[test]
+fn summary_shows_children_without_multiplying_parent_scores() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("f.R"),
+        "server <- function(){\n observe(if(a) if(b) 1)\n reactive(if(a) 1)\n}",
+    )
+    .unwrap();
+    let out = run(dir.path(), &["--summary"], 0);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("score 0/15  depth 0  lines 4  children 2  highest 3 at 2:2"),
+        "{text}"
+    );
+    let out = run(
+        dir.path(),
+        &["--summary", "--format=json", "--max-complexity=1", "--fail"],
+        1,
+    );
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["above_limit"], 1);
+    assert_eq!(
+        data["files"][0]["regions"][1]["contributions"],
+        serde_json::json!([])
+    );
+}
