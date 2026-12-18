@@ -108,7 +108,7 @@ impl Walker<'_> {
             return Ok(());
         };
         let bare = package.is_empty();
-        let same_name = self.regions[ctx.region].name.trim_matches('`') == name;
+        let same_name = self.regions[ctx.region].name.trim_matches(['`', '\'', '"']) == name;
         let role = classify(&package, &name);
         let recall = ctx.explicit_function && name == "Recall" && (bare || package == "base");
         // Walking up from every verb to its function is quadratic in the

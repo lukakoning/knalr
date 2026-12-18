@@ -207,7 +207,10 @@ impl Walker<'_> {
                     child.scope = None;
                 }
                 if binding_parent(&node).is_some_and(|p| RBinaryExpression::can_cast(p.kind())) {
-                    let name = self.regions[child.region].name.trim_matches('`').to_owned();
+                    let name = self.regions[child.region]
+                        .name
+                        .trim_matches(['`', '\'', '"'])
+                        .to_owned();
                     let origin = bindings::Origin::Function(child.region);
                     self.bind(&mut child, name, origin);
                 }

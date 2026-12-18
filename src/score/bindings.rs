@@ -42,12 +42,25 @@ impl Walker<'_> {
     }
 
     pub(super) fn statements(&mut self, list: Node, mut ctx: Context) -> SyntaxResult<()> {
-        for node in list.children() {
-            self.work.push((node.clone(), ctx));
-            let Some(statement) = RExpressionStatement::cast(node) else {
+        // A standalone brace group runs in this same R environment.
+        // Flatten only unconditional statements, never branch bodies.
+        let mut pending = vec![list.children()];
+        while let Some(iter) = pending.last_mut() {
+            let Some(node) = iter.next() else {
+                pending.pop();
                 continue;
             };
-            let Expr::RBinaryExpression(binary) = statement.expression()? else {
+            let Some(statement) = RExpressionStatement::cast(node.clone()) else {
+                self.work.push((node, ctx));
+                continue;
+            };
+            let expression = calls::unparenthesized(statement.expression()?)?;
+            if let Expr::RBracedStatements(group) = expression {
+                pending.push(group.statements().syntax().children());
+                continue;
+            }
+            self.work.push((node, ctx));
+            let Expr::RBinaryExpression(binary) = expression else {
                 continue;
             };
             let (target, value) = match binary.operator()?.text_trimmed() {
@@ -61,7 +74,9 @@ impl Walker<'_> {
             let label = id.syntax().text_trimmed().to_string();
             let name = label.trim_matches('`');
             // Track only names that can change how a call is scored.
-            if name != self.regions[ctx.region].name.trim_matches('`') && !calls::known(name) {
+            if name != self.regions[ctx.region].name.trim_matches(['`', '\'', '"'])
+                && !calls::known(name)
+            {
                 continue;
             }
             // R skips non-functions in function lookup. A plain assignment

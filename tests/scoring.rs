@@ -1099,3 +1099,18 @@ fn mapper_variants_keep_formula_and_lambda_owners_equal() {
         }
     }
 }
+
+#[test]
+fn unconditional_groups_share_bindings_and_quoted_names_can_recurse() {
+    assert_eq!(
+        scores("function(x) { { {quote <- identity} }; quote(if(x) 1 else 2) }"),
+        [2]
+    );
+    assert_eq!(
+        scores("function(x) {if(x) {quote <- identity}; quote(if(x) 1 else 2)}"),
+        [1]
+    );
+    let r = analyze("'j' <- function(x) if(x>0) j(x-1)").unwrap();
+    assert_eq!(r[0].name, "'j'");
+    assert_eq!(r[0].score, 2);
+}
