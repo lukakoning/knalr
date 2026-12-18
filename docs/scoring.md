@@ -159,6 +159,17 @@ guards.R:1:13  safe_log
 Moving the second `if` out of the first one's body saves one point.
 Removing the braces alone would leave the score at 3.
 
+Two consecutive checks can still depend on each other. In
+`if (missing) x <- 0` followed by `if (x > 0) use(x)`, both checks
+cost 1. The second test reads a value the first may change.
+`--explain` links the two locations. JSON records a `dependent test`
+observation at the second `if` with `related_at` pointing to the first.
+
+The check looks for direct assignments to a name or simple `object$field`
+in either branch. It skips branches with a direct exit such as `return()`
+or `next`. It doesn't follow intervening statements or aliases. This is
+a reading aid and adds no points.
+
 ### `else if` and `else`
 
 An `else if` continues a list of alternatives. You can scan the

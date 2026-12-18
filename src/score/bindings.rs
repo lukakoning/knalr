@@ -1,8 +1,38 @@
 //! Follow direct function bindings in source order without executing R.
-use air_r_syntax::RExpressionStatement;
+use air_r_syntax::{
+    RArgumentNameClause, RBinaryExpression, RExpressionStatement, RExtractExpression,
+    RNamespaceExpression,
+};
 use biome_rowan::{AstNode, SyntaxResult};
 
 use super::{Context, Expr, Node, Walker, calls};
+
+// In left_join(x, y = y), only the value refers to the local binding.
+// Field names and namespace-qualified names are also independent of it.
+pub(super) fn local_name(node: &Node) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if RArgumentNameClause::can_cast(parent.kind()) || RNamespaceExpression::can_cast(parent.kind())
+    {
+        return false;
+    }
+    if let Some(extract) = RExtractExpression::cast(parent) {
+        return extract.left().is_ok_and(|lhs| lhs.syntax() == node);
+    }
+    true
+}
+
+pub(super) fn assigned(node: &Node) -> SyntaxResult<bool> {
+    let Some(parent) = node.parent().and_then(RBinaryExpression::cast) else {
+        return Ok(false);
+    };
+    Ok(match parent.operator()?.text_trimmed() {
+        "<-" | "=" | "<<-" => parent.left()?.syntax() == node,
+        "->" | "->>" => parent.right()?.syntax() == node,
+        _ => false,
+    })
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Origin {

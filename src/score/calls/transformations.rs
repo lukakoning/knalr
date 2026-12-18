@@ -2,13 +2,11 @@
 //! calls the normal walker visits can participate, including in callbacks.
 use std::collections::{BTreeMap, HashMap};
 
-use air_r_syntax::{
-    RArgumentNameClause, RCall, RExpressionStatement, RExtractExpression, RIdentifier,
-    RNamespaceExpression, RSyntaxNode as Node,
-};
+use air_r_syntax::{RCall, RExpressionStatement, RIdentifier, RSyntaxNode as Node};
 use biome_rowan::AstNode;
 
 use super::{Argument, Expr, parameter};
+use crate::score::bindings::local_name;
 use crate::{Lines, Observation, Position, Region};
 
 pub(super) enum Transform {
@@ -74,22 +72,6 @@ fn input(expr: &Expr) -> Option<usize> {
         }
         _ => None,
     }
-}
-
-// In left_join(x, y = y), only the value refers to the local binding.
-// Field names and namespace-qualified names are also independent of it.
-fn local_name(node: &Node) -> bool {
-    let Some(parent) = node.parent() else {
-        return false;
-    };
-    if RArgumentNameClause::can_cast(parent.kind()) || RNamespaceExpression::can_cast(parent.kind())
-    {
-        return false;
-    }
-    if let Some(extract) = RExtractExpression::cast(parent) {
-        return extract.left().is_ok_and(|lhs| lhs.syntax() == node);
-    }
-    true
 }
 
 fn assignment(stmt: RExpressionStatement) -> Option<(String, usize)> {

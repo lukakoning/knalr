@@ -28,6 +28,29 @@ fn advisory_enforcement_and_equality() {
 }
 
 #[test]
+fn expanded_reviews_point_back_to_the_decision_that_can_change_a_test() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("x.qmd"),
+        "```{r}\nif (a) x <- 1\nif (x) f()\n```",
+    )
+    .unwrap();
+    let text = String::from_utf8(
+        run(
+            dir.path(),
+            &["--explain", "--max-complexity=2", "--fail"],
+            0,
+        )
+        .stdout,
+    )
+    .unwrap();
+    assert!(
+        text.contains("The if at 3:1 tests x, which the if at 2:1 may change."),
+        "{text}"
+    );
+}
+
+#[test]
 fn expanded_modes_agree_on_observation_only_chunks_and_show_join_depth() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(

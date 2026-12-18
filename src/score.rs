@@ -1,5 +1,6 @@
 mod bindings;
 mod calls;
+mod dependencies;
 mod nesting;
 pub(crate) use calls::{block_body, event_input, site_inputs};
 
@@ -28,6 +29,8 @@ struct Context {
     parent_at: Option<Position>,
     // Group index and whether the operators are vectorized.
     logic: Option<(usize, bool)>,
+    // Index into the possible writes visible to this if condition.
+    test: Option<usize>,
 }
 
 impl Context {
@@ -63,6 +66,7 @@ struct Walker<'a> {
     bindings: Vec<bindings::Local>,
     // Air's binary tree follows R precedence. Runs follow source order.
     logical_groups: Vec<(Context, Vec<LogicalOp>)>,
+    tests: Vec<dependencies::Test>,
     nesting: Vec<nesting::Level>,
     transformations: calls::Transformations,
     // Calls already evaluated while building an immediately evaluated bquote.
@@ -95,6 +99,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
             suggestion: None,
         }],
         logical_groups: Vec::new(),
+        tests: Vec::new(),
         nesting: Vec::new(),
         transformations: calls::Transformations::new(lines.source),
         unquoted: Default::default(),
@@ -249,7 +254,13 @@ impl Walker<'_> {
         // Parentheses connect runs within one operator family.
         let ctx = incoming.child();
         let cost = 1 + ctx.depth;
-        match Expr::cast(node.clone()) {
+        let expr = Expr::cast(node.clone());
+        if let Some(test) = ctx.test
+            && let Some(expr) = &expr
+        {
+            self.test_read(ctx, test, expr)?;
+        }
+        match expr {
             Some(Expr::RFunctionDefinition(function)) => {
                 let (name, unit) = binding(&node);
                 let unit = if incoming.callback_slot {
@@ -428,7 +439,11 @@ impl Walker<'_> {
         let mut points = ctx.depth + 1;
         loop {
             let at = self.add(ctx, branch.if_token()?, kind, points);
-            self.push(branch.condition()?, ctx);
+            let mut test = ctx;
+            if kind == "if" {
+                test.test = self.previous_writes(&branch, at)?.or(ctx.test);
+            }
+            self.push(branch.condition()?, test);
             self.push(branch.consequence()?, ctx.nested(kind, at));
             let Some(clause) = branch.else_clause() else {
                 break;

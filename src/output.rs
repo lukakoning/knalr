@@ -289,6 +289,19 @@ pub(super) fn details(
         }
         writeln!(out)?;
     }
+    if explain {
+        for item in &region.observations {
+            if item.kind == "dependent test"
+                && let (Some(name), Some(previous)) = (&item.name, item.related_at)
+            {
+                writeln!(
+                    out,
+                    "  The if at {}:{} tests {name}, which the if at {}:{} may change.",
+                    item.at.line, item.at.column, previous.line, previous.column
+                )?;
+            }
+        }
+    }
     let omitted = region.contribution_count - region.contributions.len();
     if omitted > 0 {
         let remaining = region.score - region.contributions.iter().map(|p| p.points).sum::<usize>();
