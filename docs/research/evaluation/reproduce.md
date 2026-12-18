@@ -1,8 +1,8 @@
 # Reproduce the 30-package comparison
 
-## Compare the development build with 0.6.0
+## Compare the development build with 0.7.0
 
-See the [scoring version 2 results](scoring-v2.md) for the observed changes.
+See the [scoring version 3 results](scoring-v3.md) for the observed changes.
 Use the same [locked sources](packages.csv) and a full Git checkout.
 The script also scans a local `target/eval/notebooks` folder if present.
 It writes `audit-*.json` to the cache and leaves the historical reports intact.
@@ -11,8 +11,17 @@ another local repository. Use a fresh cache or one dedicated to this corpus.
 
 ```sh
 cargo build --locked --release
-python -B docs/research/evaluation/audit.py target/eval /path/to/knalr-0.6.0 target/release/knalr
+python -B docs/research/evaluation/audit.py target/eval /path/to/knalr-0.7.0 target/release/knalr
 ```
+
+For scoring version 3 the audit also checks the units and scores in
+`--summary` against `--explain`, the short report's selection of findings
+and the location of each tip among the highlighted contributions.
+
+## Compare the development build with 0.6.0
+
+For the [scoring version 2 results](scoring-v2.md), use 0.6.0 as the
+first binary and the release build from `e0ba7ab` as the second.
 
 ## Package sources and the original results
 

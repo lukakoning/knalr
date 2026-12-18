@@ -10,8 +10,8 @@ from compare_v4 import extract_tests
 from corpus import extract
 
 
-def report(exe, directory, *args):
-    raw = subprocess.check_output([exe, "check", "--format=json", "--explain",
+def report(exe, directory, *args, mode="--explain"):
+    raw = subprocess.check_output([exe, "check", "--format=json", *([mode] if mode else []),
                                    "--max-complexity=15", *args], cwd=directory)
     result = json.loads(raw)
     if result["errors"]:
@@ -19,22 +19,40 @@ def report(exe, directory, *args):
     return result
 
 
-def index(data):
+def index(data, *, expanded=True):
     result = {}
     for file in data["files"]:
         for r in file["regions"]:
             key = (Path(file["path"]).as_posix(), r["at"]["line"], r["at"]["column"],
                    r["unit"] in ("script", "chunk"))
-            if key in result or r["score"] != sum(p["points"] for p in r["contributions"]):
+            if key in result or (expanded and r["score"] != sum(p["points"] for p in r["contributions"])):
                 raise ValueError(key)
             result[key] = r
     return result
+
+
+def check_views(binary, path, now):
+    summary = index(report(binary, path, ".", mode="--summary"), expanded=False)
+    if now.keys() != summary.keys() or any(
+        now[k][field] != summary[k][field] for k in now for field in ("unit", "score")
+    ):
+        raise ValueError(f"{path}: summary and explanation inventories differ")
+    short = index(report(binary, path, ".", mode=None), expanded=False)
+    if short.keys() != {k for k, r in now.items() if r["score"] > 15}:
+        raise ValueError(f"{path}: short report and full findings differ")
+    for k, r in short.items():
+        if r.get("suggestion") and r.get("suggestion_at") not in [p["at"] for p in r["contributions"]]:
+            raise ValueError(f"{k}: suggestion has no matching highlight")
+    print(path.name, "matching inventories and findings, tips with highlights",
+          sum(bool(r.get("suggestion")) for r in short.values()))
 
 
 def compare(binaries, path, save):
     before, after = [report(exe, path, ".") for exe in binaries]
     save.write_bytes(json.dumps(after).encode())
     prev, now = index(before), index(after)
+    if after.get("scoring_version", 0) >= 3:
+        check_views(binaries[1], path, now)
     common = prev.keys() & now.keys()
     flagged = [{key for key, r in items.items() if r["score"] > 15} for items in (prev, now)]
     owners = Counter((prev[k]["unit"], now[k]["unit"]) for k in common

@@ -9,6 +9,8 @@ The [implementation plan](../plan.md) records the current decisions.
 
 | Material | How to use it |
 | --- | --- |
+| [Scoring version 3](evaluation/scoring-v3.md) | Compare the development build with 0.7.0 on package code, tests, notebooks and Git history. |
+| [Reader study](evaluation/study.md) | Prepare prediction tasks and compare accuracy and time with and without source references. |
 | [R feasibility report](report.html) | Open locally in a browser to explore 7,531 definitions by package, threshold and type of contribution. |
 | [Agent and cross-language research](research.html) | Open locally to filter the tool and paper catalogs and read the experiments. |
 | [49 tools and integrations](tools.csv) | Compare sources, what was tried, documented or inspected, and the idea worth borrowing. |

@@ -18,6 +18,11 @@ and highlights the highest-scoring child of each unit. Length and depth
 provide context. Only cognitive complexity has a limit. See the [setup guide](setup.md), [scoring rules](scoring.md)
 and [research notes](research/README.md).
 
+The development build uses [scoring version 3](research/evaluation/scoring-v3.md).
+It separates additional formula callbacks, handles partially quoted code
+and recognises more vector choices. Links between adjacent checks, Shiny
+state accesses and table operations remain advisory.
+
 The original pilot explored wrapper detection. It produced one candidate
 in two packages and needed a separate analysis of bindings and exports.
 We removed that check to keep the tool focused on cognitive complexity.

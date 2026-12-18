@@ -336,7 +336,7 @@ Run the relevant tests and check again. Report remaining findings and errors.
 ## JSON for coding agents
 
 Run `knalr check R --format json` or `knalr check --base HEAD --format json`.
-See the [JSON schema for 0.7.0](report.schema.json) and
+See the [JSON schema](report.schema.json) and development
 sample reports for a [finding](reports/finding.json), [increase](reports/increase.json),
 [ambiguous match](reports/ambiguous.json) and [parser error](reports/error.json).
 In schema **2**, read `errors` first. knalr 0.7.0 reports
@@ -363,7 +363,9 @@ source order, including unchanged functions in changed files.
   `limits` table and fall back to `max_complexity` if absent.
 - A region has `name`, `at` (one-based line and column), `score`, `lines`,
   `max_depth` and `contribution_count`. A finding may include a `suggestion`
-  when the source supports a specific change. `parent_at` locates the
+  when the source supports a specific change. In scoring version 3,
+  `suggestion_at` identifies the highlighted contribution it concerns.
+  `parent_at` locates the
   enclosing decision. For piped blocks `at` locates the registration and
   optional `span_start` gives the earlier start used by `lines`.
   `callback` and `enclosing_name` help identify callbacks.
@@ -380,6 +382,10 @@ source order, including unchanged functions in changed files.
   scripts and chunks with observations, including in Git comparisons.
   Only cognitive complexity affects the limit. Git matches scored units
   first, so an advisory chunk cannot hide a regression in another chunk.
+- In expanded reports, `observations[].related_at` can link a test to an
+  earlier assignment branch, a join to its second input or a reactive read
+  to its declaration. In scoring version 3, `shared_state` lists the units
+  that write and read a Shiny value with multiple writers.
 
 The terminal shows up to 100 characters of a source line. JSON omits these
 excerpts. As with other diagnostics, paths, function names and parser
