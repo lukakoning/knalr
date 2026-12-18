@@ -485,7 +485,13 @@ cases.R:1:11  status
 Each row now gives a result directly, so the score drops to zero.
 The first matching row still determines the result.
 
-In development builds, `--summary` notes a covered threshold when an earlier
+In development builds, `--summary` groups observations by kind. Count
+`case row`, `case is.na` and `case TRUE` together for the number of visible
+conditions. The last two identify direct `is.na()` calls and literal
+`TRUE`. A named fallback appears as `case default`. JSON links each site
+to its table with `related_at`. Generated or spliced rows may be invisible.
+
+The report notes a covered threshold when an earlier
 simple numeric inequality on the same variable covers a later one, such as
 `x > 10` before `x > 20`. This assumes ordinary numeric comparisons. It adds
 no points and cannot infer overlap in arbitrary expressions.

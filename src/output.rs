@@ -155,7 +155,22 @@ pub(super) fn summary(
             children.highest_at.column
         )?;
     }
+    // Bound the text inventory even for servers with many readers or
+    // case tables with hundreds of rows. Keep individual sites in JSON.
+    let mut groups = std::collections::BTreeMap::new();
     for item in &region.observations {
+        let (_, count) = groups.entry(item.kind).or_insert((item, 0usize));
+        *count += 1;
+    }
+    for (item, count) in groups.into_values() {
+        if count > 1 {
+            write!(
+                out,
+                "  {} x{} (first at {})",
+                item.kind, count, item.at.line
+            )?;
+            continue;
+        }
         write!(out, "  {} at {}", item.kind, item.at.line)?;
         if let Some(name) = &item.name {
             write!(out, " {name}")?;

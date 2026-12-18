@@ -1134,8 +1134,12 @@ fn covered_case_thresholds_are_advisory_and_local_to_the_table() {
             .unwrap()
             .unwrap();
         assert_eq!(r[0].score, 0);
-        assert_eq!(r[0].observations[0].kind, "covered threshold");
-        assert!(r[0].observations[0].related_at.unwrap() < r[0].observations[0].at);
+        let overlap = r[0]
+            .observations
+            .iter()
+            .find(|o| o.kind == "covered threshold")
+            .unwrap();
+        assert!(overlap.related_at.unwrap() < overlap.at);
     }
     for call in [
         "case_when(x>20 ~ 1,x>10 ~ 2)",
@@ -1143,7 +1147,24 @@ fn covered_case_thresholds_are_advisory_and_local_to_the_table() {
         "case_when(x>1 ~ 1,y>2 ~ 2)",
     ] {
         let r = analyze(&format!("function(x) {call}")).unwrap();
-        assert!(r[0].observations.is_empty());
+        assert!(r[0].observations.iter().all(|o| o.kind == "case row"));
+    }
+}
+
+#[test]
+fn case_observations_distinguish_missing_inputs_and_fallbacks() {
+    for call in [
+        "case_when(x==0 ~ 1, is.na(x) ~ 2, TRUE ~ 3, .default=4)",
+        "fcase(x==0,1,base::is.na(x),2,TRUE,3,default=4)",
+    ] {
+        let r = analyze(&format!("function(x) {call}")).unwrap();
+        assert_eq!(r[0].score, 0);
+        let rows = &r[0].observations;
+        assert_eq!(
+            rows.iter().map(|o| o.kind).collect::<Vec<_>>(),
+            ["case row", "case is.na", "case TRUE", "case default"]
+        );
+        assert!(rows.iter().all(|o| o.related_at.unwrap().column == 13));
     }
 }
 

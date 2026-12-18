@@ -51,15 +51,18 @@ impl Walker<'_> {
                     }
                 };
                 if !is_result {
-                    self.check_bound(&mut bounds, &value, ctx);
+                    self.case_row(&mut bounds, &value, ctx, at)?;
+                } else if arg.name.as_deref() == Some("default") {
+                    self.case_fallback(ctx, &value, at);
                 }
                 self.push(value, if is_result { result } else { ctx });
             } else if arg.name.as_deref() == Some(".default") {
+                self.case_fallback(ctx, &value, at);
                 self.push(value, result);
             } else if let Expr::RBinaryExpression(row) = super::unparenthesized(value.clone())?
                 && row.operator()?.text_trimmed() == "~"
             {
-                self.check_bound(&mut bounds, &row.left()?, ctx);
+                self.case_row(&mut bounds, &row.left()?, ctx, at)?;
                 self.push(row.left()?, ctx);
                 self.push(row.right()?, result);
             } else {
@@ -76,6 +79,40 @@ impl Walker<'_> {
 struct Bounds(std::collections::BTreeMap<(String, bool), (f64, bool, crate::Position)>);
 
 impl Walker<'_> {
+    fn case_fallback(&mut self, ctx: Context, value: &Expr, table: crate::Position) {
+        let at = self
+            .lines
+            .position(value.syntax().text_trimmed_range().start().into());
+        self.observe(ctx, "case default", at, None, Some(table));
+    }
+
+    fn case_row(
+        &mut self,
+        bounds: &mut Bounds,
+        expr: &Expr,
+        ctx: Context,
+        table: crate::Position,
+    ) -> SyntaxResult<()> {
+        let at = self
+            .lines
+            .position(expr.syntax().text_trimmed_range().start().into());
+        let condition = super::unparenthesized(expr.clone())?;
+        let kind = match &condition {
+            Expr::RCall(call)
+                if super::callee(&call.function()?)?.is_some_and(|(pkg, name)| {
+                    matches!(pkg.as_str(), "" | "base") && name == "is.na"
+                }) =>
+            {
+                "case is.na"
+            }
+            _ if condition.syntax().text_trimmed() == "TRUE" => "case TRUE",
+            _ => "case row",
+        };
+        self.observe(ctx, kind, at, None, Some(table));
+        self.check_bound(bounds, &condition, ctx);
+        Ok(())
+    }
+
     fn check_bound(&mut self, bounds: &mut Bounds, expr: &Expr, ctx: Context) {
         let Some(Expr::RBinaryExpression(test)) = super::unparenthesized(expr.clone()).ok() else {
             return;
