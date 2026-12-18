@@ -248,7 +248,7 @@ tests for your actual R results.
 | `knalr check --base origin/main --head HEAD` | Committed changes since the two branches diverged |
 
 Use `--summary` for one line per unit including score, effective limit,
-depth, lines and a summary of direct children. JSON includes `children`
+depth, lines, prepared table branches and a summary of direct children. JSON includes `children`
 when present. Summary mode keeps scores and contribution counts but
 empties the contribution arrays. Git summaries include unchanged units
 in changed files. Children never add to the parent score.
@@ -376,8 +376,10 @@ source order, including unchanged functions in changed files.
 - knalr 0.6.0 also reports `transformation_branches`
   and `transformation_depth` for each region. These describe
   [table inputs to joins and binds](scoring.md#pipes-and-data-transformations).
-  They can be zero. With `--explain`, a script with branches can appear
-  even when its score is zero. Only cognitive complexity affects the limit.
+  They can be zero. Both `--summary` and `--explain` include zero-point
+  scripts and chunks with observations, including in Git comparisons.
+  Only cognitive complexity affects the limit. Git matches scored units
+  first, so an advisory chunk cannot hide a regression in another chunk.
 
 The terminal shows up to 100 characters of a source line. JSON omits these
 excerpts. As with other diagnostics, paths, function names and parser

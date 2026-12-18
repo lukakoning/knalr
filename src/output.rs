@@ -155,6 +155,18 @@ pub(super) fn summary(
             children.highest_at.column
         )?;
     }
+    if region.transformation_branches > 0 {
+        write!(
+            out,
+            "  data branches {}  data depth {}",
+            region.transformation_branches, region.transformation_depth
+        )?;
+    }
+    observations(out, region)?;
+    writeln!(out)
+}
+
+fn observations(out: &mut impl Write, region: &Region) -> io::Result<()> {
     // Bound the text inventory even for servers with many readers or
     // case tables with hundreds of rows. Keep individual sites in JSON.
     let mut groups = std::collections::BTreeMap::new();
@@ -179,7 +191,7 @@ pub(super) fn summary(
             write!(out, " (see line {})", other.line)?;
         }
     }
-    writeln!(out)
+    Ok(())
 }
 
 pub(super) fn details(
@@ -219,6 +231,18 @@ pub(super) fn details(
             "  Data transformations  {branches} {unit}, depth {}",
             region.transformation_depth
         )?;
+    }
+
+    if explain
+        && region.contribution_count == 0
+        && !region.observations.is_empty()
+        && matches!(
+            region.unit,
+            knalr::UnitKind::Script | knalr::UnitKind::Chunk
+        )
+    {
+        observations(out, region)?;
+        writeln!(out)?;
     }
 
     // Rank highlights before selection, then present the marked source in

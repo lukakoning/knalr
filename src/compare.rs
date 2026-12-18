@@ -13,6 +13,8 @@ use crate::{AnalysisError, Contribution, Region, UnitKind, parse, score_file};
 #[derive(Default)]
 pub struct Snapshot {
     entries: Vec<Entry>,
+    advisory: Vec<Entry>,
+    inventory: bool,
     pub chunks: crate::Chunks,
 }
 
@@ -54,18 +56,33 @@ pub struct Change {
 }
 
 impl Snapshot {
+    /// Also compare scripts and chunks with only advisory observations.
+    pub fn with_inventory() -> Self {
+        Self {
+            inventory: true,
+            ..Self::default()
+        }
+    }
+
     /// Successfully parsed regions, without asserting correspondence.
     pub fn into_regions(self) -> impl Iterator<Item = Located> {
-        self.entries.into_iter().map(|e| e.item)
+        self.entries
+            .into_iter()
+            .chain(self.advisory)
+            .map(|e| e.item)
     }
 
     pub fn add(&mut self, path: &Path, source: &str) -> Result<(), AnalysisError> {
-        let mut file = Self::default();
+        let mut file = Self {
+            inventory: self.inventory,
+            ..Self::default()
+        };
         for unit in crate::source::units(path, source, &mut self.chunks)? {
             let code = unit.code.as_ref();
             crate::with_parser_stack(code, || file.add_unit(path, &unit))?;
         }
         self.entries.extend(file.entries);
+        self.advisory.extend(file.advisory);
         Ok(())
     }
 
@@ -75,7 +92,7 @@ impl Snapshot {
         unit: &crate::source::Unit<'_>,
     ) -> Result<(), AnalysisError> {
         let (tree, lines) = parse(unit)?;
-        let regions = score_file(&tree, &lines, unit.chunk.as_deref(), false)?;
+        let regions = score_file(&tree, &lines, unit.chunk.as_deref(), self.inventory)?;
         let definitions: BTreeMap<_, _> = tree
             .syntax()
             .descendants()
@@ -129,7 +146,13 @@ impl Snapshot {
                     RCall::cast(node.clone()).and_then(|call| crate::score::block_body(&call));
                 normalized(body.as_ref().map_or(node, |v| v.syntax()))
             };
-            self.entries.push(Entry {
+            let entries =
+                if region.is_script() && region.score == 0 && region.transformation_branches == 0 {
+                    &mut self.advisory
+                } else {
+                    &mut self.entries
+                };
+            entries.push(Entry {
                 item: Located {
                     path: path.into(),
                     region,
@@ -280,18 +303,36 @@ pub fn compare_with_limits(
     let mut uncertain_new = BTreeSet::new();
     // Remove exact siblings before retrying the broader role. If only one
     // old and one new callback remain, there is now a unique match.
-    for pass in 0..4 {
+    let scored = (old.len(), new.len());
+    let mut advisory = (base.advisory, head.advisory);
+    for pass in 0..6 {
+        // A zero-point chunk must never compete with a scored sibling.
+        // Match remaining inventory by syntax, then by unique local role.
+        if pass == 4 {
+            if advisory.0.is_empty() && advisory.1.is_empty() {
+                break;
+            }
+            old.extend(advisory.0.drain(..).map(Some));
+            new.extend(advisory.1.drain(..).map(Some));
+        }
         let matches = match pass {
             0 => match_unique(&old, &new, |e| (&e.item.path, &e.scope, &e.site)),
-            1 => match_unique(&old, &new, |e| (&e.item.path, &e.scope, &e.syntax)),
-            2 => match_unique(&old, &new, |e| (&e.item.path, &e.scope)),
+            1 | 4 => match_unique(&old, &new, |e| (&e.item.path, &e.scope, &e.syntax)),
+            2 | 5 => match_unique(&old, &new, |e| (&e.item.path, &e.scope)),
             _ => match_unique(&old, &new, |e| (e.item.region.is_script(), &e.syntax)),
         };
-        if pass >= 2 {
+        if matches!(pass, 2 | 3) {
             uncertain_old.extend(matches.uncertain_old);
             uncertain_new.extend(matches.uncertain_new);
         }
         for (i, j) in matches.pairs {
+            if pass >= 4
+                && ((i < scored.0 && j < scored.1)
+                    || uncertain_old.contains(&i)
+                    || uncertain_new.contains(&j))
+            {
+                continue;
+            }
             // The broad role fallback must not turn a replacement of
             // both trigger and handler into a confident score decrease.
             let changed_event =

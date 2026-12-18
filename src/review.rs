@@ -30,7 +30,11 @@ struct Review {
 }
 
 pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
-    let mut report = review(git::read(request, &options.paths), options.max_complexity);
+    let mut report = review(
+        git::read(request, &options.paths),
+        options.max_complexity,
+        options.summary || options.explain,
+    );
     if !options.explain && !options.summary {
         report
             .changes
@@ -76,7 +80,7 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
     ExitCode::from(status)
 }
 
-fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
+fn review(input: Result<git::Diff, String>, limit: Option<usize>, inventory: bool) -> Review {
     let mut report = Review {
         versions: output::VERSIONS,
         base: None,
@@ -103,8 +107,15 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
     report.base = Some(diff.base);
     report.head = Some(diff.head);
     report.files_changed = diff.files.len();
-    let mut before = Snapshot::default();
-    let mut after = Snapshot::default();
+    let snapshot = || {
+        if inventory {
+            Snapshot::with_inventory()
+        } else {
+            Snapshot::default()
+        }
+    };
+    let mut before = snapshot();
+    let mut after = snapshot();
     for file in diff.files {
         for (side, snapshot, source) in [
             ("base", &mut before, file.before),

@@ -28,6 +28,29 @@ fn advisory_enforcement_and_equality() {
 }
 
 #[test]
+fn expanded_modes_agree_on_observation_only_chunks_and_show_join_depth() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("x.qmd"),
+        "```{r}\ngroup_by(df, zone)\n```\n\n```{r}\nleft_join(a, left_join(b, select(c, id)))\n```",
+    )
+    .unwrap();
+    for mode in ["--summary", "--explain"] {
+        let out = run(dir.path(), &[mode, "--format=json", "--fail"], 0);
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let chunks = report["files"][0]["regions"].as_array().unwrap();
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks[0]["observations"][0]["kind"], "grouping");
+        assert_eq!(chunks[1]["transformation_depth"], 2);
+        let text = String::from_utf8(run(dir.path(), &[mode], 0).stdout).unwrap();
+        assert!(text.contains("grouping at 2"), "{text}");
+        if mode == "--summary" {
+            assert!(text.contains("data branches 2  data depth 2"), "{text}");
+        }
+    }
+}
+
+#[test]
 fn data_transformations_are_descriptive_even_at_a_zero_limit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

@@ -184,7 +184,7 @@ pub fn check(options: &crate::Options) -> Report {
                 continue;
             }
         };
-        match analyze_with_coverage(&path, &source, options.summary, &mut chunks) {
+        match analyze_with_coverage(&path, &source, options.summary || explain, &mut chunks) {
             Ok(None) => continue,
             Ok(Some(mut regions)) => {
                 files_scored += 1;

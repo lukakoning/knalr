@@ -19,6 +19,66 @@
   "regressions": 0,
   "changes": [
     {
+      "kind": "modified",
+      "before": {
+        "path": "f.R",
+        "unit": "script",
+        "name": "<script>",
+        "at": {
+          "line": 1,
+          "column": 1
+        },
+        "enclosing": null,
+        "observations": [
+          {
+            "kind": "input read",
+            "at": {
+              "line": 1,
+              "column": 14
+            },
+            "name": "old"
+          }
+        ],
+        "lines": 1,
+        "max_depth": 0,
+        "transformation_branches": 0,
+        "transformation_depth": 0,
+        "score": 0,
+        "contribution_count": 0,
+        "contributions": []
+      },
+      "after": {
+        "path": "f.R",
+        "unit": "script",
+        "name": "<script>",
+        "at": {
+          "line": 1,
+          "column": 1
+        },
+        "enclosing": null,
+        "observations": [
+          {
+            "kind": "input read",
+            "at": {
+              "line": 1,
+              "column": 14
+            },
+            "name": "new"
+          }
+        ],
+        "lines": 1,
+        "max_depth": 0,
+        "transformation_branches": 0,
+        "transformation_depth": 0,
+        "score": 0,
+        "contribution_count": 0,
+        "contributions": []
+      },
+      "regression": false,
+      "newly_over_unit_limit": false,
+      "largest_new_contribution": null
+    },
+    {
       "kind": "ambiguous",
       "before": {
         "path": "f.R",

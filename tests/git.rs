@@ -61,6 +61,50 @@ impl Repo {
 }
 
 #[test]
+fn expanded_reviews_include_advisory_scripts_without_changing_enforcement() {
+    let repo = Repo::new("x <- group_by(df, zone)");
+    repo.write(FILE, "x <- group_by(df, zone) |> left_join(z, by = 'id')");
+    assert_eq!(
+        repo.check(&["--base", "HEAD", "--fail"], 0)["changes"],
+        serde_json::json!([])
+    );
+    for flag in ["--summary", "--explain"] {
+        let report = repo.check(&["--base", "HEAD", flag, "--fail"], 0);
+        let changes = report["changes"].as_array().unwrap();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0]["kind"], "modified");
+        assert_eq!(changes[0]["after"]["observations"][1]["kind"], "join");
+    }
+}
+
+#[test]
+fn advisory_chunks_do_not_obscure_a_scored_sibling() {
+    let repo = Repo::new(FLAT);
+    repo.write(
+        "x.qmd",
+        "```{r}\nif (a) 1\n```\n\n```{r}\ngroup_by(x, y)\n```",
+    );
+    repo.commit();
+    repo.write(
+        "x.qmd",
+        "```{r}\nleft_join(a, b)\n```\n\n```{r}\nif (a) if (b) 1\n```",
+    );
+    for mode in [vec![], vec!["--explain"], vec!["--summary"]] {
+        let mut args = vec!["--base", "HEAD", "--fail"];
+        args.extend(mode);
+        let report = repo.check(&args, 1);
+        assert_eq!(report["regressions"], 1);
+        assert!(
+            report["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["kind"] == "increased" && c["regression"] == true)
+        );
+    }
+}
+
+#[test]
 fn staged_analysis_ignores_a_repaired_worktree() {
     let repo = Repo::new(FLAT);
     repo.write(FILE, NESTED);
