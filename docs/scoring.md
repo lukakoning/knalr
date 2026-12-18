@@ -961,8 +961,11 @@ knalr reads braced R fences, including `{r estimate}`. It skips
 inline R and chunks marked `eval=FALSE` or `#| eval: false`. The literal `#| eval = FALSE` spelling also works.
 Only top-level chunk options disable analysis. Container markup such as
 `<details>` can immediately precede the fence.
-Hidden setup chunks still count. Invalid R in a checked chunk or
-a missing closing fence makes the check incomplete.
+Hidden setup chunks still count. A syntax error detected in a checked chunk or
+a missing closing fence makes the check incomplete. knalr uses Air and
+additional checks for native pipes, duplicate formals and string escapes.
+Keep R's own parsing and package tests in CI. A successful scan does
+not guarantee that R accepts every expression.
 
 ## Pipes and data transformations
 

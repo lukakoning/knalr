@@ -3,6 +3,7 @@
 pub mod compare;
 mod score;
 mod source;
+mod validate;
 pub use source::supports;
 use std::path::Path;
 
@@ -123,7 +124,9 @@ fn parse<'a>(unit: &'a source::Unit<'_>) -> Result<(RRoot, Lines<'a>), AnalysisE
             message: PrintDescription(diagnostic).to_string(),
         });
     }
-    Ok((parsed.tree(), lines))
+    let tree = parsed.tree();
+    validate::check(&tree, &lines)?;
+    Ok((tree, lines))
 }
 
 fn score_file(

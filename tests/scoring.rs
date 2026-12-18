@@ -961,3 +961,31 @@ fn generated_test_cases_keep_the_loop_and_computed_description_in_the_suite() {
     assert_eq!(regions[1].name, "<it>");
     assert_eq!(regions[1].score, 3);
 }
+
+#[test]
+fn enforce_r_pipe_formal_and_escape_restrictions() {
+    for s in [
+        "x |> f(_)",
+        "x |> sqrt",
+        "x |> _",
+        "x <- _",
+        "x |> f(a=_,b=_)",
+        "x |> f(a=g(b=_))",
+        "f <- function(x,x) x",
+        r"x <- '\q'",
+        "x |> if(y) 1 else 2",
+    ] {
+        assert!(analyze(s).unwrap_err().at.is_some(), "{s}");
+    }
+    for s in [
+        "x |> f(a=_)",
+        "x |> _[[1]]$key",
+        "x |> _$key",
+        "x |> f(a = y |> g(b=_))",
+        r"x <- '\\q'",
+        r#"r"(\q)""#,
+        r"x |> (\(v) v)()",
+    ] {
+        assert!(analyze(s).is_ok(), "{s}");
+    }
+}
