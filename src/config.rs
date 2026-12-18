@@ -19,7 +19,7 @@ struct Settings {
     exclude: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Limits {
     pub max_complexity: usize,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -42,6 +42,7 @@ impl Limits {
     }
 }
 
+#[derive(Clone)]
 pub struct Policy {
     root: PathBuf,
     exclude: Gitignore,
@@ -86,10 +87,21 @@ impl Policy {
     }
 
     pub fn excludes(&self, path: &Path) -> bool {
+        self.matches(path, false)
+    }
+
+    pub fn excludes_directory(&self, path: &Path) -> bool {
+        !self.exclude.is_empty()
+            && path
+                .canonicalize()
+                .is_ok_and(|dir| self.matches(&dir, true))
+    }
+
+    fn matches(&self, path: &Path, is_dir: bool) -> bool {
         !self.exclude.is_empty()
             && path.strip_prefix(&self.root).is_ok_and(|relative| {
                 self.exclude
-                    .matched_path_or_any_parents(relative, false)
+                    .matched_path_or_any_parents(relative, is_dir)
                     .is_ignore()
             })
     }

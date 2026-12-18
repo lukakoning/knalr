@@ -570,3 +570,18 @@ fn excessive_pipeline_is_an_incomplete_scan() {
             .contains("pipe markers")
     );
 }
+
+#[test]
+fn excluded_directories_are_pruned_before_reading_ignore_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("R/generated")).unwrap();
+    fs::write(root.join("knalr.toml"), "exclude=['R/generated/']").unwrap();
+    fs::write(root.join("R/generated/.gitignore"), "bad{a,{{,b,}").unwrap();
+    fs::write(root.join("R/generated/bad.R"), "if(").unwrap();
+    fs::write(root.join("R/test.R"), "if(a) x").unwrap();
+    let out = run(root, &["--format=json"], 0);
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["files_scored"], 1);
+    run(root, &["R/generated"], 0);
+}

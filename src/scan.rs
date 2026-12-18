@@ -1,6 +1,10 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use ignore::{DirEntry, WalkBuilder};
 use knalr::{AnalysisError, Region, analyze_path, supports};
@@ -64,12 +68,30 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
     let mut errors = Vec::new();
     let mut sources = BTreeMap::new();
     let mut found_source = false;
+    let pruned = Arc::new(AtomicBool::new(false));
     for root in paths {
+        if root.is_dir() && policy.excludes_directory(root) {
+            found_source = true;
+            continue;
+        }
+        let filter = policy.clone();
+        let skipped = Arc::clone(&pruned);
         let walker = WalkBuilder::new(root)
             .git_global(false)
             .git_exclude(false)
             .require_git(false)
-            .filter_entry(include_entry)
+            .filter_entry(move |entry| {
+                if !include_entry(entry) {
+                    return false;
+                }
+                if entry.file_type().is_some_and(|ty| ty.is_dir())
+                    && filter.excludes_directory(entry.path())
+                {
+                    skipped.store(true, Ordering::Relaxed);
+                    return false;
+                }
+                true
+            })
             .build();
         for entry in walker {
             let entry = match entry {
@@ -105,7 +127,7 @@ pub fn check(paths: &[PathBuf], limit: Option<usize>, explain: bool) -> Report {
             }
         }
     }
-    if !found_source && errors.is_empty() {
+    if !found_source && !pruned.load(Ordering::Relaxed) && errors.is_empty() {
         errors.push(Failure::new(&paths[0], "no R source files found"));
     }
     let thresholds = limit.map_or(policy.thresholds, Limits::uniform);
