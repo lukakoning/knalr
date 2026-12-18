@@ -42,3 +42,4 @@ The comparison uses file, position and script status to pair regions within
 unchanged source files. It reports additions and removals separately. The
 Git replay uses each CLI's own matcher. These checks cannot establish whether
 a reviewer would understand code more accurately or request a useful edit.
+The [reader study protocol](study.md) describes how to test those questions.
