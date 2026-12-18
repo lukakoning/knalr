@@ -585,3 +585,18 @@ fn excluded_directories_are_pruned_before_reading_ignore_files() {
     assert_eq!(data["files_scored"], 1);
     run(root, &["R/generated"], 0);
 }
+
+#[test]
+fn nesting_groups_include_fixed_branches_and_unscored_case_levels() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("f.R"),
+        "function() if(x) {if(a) 1 else if(b) if(c) 2; case_when(y ~ if(z) 3)}",
+    )
+    .unwrap();
+    let out = run(dir.path(), &["--max-complexity=0", "--format=json"], 0);
+    let r: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let group = &r["files"][0]["regions"][0]["largest_nesting_group"];
+    assert_eq!(group["at"]["column"], 12);
+    assert_eq!(group["points"], 3);
+}

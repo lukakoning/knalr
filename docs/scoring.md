@@ -22,7 +22,9 @@ Every contribution starts at **1 point**. Some decisions add a further
 point for each enclosing level. The short report highlights up to three
 contributions and tells you how many points the others add. The
 [README example](../README.md#example) has 7 contributions plus 9 points
-for nesting, giving 16.
+for nesting, giving 16. For findings with at least two decisions sharing a
+nesting level, the report identifies the level contributing the most points.
+Its subtotal is included in the score. It is not a guaranteed saving.
 
 Here is how fixed and nesting costs combine in a loop.
 

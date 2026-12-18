@@ -122,6 +122,7 @@ sales.R:2:15  read_sales
   11 |   if (nrow(x) > 0) {
      |   ^^ +4  if inside if at 7:7
   … 4 more contributions add 5 points (use --explain)
+  The for at 4:3 adds 1 nesting point to each of 4 decisions.
 ```
 
 The filter on line 8 adds four points because it sits inside a loop and

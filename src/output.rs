@@ -23,7 +23,19 @@ pub(super) fn prepare(
                 .iter()
                 .min_by_key(|p| (Reverse(p.points), p.at))
         });
-        region.suggestion = first.and_then(|point| suggestion(point, region));
+        region.suggestion = first.and_then(|point| {
+            suggestion(point, region).or_else(|| {
+                // A Git suggestion must still refer to the highlighted change.
+                if added.is_some() {
+                    return None;
+                }
+                region
+                    .contributions
+                    .iter()
+                    .filter(|p| p.points == point.points)
+                    .find_map(|p| suggestion(p, region))
+            })
+        });
     }
     if !explain {
         region.contributions.sort_by_key(|p| {
@@ -70,7 +82,7 @@ fn suggestion(point: &Contribution, region: &Region) -> Option<&'static str> {
             "If the loop only counts or combines values, try a summary such as sum() or any()."
         }
         ("if", Some("for" | "while" | "repeat")) if point.guard_candidate => {
-            "Consider skipping the iteration with next when the condition is false, then unindent the body."
+            "For a flatter layout, consider next when the condition is false. The guard itself keeps its cost."
         }
         ("if", _) if point.guard_candidate => {
             "Consider an early return for the outer condition. Keep the same result for skipped inputs."
@@ -206,6 +218,15 @@ pub(super) fn details(
         writeln!(
             out,
             "  … {omitted} more {label} {remaining} {unit} (use --explain)"
+        )?;
+    }
+    if exceeded.is_some()
+        && let Some(group) = &region.largest_nesting_group
+    {
+        writeln!(
+            out,
+            "  The {} at {}:{} adds 1 nesting point to each of {} decisions.",
+            group.kind, group.at.line, group.at.column, group.points
         )?;
     }
     if let Some(tip) = region.suggestion {

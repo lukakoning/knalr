@@ -1,5 +1,6 @@
 mod bindings;
 mod calls;
+mod nesting;
 pub(crate) use calls::{block_body, event_input, site_inputs};
 
 use air_r_syntax::{
@@ -62,6 +63,7 @@ struct Walker<'a> {
     bindings: Vec<bindings::Local>,
     // Air's binary tree follows R precedence. Runs follow source order.
     logical_groups: Vec<(Context, Vec<LogicalOp>)>,
+    nesting: Vec<nesting::Level>,
     transformations: calls::Transformations,
 }
 
@@ -83,11 +85,13 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
             transformation_branches: 0,
             transformation_depth: 0,
             score: 0,
+            largest_nesting_group: None,
             contribution_count: 0,
             contributions: Vec::new(),
             suggestion: None,
         }],
         logical_groups: Vec::new(),
+        nesting: Vec::new(),
         transformations: calls::Transformations::new(lines.source),
     };
     // Use a work list so long chains of pipes don't consume the Rust call stack.
@@ -95,6 +99,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>) -> SyntaxResult<Vec<Region>
         walker.visit(node, context)?;
     }
     walker.finish_logic();
+    nesting::aggregate(walker.nesting, &mut walker.regions);
     walker.transformations.finish(&root, &mut walker.regions);
     if walker.regions[0].contributions.is_empty() && walker.regions[0].transformation_branches == 0
     {
@@ -139,6 +144,7 @@ impl Walker<'_> {
             transformation_branches: 0,
             transformation_depth: 0,
             score: 0,
+            largest_nesting_group: None,
             contribution_count: 0,
             contributions: Vec::new(),
             suggestion: None,
@@ -156,6 +162,8 @@ impl Walker<'_> {
             "&&" | "||" | "&" | "|" | "implicit &" | "implicit |" | "recursion"
         ) {
             region.max_depth = region.max_depth.max(ctx.depth + 1);
+            self.nesting
+                .push(nesting::Level::new(ctx, kind, at, points > 1));
         }
         let (excerpt, indent, marker) = self.lines.excerpt(at);
         region.contributions.push(Contribution {

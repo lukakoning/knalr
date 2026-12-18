@@ -57,6 +57,14 @@ pub enum UnitKind {
     Test,
 }
 
+/// One enclosing level contributes one point per depth-sensitive descendant.
+#[derive(Debug, Serialize)]
+pub struct NestingGroup {
+    pub at: Position,
+    pub kind: &'static str,
+    pub points: usize,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Region {
     pub unit: UnitKind,
@@ -78,6 +86,8 @@ pub struct Region {
     /// Maximum number of nested branches along a table input.
     pub transformation_depth: usize,
     pub score: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub largest_nesting_group: Option<NestingGroup>,
     pub contribution_count: usize,
     pub contributions: Vec<Contribution>,
     /// Optional review guidance populated for findings by the CLI.

@@ -22,8 +22,12 @@ impl Walker<'_> {
         let at = if matches!(ctx.parent, Some("case_when" | "replace_when" | "fcase")) {
             self.add(ctx, token, kind, ctx.depth + 1)
         } else {
-            self.lines
-                .position(token.text_trimmed_range().start().into())
+            let at = self
+                .lines
+                .position(token.text_trimmed_range().start().into());
+            self.nesting
+                .push(crate::score::nesting::Level::new(ctx, kind, at, false));
+            at
         };
         let result = ctx.nested(kind, at);
         let args = arguments(&call, pipe)?;
