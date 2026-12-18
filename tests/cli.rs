@@ -538,6 +538,10 @@ fn executable_fences_inside_html_and_caption_text_are_not_lost() {
         let data: Value = serde_json::from_slice(&out.stdout).unwrap();
         let regions = data["files"][0]["regions"].as_array().unwrap();
         assert_eq!(regions.len(), 2);
+        assert_eq!(
+            data["chunks"],
+            serde_json::json!({"selected":2,"skipped":1,"uncertain":0})
+        );
         assert_eq!(regions[0]["at"]["line"], 4 + gap.len());
         assert_eq!(regions[1]["score"], 1);
     }
@@ -676,4 +680,22 @@ fn json_argument_errors_are_versioned_and_machine_readable() {
         assert_eq!(r["scoring_version"], 2);
         assert_eq!(r["errors"][0]["kind"], "usage");
     }
+}
+
+#[test]
+fn report_disabled_and_unknown_chunk_options_even_without_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("skip.qmd"), "```{r, eval=FALSE}\n(\n```").unwrap();
+    fs::write(
+        dir.path().join("maybe.Rmd"),
+        "```{r}\n#| eval: !expr params$enabled\n1\n```",
+    )
+    .unwrap();
+    let out = run(dir.path(), &["--format=json"], 0);
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["files_scored"], 1);
+    assert_eq!(
+        data["chunks"],
+        serde_json::json!({"selected":1,"skipped":1,"uncertain":1})
+    );
 }

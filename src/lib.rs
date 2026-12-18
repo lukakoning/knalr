@@ -4,7 +4,7 @@ pub mod compare;
 mod score;
 mod source;
 mod validate;
-pub use source::supports;
+pub use source::{Chunks, supports};
 use std::path::Path;
 
 use air_r_syntax::RRoot;
@@ -131,12 +131,12 @@ pub fn analyze(source: &str) -> Result<Vec<Region>, AnalysisError> {
 
 /// Documents without R chunks are skipped, including in mixed-language projects.
 pub fn analyze_path(path: &Path, text: &str) -> Result<Option<Vec<Region>>, AnalysisError> {
-    analyze_inner(path, text, false)
+    analyze_with_coverage(path, text, false, &mut Chunks::default())
 }
 
 /// Include script rows that only have advisory observations.
 pub fn inventory(path: &Path, text: &str) -> Result<Option<Vec<Region>>, AnalysisError> {
-    analyze_inner(path, text, true)
+    analyze_with_coverage(path, text, true, &mut Chunks::default())
 }
 
 // Both Air's tree and Biome's parent-linked cursors can drop recursively,
@@ -172,12 +172,14 @@ fn with_parser_stack<T: Send>(
     })
 }
 
-fn analyze_inner(
+/// Accumulate notebook coverage even when all chunks are disabled.
+pub fn analyze_with_coverage(
     path: &Path,
     text: &str,
     inventory: bool,
+    counts: &mut Chunks,
 ) -> Result<Option<Vec<Region>>, AnalysisError> {
-    let units = source::units(path, text)?;
+    let units = source::units(path, text, counts)?;
     if units.is_empty() {
         return Ok(None);
     }

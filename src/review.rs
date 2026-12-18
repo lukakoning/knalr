@@ -20,6 +20,8 @@ struct Review {
     #[serde(flatten)]
     thresholds: Limits,
     files_changed: usize,
+    base_chunks: knalr::Chunks,
+    head_chunks: knalr::Chunks,
     regressions: usize,
     changes: Vec<Change>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -75,6 +77,8 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
         head: None,
         thresholds: Limits::uniform(limit.unwrap_or(DEFAULT_LIMIT)),
         files_changed: 0,
+        base_chunks: Default::default(),
+        head_chunks: Default::default(),
         regressions: 0,
         changes: vec![],
         head_findings: vec![],
@@ -109,6 +113,8 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
             }
         }
     }
+    report.base_chunks = before.chunks;
+    report.head_chunks = after.chunks;
     // A parse error can hide a move across files. Never present an incomplete
     // comparison as a list of confident additions or deletions.
     if report.errors.is_empty() {

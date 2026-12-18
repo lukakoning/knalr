@@ -7,6 +7,15 @@ use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 use crate::{AnalysisError, Lines};
 
+/// Counts for recognised, closed R fences. Dynamic eval options are
+/// included in selected since the checker never executes a document.
+#[derive(Clone, Copy, Default, serde::Serialize)]
+pub struct Chunks {
+    pub selected: usize,
+    pub skipped: usize,
+    pub uncertain: usize,
+}
+
 pub(crate) struct Unit<'a> {
     pub code: Cow<'a, str>,
     pub offset: usize,
@@ -25,7 +34,11 @@ pub fn supports(path: &Path) -> bool {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("r"))
 }
 
-pub(crate) fn units<'a>(path: &Path, text: &'a str) -> Result<Vec<Unit<'a>>, AnalysisError> {
+pub(crate) fn units<'a>(
+    path: &Path,
+    text: &'a str,
+    counts: &mut Chunks,
+) -> Result<Vec<Unit<'a>>, AnalysisError> {
     let source = text.strip_prefix('\u{feff}').unwrap_or(text);
     if !document(path) {
         return Ok(vec![Unit {
@@ -81,9 +94,10 @@ pub(crate) fn units<'a>(path: &Path, text: &'a str) -> Result<Vec<Unit<'a>>, Ana
                 message: "Unclosed R chunk".into(),
             });
         }
-        let Some(label) = chunk_name(options, &code) else {
+        let Some(label) = chunk_name(options, &code, counts) else {
             continue;
         };
+        counts.selected += 1;
         chunks.push(Unit {
             code: code.into(),
             offset: open.line,
@@ -138,14 +152,20 @@ fn r_options(info: &str) -> Option<&str> {
 
 // Read only literal labels and opt-outs. Other options can be arbitrary R
 // expressions. Never evaluate them or interpret the document's YAML.
-fn chunk_name(options: &str, code: &str) -> Option<String> {
+fn chunk_name(options: &str, code: &str, counts: &mut Chunks) -> Option<String> {
     let mut label = "";
-    let mut disabled = false;
+    let mut enabled = Some(true);
     for (i, part) in header_fields(options).enumerate() {
         if let Some((key, value)) = part.split_once('=') {
             match key.trim() {
                 "label" => label = value,
-                "eval" => disabled = value.trim() == "FALSE",
+                "eval" => {
+                    enabled = match value.trim() {
+                        "FALSE" => Some(false),
+                        "TRUE" => Some(true),
+                        _ => None,
+                    }
+                }
                 _ => {}
             }
         } else if i == 0 {
@@ -176,17 +196,24 @@ fn chunk_name(options: &str, code: &str) -> Option<String> {
         match key.trim() {
             "label" => label = value,
             "eval" => {
-                disabled = value
+                enabled = value
                     .split('#')
                     .next()?
                     .trim()
-                    .eq_ignore_ascii_case("false")
+                    .to_ascii_lowercase()
+                    .parse()
+                    .ok()
             }
             _ => {}
         }
     }
-    if disabled {
-        return None;
+    match enabled {
+        Some(false) => {
+            counts.skipped += 1;
+            return None;
+        }
+        None => counts.uncertain += 1,
+        Some(true) => {}
     }
     let label = label.trim().trim_matches(['\'', '"']);
     Some(if label.is_empty() || label.contains(char::is_control) {

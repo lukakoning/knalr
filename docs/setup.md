@@ -366,6 +366,11 @@ functions. Use `--explain` for the full list and all contributions in
 source order, including unchanged functions in changed files.
 
 - For files, read `files_scored`, `above_limit` and `files[].regions[]`.
+- `chunks` (or `base_chunks` and `head_chunks` in Git) counts recognised,
+  closed R fences. `selected` includes those with an `uncertain` dynamic
+  eval option. `skipped` counts literal opt-outs even in documents with
+  zero selected chunks. These counts describe extraction before parsing.
+  They cannot tell whether a renderer ran the chunk or found other fences.
 - For Git, read `base`, `head`, `regressions` and `changes[]`. Each change
   includes `before` and `after` where available. Only `regression: true`
   can fail the limit. Ambiguous matches are for review.

@@ -13,6 +13,7 @@ use crate::{AnalysisError, Contribution, Region, UnitKind, parse, score_file};
 #[derive(Default)]
 pub struct Snapshot {
     entries: Vec<Entry>,
+    pub chunks: crate::Chunks,
 }
 
 #[derive(Debug, Serialize)]
@@ -60,7 +61,7 @@ impl Snapshot {
 
     pub fn add(&mut self, path: &Path, source: &str) -> Result<(), AnalysisError> {
         let mut file = Self::default();
-        for unit in crate::source::units(path, source)? {
+        for unit in crate::source::units(path, source, &mut self.chunks)? {
             let code = unit.code.as_ref();
             crate::with_parser_stack(code, || file.add_unit(path, &unit))?;
         }

@@ -368,3 +368,15 @@ fn piped_callback_crosses_the_default_gate() {
     assert_eq!(report["changes"][0]["before"]["score"], 15);
     assert_eq!(report["changes"][0]["after"]["score"], 21);
 }
+
+#[test]
+fn git_counts_chunk_coverage_per_side() {
+    let repo = Repo::new(FLAT);
+    repo.write("doc.qmd", "```{r,eval=FALSE}\n1\n```");
+    repo.commit();
+    repo.write("doc.qmd", "```{r,eval=flag}\n1\n```");
+    let report = repo.check(&["--base", "HEAD"], 0);
+    assert_eq!(report["base_chunks"]["skipped"], 1);
+    assert_eq!(report["head_chunks"]["selected"], 1);
+    assert_eq!(report["head_chunks"]["uncertain"], 1);
+}

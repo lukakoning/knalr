@@ -7,7 +7,7 @@ use std::sync::{
 };
 
 use ignore::{DirEntry, WalkBuilder};
-use knalr::{AnalysisError, Region, analyze_path, supports};
+use knalr::{AnalysisError, Chunks, Region, analyze_with_coverage, supports};
 use serde::Serialize;
 
 use crate::{
@@ -23,6 +23,7 @@ pub struct Report {
     pub thresholds: Limits,
     pub above_limit: usize,
     pub files_scored: usize,
+    pub chunks: Chunks,
     pub files: Vec<FileScore>,
     pub errors: Vec<Failure>,
 }
@@ -75,6 +76,7 @@ pub fn check(options: &crate::Options) -> Report {
                 thresholds: Limits::uniform(limit.unwrap_or(DEFAULT_LIMIT)),
                 above_limit: 0,
                 files_scored: 0,
+                chunks: Chunks::default(),
                 files: vec![],
                 errors: vec![Failure::new(&path, error)],
             };
@@ -167,6 +169,7 @@ pub fn check(options: &crate::Options) -> Report {
     let thresholds = limit.map_or(policy.thresholds, Limits::uniform);
     let mut files = Vec::new();
     let mut files_scored = 0;
+    let mut chunks = Chunks::default();
     let mut above_limit = 0;
     for path in sources.into_values() {
         let contents = if input.is_some() {
@@ -181,12 +184,7 @@ pub fn check(options: &crate::Options) -> Report {
                 continue;
             }
         };
-        let analyze = if options.summary {
-            knalr::inventory
-        } else {
-            analyze_path
-        };
-        match analyze(&path, &source) {
+        match analyze_with_coverage(&path, &source, options.summary, &mut chunks) {
             Ok(None) => continue,
             Ok(Some(mut regions)) => {
                 files_scored += 1;
@@ -217,6 +215,7 @@ pub fn check(options: &crate::Options) -> Report {
     Report {
         versions: output::VERSIONS,
         files_scored,
+        chunks,
         thresholds,
         above_limit,
         files,
