@@ -36,7 +36,11 @@
               "line": 1,
               "column": 14
             },
-            "name": "old"
+            "name": "old",
+            "related_at": {
+              "line": 1,
+              "column": 1
+            }
           }
         ],
         "lines": 1,
@@ -63,7 +67,11 @@
               "line": 1,
               "column": 14
             },
-            "name": "new"
+            "name": "new",
+            "related_at": {
+              "line": 1,
+              "column": 1
+            }
           }
         ],
         "lines": 1,

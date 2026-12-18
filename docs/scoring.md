@@ -917,12 +917,22 @@ can stop execution. The call costs zero, as do `validate()` and
 `need()`. Decisions in their arguments still count. A low server
 score leaves the interactions among outputs for you to review.
 
-knalr lists direct `input$id` reads, literal IDs in
-`update*Input()` calls and reads or writes of directly assigned
-`reactiveVal()` objects in `--summary`. JSON observations link access sites
-back to the declaration with `related_at`. These are source references,
-not a runtime dependency graph. Aliases, dynamic IDs and conditional
-assignments can hide relationships. These observations add no points.
+In `--summary`, knalr lists direct input reads, literal IDs in
+`update*Input()` calls and accesses to locally assigned `reactiveVal()`
+and `reactiveValues()` objects. It recognises both `vals$keep` and
+`vals[["keep"]]`. JSON observations link reactive access sites to
+the declaration with `related_at`. For input reads in an event expression,
+`related_at` points to the registration. Reads in an explicit `isolate()`
+or an [event handler or value expression](https://shiny.posit.co/r/reference/shiny/latest/observeevent.html)
+are marked as isolated.
+
+When two or more units write the same value, `--explain` lists which
+units write and read it. JSON includes their start positions in
+`shared_state` on the declaring unit. Two writes in the same observer
+count as one writer. Readers include isolated reads. These references
+describe source locations and cannot predict which updates invalidate
+an output. Aliases, dynamic IDs and conditional assignments can hide
+relationships. All observations add zero points.
 
 <details>
 <summary>Recognised Shiny calls and widgets</summary>

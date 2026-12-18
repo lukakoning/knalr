@@ -1,0 +1,77 @@
+use knalr::{Position, analyze};
+
+fn lines(sites: &[Position]) -> Vec<usize> {
+    sites.iter().map(|p| p.line).collect()
+}
+
+#[test]
+fn shared_fields_connect_the_observers_and_output_by_declaration() {
+    let rows = analyze(
+        r#"server <- function(input, output, session) {
+    vals <- shiny::reactiveValues(keep = TRUE)
+    output$plot <- renderPlot(plot(vals$keep, vals[["keep"]]))
+    observeEvent(input$click, vals$keep <- !vals$keep)
+    observeEvent(input[["brush"]], vals[['keep']] <- input$selected)
+    observeEvent(input$reset, { TRUE -> vals$keep; vals$keep <- FALSE })
+    observe(vals$other <- 2)
+    }"#,
+    )
+    .unwrap();
+    assert!(rows.iter().all(|r| r.score == 0));
+    assert_eq!(rows[0].shared_state.len(), 1);
+    let state = &rows[0].shared_state[0];
+    assert_eq!(state.name, "vals$keep");
+    assert_eq!(state.declared_at.line, 2);
+    assert_eq!(lines(&state.writers), [4, 5, 6]);
+    assert_eq!(lines(&state.readers), [3, 4]);
+    assert_eq!(rows[0].observations[1].related_at, Some(rows[3].at));
+    assert_eq!(rows[2].observations[0].kind, "reactive write");
+    assert_eq!(rows[2].observations[1].kind, "isolated reactive read");
+    assert_eq!(rows[3].observations[1].kind, "isolated input read");
+}
+
+#[test]
+fn unrelated_fields_rebindings_and_computed_keys_stay_separate() {
+    let rows = analyze(
+        "function(){
+        v <- reactiveValues()
+        observe(v$x <- 1)
+        observe(v$y <- 1)
+        function(v) v$x <- 2
+        observe(v[[key]] <- 1)
+        quote(v$x <- 1)
+        v <- reactiveValues()
+        observe(v$x <- 1)
+        v <- NULL
+        observe(v$x <- 2)
+    }",
+    )
+    .unwrap();
+    assert!(rows.iter().all(|r| r.shared_state.is_empty()));
+    assert_eq!(rows.iter().flat_map(|r| &r.observations).count(), 3);
+    for src in [
+        "function(reactiveValues) {v <- reactiveValues(); v$x}",
+        "function(){v <- other::reactiveValues(); v$x}",
+    ] {
+        assert!(analyze(src).unwrap()[0].observations.is_empty());
+    }
+}
+
+#[test]
+fn reactive_values_distinguish_event_expressions_and_isolated_reads() {
+    let rows = analyze(
+        "function(){
+        v <- reactiveVal()
+        observe(v(1))
+        observe(v(2))
+        observeEvent(v(), shiny::isolate(if(v()) act()))
+        function(isolate) isolate(v())
+    }",
+    )
+    .unwrap();
+    assert_eq!(rows[0].observations[0].kind, "reactive trigger");
+    assert_eq!(rows[3].observations[0].kind, "isolated reactive read");
+    assert_eq!(rows[3].score, 1);
+    assert_eq!(rows[4].observations[0].kind, "reactive read");
+    assert_eq!(lines(&rows[0].shared_state[0].writers), [3, 4]);
+}

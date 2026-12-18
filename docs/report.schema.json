@@ -274,6 +274,19 @@
             "points": {"type": "integer", "minimum": 1}
           }
         },
+        "shared_state": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "declared_at", "writers", "readers"],
+            "properties": {
+              "name": {"type": "string"},
+              "declared_at": {"$ref": "#/definitions/position"},
+              "writers": {"type": "array", "minItems": 2, "items": {"$ref": "#/definitions/position"}},
+              "readers": {"type": "array", "items": {"$ref": "#/definitions/position"}}
+            }
+          }
+        },
         "observations": {
           "type": "array",
           "items": {

@@ -47,6 +47,8 @@ pub(super) fn known(name: &str) -> bool {
             | "invisible"
             | "identity"
             | "reactiveVal"
+            | "reactiveValues"
+            | "isolate"
             | "req"
             | "validate"
             | "need"
@@ -134,27 +136,35 @@ impl Walker<'_> {
         // Walking up from every verb to its function is quadratic in the
         // number of steps of a long pipe.
         use super::bindings::Origin;
-        let origin = if bare && (same_name || recall || role.is_some() || ctx.scope.is_some()) {
+        let mut origin = if bare && (same_name || recall || role.is_some() || ctx.scope.is_some()) {
             self.lookup(ctx, &name)
         } else {
             Origin::Unknown
         };
+        // A reactiveValues container isn't a function. R skips it when
+        // looking up a callee of the same name.
+        if matches!(origin, Origin::Fields(_)) {
+            origin = Origin::Unknown;
+        }
+        if origin == Origin::Unknown
+            && matches!(package.as_str(), "" | "shiny")
+            && name == "isolate"
+        {
+            let isolated = Context {
+                isolated: true,
+                ..ctx
+            };
+            for value in arguments(&call, pipe)?.into_iter().filter_map(|a| a.value) {
+                self.push(value, isolated);
+            }
+            return Ok(());
+        }
         if let Origin::Reactive(binding) = origin {
             let write = pipe.is_some() || call.arguments()?.items().iter().next().is_some();
             let at = self
                 .lines
                 .position(token.text_trimmed_range().start().into());
-            self.observe(
-                ctx,
-                if write {
-                    "reactive write"
-                } else {
-                    "reactive read"
-                },
-                at,
-                Some(name.clone()),
-                Some(binding),
-            );
+            self.reactive_access(ctx, binding, name.clone(), at, write);
         } else if origin == Origin::Unknown
             && matches!(package.as_str(), "" | "shiny")
             && name.starts_with("update")

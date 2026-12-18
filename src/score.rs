@@ -2,6 +2,7 @@ mod bindings;
 mod calls;
 mod dependencies;
 mod nesting;
+mod shiny;
 pub(crate) use calls::{block_body, event_input, site_inputs};
 
 use air_r_syntax::{
@@ -31,6 +32,8 @@ struct Context {
     logic: Option<(usize, bool)>,
     // Index into the possible writes visible to this if condition.
     test: Option<usize>,
+    isolated: bool,
+    event: Option<Position>,
 }
 
 impl Context {
@@ -67,6 +70,7 @@ struct Walker<'a> {
     // Air's binary tree follows R precedence. Runs follow source order.
     logical_groups: Vec<(Context, Vec<LogicalOp>)>,
     tests: Vec<dependencies::Test>,
+    reactive_owners: std::collections::BTreeMap<Position, usize>,
     nesting: Vec<nesting::Level>,
     transformations: calls::Transformations,
     // Calls already evaluated while building an immediately evaluated bquote.
@@ -92,6 +96,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
             transformation_depth: 0,
             score: 0,
             observations: Vec::new(),
+            shared_state: Vec::new(),
             children: None,
             largest_nesting_group: None,
             contribution_count: 0,
@@ -100,6 +105,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
         }],
         logical_groups: Vec::new(),
         tests: Vec::new(),
+        reactive_owners: Default::default(),
         nesting: Vec::new(),
         transformations: calls::Transformations::new(lines.source),
         unquoted: Default::default(),
@@ -113,9 +119,12 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
     walker
         .transformations
         .finish(&root, &mut walker.regions, lines);
+    shiny::link_shared_state(&mut walker.regions, walker.reactive_owners);
     if walker.regions[0].contributions.is_empty()
         && walker.regions[0].transformation_branches == 0
-        && (!inventory || walker.regions[0].observations.is_empty())
+        && (!inventory
+            || (walker.regions[0].observations.is_empty()
+                && walker.regions[0].shared_state.is_empty()))
     {
         walker.regions.remove(0);
     }
@@ -201,6 +210,7 @@ impl Walker<'_> {
             transformation_depth: 0,
             score: 0,
             observations: Vec::new(),
+            shared_state: Vec::new(),
             children: None,
             largest_nesting_group: None,
             contribution_count: 0,
@@ -306,13 +316,8 @@ impl Walker<'_> {
                 };
                 self.transformations.mention(id.syntax(), bound);
             }
-            Some(Expr::RExtractExpression(extract)) if matches!(extract.left()?,Expr::RIdentifier(ref id) if id.syntax().text_trimmed()=="input") =>
-            {
-                let at = self
-                    .lines
-                    .position(node.text_trimmed_range().start().into());
-                let name = extract.right()?.syntax().text_trimmed().to_string();
-                self.observe(ctx, "input read", at, Some(name), None);
+            Some(value @ (Expr::RExtractExpression(_) | Expr::RSubset2(_))) => {
+                self.shiny_field(ctx, &value)?;
                 self.work.extend(node.children().map(|child| (child, ctx)));
             }
             Some(Expr::RBreakExpression(_) | Expr::RNextExpression(_)) => {

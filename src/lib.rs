@@ -84,6 +84,15 @@ pub struct Observation {
 }
 
 #[derive(Debug, Serialize)]
+pub struct SharedState {
+    pub name: String,
+    pub declared_at: Position,
+    /// Locations of distinct units accessing this binding.
+    pub writers: Vec<Position>,
+    pub readers: Vec<Position>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Region {
     pub unit: UnitKind,
     pub name: String,
@@ -93,6 +102,8 @@ pub struct Region {
     pub children: Option<ChildSummary>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub observations: Vec<Observation>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_state: Vec<SharedState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enclosing_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -163,6 +163,22 @@ pub(super) fn summary(
         )?;
     }
     observations(out, region)?;
+    if let Some(state) = region.shared_state.first() {
+        write!(
+            out,
+            "  shared {} (writers {}, readers {})",
+            state.name,
+            state.writers.len(),
+            state.readers.len()
+        )?;
+        if region.shared_state.len() > 1 {
+            write!(
+                out,
+                "  +{} more shared values",
+                region.shared_state.len() - 1
+            )?;
+        }
+    }
     writeln!(out)
 }
 
@@ -171,19 +187,20 @@ fn observations(out: &mut impl Write, region: &Region) -> io::Result<()> {
     // case tables with hundreds of rows. Keep individual sites in JSON.
     let mut groups = std::collections::BTreeMap::new();
     for item in &region.observations {
-        let (_, count) = groups.entry(item.kind).or_insert((item, 0usize));
+        let label = if item.kind == "input read" && item.related_at.is_some() {
+            "event input"
+        } else {
+            item.kind
+        };
+        let (_, count) = groups.entry(label).or_insert((item, 0usize));
         *count += 1;
     }
-    for (item, count) in groups.into_values() {
+    for (label, (item, count)) in groups {
         if count > 1 {
-            write!(
-                out,
-                "  {} x{} (first at {})",
-                item.kind, count, item.at.line
-            )?;
+            write!(out, "  {} x{} (first at {})", label, count, item.at.line)?;
             continue;
         }
-        write!(out, "  {} at {}", item.kind, item.at.line)?;
+        write!(out, "  {} at {}", label, item.at.line)?;
         if let Some(name) = &item.name {
             write!(out, " {name}")?;
         }
@@ -290,6 +307,27 @@ pub(super) fn details(
         writeln!(out)?;
     }
     if explain {
+        for state in &region.shared_state {
+            let sites = |units: &[knalr::Position]| {
+                units
+                    .iter()
+                    .map(|pos| format!("{}:{}", pos.line, pos.column))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            write!(
+                out,
+                "  Shared {} declared at {}:{}. Units at {} write it.",
+                state.name,
+                state.declared_at.line,
+                state.declared_at.column,
+                sites(&state.writers)
+            )?;
+            if !state.readers.is_empty() {
+                write!(out, " Read by code at {}.", sites(&state.readers))?;
+            }
+            writeln!(out)?;
+        }
         for item in &region.observations {
             if item.kind == "dependent test"
                 && let (Some(name), Some(previous)) = (&item.name, item.related_at)

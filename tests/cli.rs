@@ -28,6 +28,28 @@ fn advisory_enforcement_and_equality() {
 }
 
 #[test]
+fn shared_state_is_visible_even_without_a_scored_script() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("app.R"),
+        "v <- reactiveValues()\nobserve(v$x <- 1)\nobserve(v$x <- 2)\nrenderText(v$x)",
+    )
+    .unwrap();
+    for (mode, expected) in [
+        ("--summary", "shared v$x (writers 2, readers 1)"),
+        (
+            "--explain",
+            "Units at 2:1, 3:1 write it. Read by code at 4:1.",
+        ),
+    ] {
+        let text =
+            String::from_utf8(run(dir.path(), &[mode, "--fail", "--max-complexity=0"], 0).stdout)
+                .unwrap();
+        assert!(text.contains(expected), "{text}");
+    }
+}
+
+#[test]
 fn expanded_reviews_point_back_to_the_decision_that_can_change_a_test() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(

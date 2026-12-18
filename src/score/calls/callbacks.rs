@@ -184,6 +184,8 @@ impl Walker<'_> {
             Callback::Formula(f) => (f, &[]),
             Callback::NamedFormulas(names) => (&[], names),
             Callback::Block(formals, unit) => {
+                let is_event = matches!(name, "observeEvent" | "eventReactive");
+                let mut trigger = None;
                 if let Some(i) = parameter(&args, formals, formals.len() - 1)
                     && let Some(label) = block_name(&call, name, formals, &args)
                     && let Some(body) = args[i].value.take()
@@ -203,21 +205,27 @@ impl Walker<'_> {
                         _ => "quoted",
                     };
                     let evaluated = unit == UnitKind::Shiny && literal_flag(&args, flag);
-                    self.push(body, Context { evaluated, ..child });
+                    if is_event {
+                        trigger = Some(region.at);
+                    }
+                    self.push(
+                        body,
+                        Context {
+                            evaluated,
+                            isolated: is_event,
+                            ..child
+                        },
+                    );
                 }
-                let event = if matches!(name, "observeEvent" | "eventReactive")
-                    && literal_flag(&args, "event.quoted")
-                {
-                    parameter(&args, formals, 0)
-                } else {
-                    None
-                };
+                let event = trigger.and_then(|_| parameter(&args, formals, 0));
+                let quoted = literal_flag(&args, "event.quoted");
                 for (i, arg) in args.into_iter().enumerate() {
                     if let Some(value) = arg.value {
                         self.push(
                             value,
                             Context {
-                                evaluated: Some(i) == event,
+                                evaluated: Some(i) == event && quoted,
+                                event: if Some(i) == event { trigger } else { ctx.event },
                                 ..ctx
                             },
                         );

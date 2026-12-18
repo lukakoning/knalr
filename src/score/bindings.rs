@@ -39,6 +39,7 @@ pub(super) enum Origin {
     Function(usize),
     Local,
     Reactive(crate::Position),
+    Fields(crate::Position),
     Parameter(usize),
     Unknown,
 }
@@ -108,25 +109,37 @@ impl Walker<'_> {
             let value = calls::unparenthesized(value)?;
             if let Expr::RCall(call) = &value
                 && let Some((pkg, f)) = calls::callee(&call.function()?)?
-                && f == "reactiveVal"
+                && matches!(f.as_str(), "reactiveVal" | "reactiveValues")
                 && (pkg == "shiny" || (pkg.is_empty() && self.lookup(ctx, &f) == Origin::Unknown))
             {
                 let at = self
                     .lines
                     .position(id.syntax().text_trimmed_range().start().into());
-                self.bind(&mut ctx, name.to_owned(), Origin::Reactive(at));
+                self.reactive_owners.insert(at, ctx.region);
+                let origin = if f == "reactiveVal" {
+                    Origin::Reactive(at)
+                } else {
+                    Origin::Fields(at)
+                };
+                self.bind(&mut ctx, name.to_owned(), origin);
                 continue;
             }
             // Track only names that can change how a call is scored.
             if name != self.regions[ctx.region].name.trim_matches(['`', '\'', '"'])
                 && !calls::known(name)
-                && !matches!(self.lookup(ctx, name), Origin::Reactive(_))
+                && !matches!(
+                    self.lookup(ctx, name),
+                    Origin::Reactive(_) | Origin::Fields(_)
+                )
             {
                 continue;
             }
             // R skips non-functions in function lookup. A plain assignment
             // of data is insufficient evidence of a replacement function.
             if matches!(value, Expr::AnyRValue(_)) {
+                if matches!(self.lookup(ctx, name), Origin::Fields(_)) {
+                    self.bind(&mut ctx, name.to_owned(), Origin::Unknown);
+                }
                 continue;
             }
             let origin = if matches!(value, Expr::RFunctionDefinition(_))
