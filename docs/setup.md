@@ -209,6 +209,25 @@ of this repository, run
 cargo run --locked -- check path/to/report.qmd --explain
 ```
 
+## Optional R client and editor markers
+
+With a development build on PATH and jsonlite installed, source the
+[client](../examples/knalr.R) from a checkout. It never evaluates your R code.
+
+```r
+source("examples/knalr.R")
+result <- knalr_check("R")
+subset(result$regions, score > limit)
+subset(result$contributions, id == 1)
+knalr_check("example.R", text = "f <- function(x) if (x) 1")
+```
+
+Join the two data frames on `id`. Status 1 returns the results for inspection.
+An incomplete analysis or unavailable binary raises an error. For a strict
+testthat assertion use `expect_knalr("R")` from the package root. In RStudio
+with rstudioapi installed, run `knalr_editor()` to place markers on the current
+buffer, including unsaved edits. The document needs an existing path.
+
 ## Optional testthat check
 
 Use this only if you want to test the **whole package** against a limit,
