@@ -55,7 +55,8 @@ impl Snapshot {
     pub fn add(&mut self, path: &Path, source: &str) -> Result<(), AnalysisError> {
         let mut file = Self::default();
         for unit in crate::source::units(path, source)? {
-            file.add_unit(path, unit)?;
+            let code = unit.code.as_ref();
+            crate::with_parser_stack(code, || file.add_unit(path, &unit))?;
         }
         self.entries.extend(file.entries);
         Ok(())
@@ -64,9 +65,9 @@ impl Snapshot {
     fn add_unit(
         &mut self,
         path: &Path,
-        unit: crate::source::Unit<'_>,
+        unit: &crate::source::Unit<'_>,
     ) -> Result<(), AnalysisError> {
-        let (tree, lines) = parse(&unit)?;
+        let (tree, lines) = parse(unit)?;
         let regions = score_file(&tree, &lines, unit.chunk.as_deref())?;
         let definitions: BTreeMap<_, _> = tree
             .syntax()

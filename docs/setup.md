@@ -256,6 +256,10 @@ comparison. A local scan with no source files reports an input error.
 If `knalr.toml` excludes every source file, the check passes with zero
 files scored.
 
+Long pipes use a larger parser stack. A single R file or chunk with more
+than 32,768 occurrences of `|>` and `%>%` combined returns an input error.
+The preliminary count includes comments and string literals.
+
 Git matching uses file, enclosing scope and name or callback role. Unique
 bodies can identify moves. Renaming and editing a function at once can
 look like a removal and an addition. Uncertain matches appear for review

@@ -99,6 +99,43 @@ pub fn analyze(source: &str) -> Result<Vec<Region>, AnalysisError> {
 
 /// Documents without R chunks are skipped, including in mixed-language projects.
 pub fn analyze_path(path: &Path, text: &str) -> Result<Option<Vec<Region>>, AnalysisError> {
+    with_parser_stack(text, || analyze_inner(path, text))
+}
+
+// Both Air's tree and Biome's parent-linked cursors can drop recursively,
+// even when analysis itself uses an iterative walk. Keep creation, use and
+// destruction on the same thread. Ordinary files need no worker.
+fn with_parser_stack<T: Send>(
+    text: &str,
+    f: impl FnOnce() -> Result<T, AnalysisError> + Send,
+) -> Result<T, AnalysisError> {
+    let pipes = text.matches("|>").count() + text.matches("%>%").count();
+    if pipes < 256 {
+        return f();
+    }
+    if pipes > 32_768 {
+        return Err(AnalysisError {
+            at: None,
+            message: "Too many pipe markers in one R input to analyse safely (maximum 32768)"
+                .into(),
+        });
+    }
+    let stack = (pipes * 4096).max(8 << 20);
+    std::thread::scope(|scope| {
+        let handle = std::thread::Builder::new()
+            .stack_size(stack)
+            .spawn_scoped(scope, f)
+            .map_err(|e| AnalysisError {
+                at: None,
+                message: format!("Cannot allocate R parser stack: {e}"),
+            })?;
+        handle
+            .join()
+            .unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
+}
+
+fn analyze_inner(path: &Path, text: &str) -> Result<Option<Vec<Region>>, AnalysisError> {
     let units = source::units(path, text)?;
     if units.is_empty() {
         return Ok(None);

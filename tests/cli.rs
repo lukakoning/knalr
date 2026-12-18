@@ -542,3 +542,31 @@ fn executable_fences_inside_html_and_caption_text_are_not_lost() {
         assert_eq!(regions[1]["score"], 1);
     }
 }
+
+#[test]
+fn long_pipeline_releases_its_syntax_tree_without_stack_overflow() {
+    let dir = tempfile::tempdir().unwrap();
+    let code = format!("d{}", " |> filter(x)".repeat(8000));
+    fs::write(dir.path().join("chain.R"), code).unwrap();
+    let out = run(dir.path(), &["--format=json"], 0);
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["files_scored"], 1);
+}
+
+#[test]
+fn excessive_pipeline_is_an_incomplete_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("chain.R"),
+        "d".to_owned() + &" |> f()".repeat(32769),
+    )
+    .unwrap();
+    let out = run(dir.path(), &["--format=json"], 2);
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        data["errors"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("pipe markers")
+    );
+}
