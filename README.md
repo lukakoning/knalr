@@ -180,3 +180,7 @@ expression separately.
 
 See the [scoring rules](docs/scoring.md) for more information on how knalr
 calculates cognitive complexity scores and how they differ from jarl's cyclomatic complexity scores.
+
+## Licence
+
+knalr is available under the [MIT licence](LICENSE).
