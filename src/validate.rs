@@ -25,7 +25,7 @@ fn invalid_escape(s: &str) -> Option<usize> {
             && let Some((_, escape)) = chars.next()
             && !matches!(
                 escape,
-                'a' | 'b' | 'f' | 'n' | 'r' | 't' | 'v' | '\\' | '\'' | '"' | '\x60' | '0'
+                ' ' | 'a' | 'b' | 'f' | 'n' | 'r' | 't' | 'v' | '\\' | '\'' | '"' | '\x60' | '0'
                     ..='7' | 'x' | 'u' | 'U' | '\r' | '\n'
             )
         {

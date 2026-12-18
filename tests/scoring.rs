@@ -983,6 +983,7 @@ fn enforce_r_pipe_formal_and_escape_restrictions() {
         "x |> _$key",
         "x |> f(a = y |> g(b=_))",
         r"x <- '\\q'",
+        r"cat('\   (')",
         r#"r"(\q)""#,
         r"x |> (\(v) v)()",
     ] {
