@@ -1,6 +1,6 @@
 mod bindings;
 mod calls;
-pub(crate) use calls::event_input;
+pub(crate) use calls::{event_input, site_inputs};
 
 use air_r_syntax::{
     AnyRExpression as Expr, RArgument, RBinaryExpression, RExpressionStatement, RIfStatement,

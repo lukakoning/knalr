@@ -355,3 +355,14 @@ fn excluded_links_do_not_break_git_review() {
             .contains("non-regular")
     );
 }
+
+#[test]
+fn piped_callback_crosses_the_default_gate() {
+    let low = "function(x) if(x) if(x) if(x) if(x) if(x) 1";
+    let old = format!("xs |> lapply({low})\nys |> lapply({low})");
+    let repo = Repo::new(&old);
+    repo.write(FILE, &old.replacen(" 1", " if(x) 1", 1));
+    let report = configured(repo.0.path(), &["--base=HEAD"], 1);
+    assert_eq!(report["changes"][0]["before"]["score"], 15);
+    assert_eq!(report["changes"][0]["after"]["score"], 21);
+}

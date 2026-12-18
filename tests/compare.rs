@@ -245,3 +245,23 @@ fn git_tracks_named_outputs_and_column_callbacks_through_edits() {
     assert_eq!(changes[0].kind, Kind::Increased);
     assert!(changes[0].regression);
 }
+
+#[test]
+fn piped_callbacks_follow_their_effective_inputs_across_rewrites() {
+    let low = "function(x) if(x) 1";
+    let high = "function(x) if(x) if(y) 1";
+    for pipe in ["|>", "%>%"] {
+        for first in [low, high] {
+            let old = format!("xs {pipe} lapply({low})\nys {pipe} lapply({first})");
+            for new in [
+                format!("ys {pipe} lapply({low})\nxs {pipe} lapply({high})"),
+                format!("lapply(ys,{low})\nlapply(xs,{high})"),
+            ] {
+                let changes = diff(&old, &new, 2);
+                assert_eq!(changes.len(), 2);
+                assert_eq!(changes[1].before.as_ref().unwrap().region.at.line, 1);
+                assert!(changes[1].regression);
+            }
+        }
+    }
+}

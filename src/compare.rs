@@ -170,14 +170,16 @@ fn call_site(node: &RSyntaxNode) -> Vec<String> {
             break;
         }
         if let Some(call) = RCall::cast(parent)
-            && let (Ok(callee), Ok(args)) = (call.function(), call.arguments())
+            && let Ok(callee) = call.function()
         {
             keys.push(format!("call:{}", normalized(callee.syntax())));
-            for arg in args.items().iter().flatten() {
-                if let Some(value) = arg.value()
-                    && (value.as_r_identifier().is_some() || value.as_any_r_value().is_some())
+            for (slot, (name, value)) in crate::score::site_inputs(&call).into_iter().enumerate() {
+                if value.as_r_identifier().is_some()
+                    || value.as_any_r_value().is_some()
+                    || value.as_r_extract_expression().is_some()
                 {
-                    keys.push(normalized(arg.syntax()));
+                    let slot = name.unwrap_or_else(|| format!("#{slot}"));
+                    keys.push(format!("{slot}:{}", normalized(value.syntax())));
                 }
             }
         }

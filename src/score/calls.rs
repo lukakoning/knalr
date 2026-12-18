@@ -296,14 +296,8 @@ fn parameter(args: &[Argument], formals: &[&str], target: usize) -> Option<usize
     })
 }
 
-// Reuse argument matching when Git needs a stable event identity.
-pub(crate) fn event_input(call: &RCall) -> Option<Expr> {
-    let (_, name) = callee(&call.function().ok()?).ok()??;
-    if !matches!(name.as_str(), "observeEvent" | "eventReactive") {
-        return None;
-    }
-    let pipe = call
-        .syntax()
+fn pipe_input(call: &RCall) -> Option<Pipe> {
+    call.syntax()
         .parent()
         .and_then(RBinaryExpression::cast)
         .and_then(|b| {
@@ -316,7 +310,23 @@ pub(crate) fn event_input(call: &RCall) -> Option<Expr> {
                 _ => return None,
             };
             Some((b.left().ok()?, marker))
-        });
-    let args = arguments(call, pipe).ok()?;
+        })
+}
+
+// Compare the effective inputs rather than the spelling of the pipe.
+pub(crate) fn site_inputs(call: &RCall) -> Vec<(Option<String>, Expr)> {
+    arguments(call, pipe_input(call))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|arg| Some((arg.name, arg.value?)))
+        .collect()
+}
+
+pub(crate) fn event_input(call: &RCall) -> Option<Expr> {
+    let (_, name) = callee(&call.function().ok()?).ok()??;
+    if !matches!(name.as_str(), "observeEvent" | "eventReactive") {
+        return None;
+    }
+    let args = arguments(call, pipe_input(call)).ok()?;
     args[parameter(&args, &["eventExpr"], 0)?].value.clone()
 }
