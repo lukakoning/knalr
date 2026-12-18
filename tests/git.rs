@@ -156,6 +156,13 @@ fn invalid_base_and_missing_commits_are_incomplete() {
     assert_eq!(report["changes"], serde_json::json!([]));
     assert_eq!(report["head_findings"][0]["score"], 3);
     assert_eq!(report["regressions"], 0);
+    repo.write(FILE, "f <- function(x) if(x) if(y) if(z) if(w) 1");
+    for (flag, len) in [("--summary", 0), ("--explain", 4)] {
+        let data = repo.check(&["--base", "HEAD", flag], 2);
+        let head = &data["head_findings"][0];
+        assert_eq!(head["contribution_count"], 4);
+        assert_eq!(head["contributions"].as_array().unwrap().len(), len);
+    }
     repo.check(&["--base", "no-such-reference"], 2);
 }
 

@@ -36,6 +36,12 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
             .changes
             .retain(|c| c.regression || c.kind == Kind::Ambiguous);
     }
+    for item in &mut report.head_findings {
+        output::prepare(&mut item.region, options.explain, true, None);
+        if options.summary {
+            item.region.contributions.clear();
+        }
+    }
     for change in &mut report.changes {
         if let Some(item) = &mut change.before {
             output::prepare(&mut item.region, options.explain, false, None);
@@ -122,9 +128,8 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
             compare_with_limits(before, after, |unit| report.thresholds.effective(unit));
         report.regressions = report.changes.iter().filter(|c| c.regression).count();
     } else {
-        for mut item in after.into_regions() {
+        for item in after.into_regions() {
             if item.region.score > report.thresholds.effective(item.region.unit) {
-                output::prepare(&mut item.region, false, true, None);
                 report.head_findings.push(item);
             }
         }
@@ -153,12 +158,14 @@ fn render(report: &Review, options: &Options) -> io::Result<()> {
         for item in &report.head_findings {
             write!(out, "Head only (uncompared)  ")?;
             output::header(&mut out, &item.path, &item.region, &report.thresholds)?;
-            output::summary(
-                &mut out,
-                &item.region,
-                &item.region.score.to_string(),
-                report.thresholds.effective(item.region.unit),
-            )?;
+            let limit = report.thresholds.effective(item.region.unit);
+            let score = item.region.score.to_string();
+            if options.explain {
+                writeln!(out)?;
+                output::details(&mut out, &item.region, &score, Some(limit), None, true)?;
+            } else {
+                output::summary(&mut out, &item.region, &score, limit)?;
+            }
         }
     } else {
         for change in &report.changes {
