@@ -102,7 +102,9 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
     }
     walker.finish_logic();
     nesting::aggregate(walker.nesting, &mut walker.regions);
-    walker.transformations.finish(&root, &mut walker.regions);
+    walker
+        .transformations
+        .finish(&root, &mut walker.regions, lines);
     if walker.regions[0].contributions.is_empty()
         && walker.regions[0].transformation_branches == 0
         && (!inventory || walker.regions[0].observations.is_empty())

@@ -1197,6 +1197,7 @@ fn data_context_and_recovery_observations_do_not_change_scoring() {
         [
             "grouping",
             "join",
+            "grouped input",
             "grouping",
             "in-place update",
             "cleanup",
@@ -1219,4 +1220,23 @@ fn explicit_exit_sites_are_descriptive_and_respect_capture() {
         r[0].observations.iter().map(|o| o.kind).collect::<Vec<_>>(),
         ["next", "break", "return"]
     );
+}
+
+#[test]
+fn grouping_links_are_limited_to_direct_recognised_consumers() {
+    for call in [
+        "x |> group_by(g) |> summarise(n=n())",
+        "filter(dplyr::rowwise(x),ok)",
+        "left_join(x, y=group_by(z,g))",
+    ] {
+        let r = analyze(&format!("function(x) {call}")).unwrap();
+        let link = r[0]
+            .observations
+            .iter()
+            .find(|o| o.kind == "grouped input")
+            .unwrap();
+        assert!(link.related_at.unwrap() < link.at);
+    }
+    let r = analyze("function(group_by){x |> group_by(g) |> filter(ok); x |> rowwise() |> custom() |> select(z)}").unwrap();
+    assert!(r[0].observations.iter().all(|o| o.kind != "grouped input"));
 }

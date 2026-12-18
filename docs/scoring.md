@@ -1003,11 +1003,12 @@ Decisions inside a step follow the same rules as in a direct call.
 knalr reports the shape of joins and binds separately from the score.
 
 Development builds also report grouping changes, joins, direct
-`DT[, column := value]` updates, `on.exit()` cleanup, Shiny validation
+`DT[, column := value]` updates, `on.exit()` cleanup, Shiny validation,
 explicit `return`, `next` and `break` sites, and inline versus referenced
 condition handlers as observations. Use
-`--summary` or read `observations` in JSON. These are syntactic hints.
-They cannot determine the table class or runtime grouping state. Each
+`--summary` or read `observations` in JSON. A `grouped input` observation at a recognised
+verb's closing parenthesis links back to a directly supplied `group_by()`
+or `rowwise()` call. These are syntactic hints. They cannot determine the table class or runtime grouping state. Each
 handler keeps its existing registration cost. The observations add zero.
 
 ```r

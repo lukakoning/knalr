@@ -189,6 +189,9 @@ impl Walker<'_> {
                 let at = self
                     .lines
                     .position(token.text_trimmed_range().start().into());
+                if matches!(name.as_str(), "group_by" | "rowwise") {
+                    self.transformations.group(&call, ctx.region, at);
+                }
                 self.observe(ctx, kind, at, Some(name.clone()), None);
             }
         }

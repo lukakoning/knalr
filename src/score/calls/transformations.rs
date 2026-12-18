@@ -9,7 +9,7 @@ use air_r_syntax::{
 use biome_rowan::AstNode;
 
 use super::{Argument, Expr, parameter};
-use crate::Region;
+use crate::{Lines, Observation, Position, Region};
 
 pub(super) enum Transform {
     Rows(&'static str),
@@ -47,6 +47,7 @@ enum Inputs {
 #[derive(Default)]
 pub(in crate::score) struct Transformations {
     steps: BTreeMap<usize, (usize, Inputs)>,
+    groups: HashMap<(usize, usize), Position>,
     // End of an evaluated identifier -> start of any shadowing parameter scope.
     mentions: Option<HashMap<usize, usize>>,
 }
@@ -131,6 +132,10 @@ impl Transformations {
         }
     }
 
+    pub(super) fn group(&mut self, call: &RCall, region: usize, at: Position) {
+        self.groups.insert((region, end(call.syntax())), at);
+    }
+
     pub(super) fn record(
         &mut self,
         call: &RCall,
@@ -160,7 +165,28 @@ impl Transformations {
         self.steps.insert(end(call.syntax()), (region, inputs));
     }
 
-    pub(in crate::score) fn finish(self, root: &Node, regions: &mut [Region]) {
+    pub(in crate::score) fn finish(self, root: &Node, regions: &mut [Region], lines: &Lines<'_>) {
+        // Only link directly consumed results. No assumptions about
+        // persistence through intervening verbs or named intermediates.
+        if !self.groups.is_empty() {
+            for (&end, (region, inputs)) in &self.steps {
+                let link = |source| {
+                    if let Some(&group) = self.groups.get(&(*region, source)) {
+                        regions[*region].observations.push(Observation {
+                            kind: "grouped input",
+                            at: lines.position(end - 1),
+                            name: None,
+                            related_at: Some(group),
+                        });
+                    }
+                };
+                match inputs {
+                    Inputs::Rows(x) => x.iter().copied().for_each(link),
+                    Inputs::Join(x, y) => x.iter().chain(y).copied().for_each(link),
+                    Inputs::Bind(sources) => sources.iter().copied().for_each(link),
+                }
+            }
+        }
         if self
             .steps
             .values()
