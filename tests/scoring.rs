@@ -716,6 +716,8 @@ fn flat_tables_are_free_and_decisions_in_their_results_are_nested() {
         "dplyr::replace_when(a ~ ifelse(b, 1, 2), x=x)",
         "data.table::fcase(a, 1, b, ifelse(c, 1, 2))",
         "fcase(a, 1, default=case_when(b ~ 2))",
+        "data.table::fcase(a=x,b=ifelse(x,1,0))",
+        "fcase(first=x,default=0,ifelse(x,1,0))",
     ] {
         assert_eq!(scores(expr), [2], "{expr}");
     }

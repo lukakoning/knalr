@@ -38,8 +38,8 @@ impl Walker<'_> {
             } else if kind == "fcase" {
                 // fcase alternates condition and value, excluding the named fallback.
                 let is_result = match arg.name.as_deref() {
-                    Some(name) => name == "default",
-                    None => {
+                    Some("default") => true,
+                    _ => {
                         let is_value = next_is_value;
                         next_is_value = !next_is_value;
                         is_value
