@@ -55,17 +55,18 @@ def escape(text, *, attribute=False):
 
 
 def render(report):
-    count = report["regressions"]
+    count = report.get("regressions", 0)
     limits = report.get("limits", {})
-    default = report["max_complexity"]
+    default = report.get("max_complexity", 15)
     policy = f"Limit **{default}**"
     if limits:
         overrides = ", ".join(f"{key} **{value}**" for key, value in limits.items())
         policy = f"Default **{default}** · {overrides}"
     lines = [
         "## knalr · R complexity",
+        f"CLI {report.get('cli_version', VERSION)} · Scoring rules {report.get('scoring_version', 1)}",
         "",
-        f"Changed R files **{report['files_changed']}** · "
+        f"Changed R files **{report.get('files_changed', 0)}** · "
         f"Regressions **{count}** · {policy}",
         "",
     ]
@@ -73,9 +74,11 @@ def render(report):
         lines += ["**Incomplete comparison**", ""]
     details = []
     for error in report["errors"]:
+        if isinstance(error, dict):
+            error = error["message"]
         print(f"::error::{escape(error)}")
         details.append(error)
-    for change in report["changes"]:
+    for change in report.get("changes", []):
         if change["kind"] == "ambiguous":
             item = change["after"] or change["before"]
             limit = limits.get(item["unit"], default)
@@ -151,7 +154,7 @@ def main():
         summary.write(render(report))
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print(f"report={path}", file=output)
-        print(f"regressions={report['regressions']}", file=output)
+        print(f"regressions={report.get('regressions', 0)}", file=output)
         print(f"status={result.returncode}", file=output)
 
 

@@ -74,7 +74,22 @@ enum Format {
 }
 
 fn main() -> ExitCode {
-    let Command::Check(options) = Cli::parse().command;
+    let cli = Cli::try_parse().unwrap_or_else(|error| {
+        let args: Vec<_> = std::env::args_os().take_while(|a| a != "--").collect();
+        if error.exit_code() == 2
+            && (args.iter().any(|a| a == "--format=json")
+                || args
+                    .windows(2)
+                    .any(|a| a[0] == "--format" && a[1] == "json"))
+        {
+            let mut report = serde_json::json!(output::VERSIONS);
+            report["errors"] = serde_json::json!([{"message":error.to_string(),"kind":"usage"}]);
+            let _ = writeln!(io::stdout().lock(), "{report}");
+            std::process::exit(2);
+        }
+        error.exit()
+    });
+    let Command::Check(options) = cli.command;
     if options.staged {
         return review::run(git::Request::Staged, &options);
     }

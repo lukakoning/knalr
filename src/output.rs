@@ -6,7 +6,18 @@ use std::path::Path;
 use crate::config::Limits;
 use knalr::{Contribution, Region};
 
-pub(super) const SCHEMA_VERSION: u8 = 2;
+#[derive(serde::Serialize)]
+pub(super) struct Versions {
+    schema_version: u8,
+    cli_version: &'static str,
+    scoring_version: u8,
+}
+
+pub(super) const VERSIONS: Versions = Versions {
+    schema_version: 2,
+    cli_version: env!("CARGO_PKG_VERSION"),
+    scoring_version: 2,
+};
 
 /// Full reports retain source order. The short view starts with the biggest
 /// new charge in a diff, even if an older decision is more expensive.

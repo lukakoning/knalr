@@ -662,3 +662,18 @@ fn summary_shows_children_without_multiplying_parent_scores() {
         serde_json::json!([])
     );
 }
+
+#[test]
+fn json_argument_errors_are_versioned_and_machine_readable() {
+    let dir = tempfile::tempdir().unwrap();
+    for args in [
+        vec!["--format=json", "--head=HEAD"],
+        vec!["--format", "json", "--max-complexity=-1"],
+    ] {
+        let out = run(dir.path(), &args, 2);
+        let r: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(r["cli_version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(r["scoring_version"], 2);
+        assert_eq!(r["errors"][0]["kind"], "usage");
+    }
+}

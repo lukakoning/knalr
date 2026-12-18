@@ -17,7 +17,8 @@ use crate::{
 
 #[derive(Serialize)]
 pub struct Report {
-    schema_version: u8,
+    #[serde(flatten)]
+    versions: output::Versions,
     #[serde(flatten)]
     pub thresholds: Limits,
     pub above_limit: usize,
@@ -70,7 +71,7 @@ pub fn check(options: &crate::Options) -> Report {
         Ok(policy) => policy,
         Err((path, error)) => {
             return Report {
-                schema_version: output::SCHEMA_VERSION,
+                versions: output::VERSIONS,
                 thresholds: Limits::uniform(limit.unwrap_or(DEFAULT_LIMIT)),
                 above_limit: 0,
                 files_scored: 0,
@@ -214,7 +215,7 @@ pub fn check(options: &crate::Options) -> Report {
             .then_with(|| a.issue.message.cmp(&b.issue.message))
     });
     Report {
-        schema_version: output::SCHEMA_VERSION,
+        versions: output::VERSIONS,
         files_scored,
         thresholds,
         above_limit,

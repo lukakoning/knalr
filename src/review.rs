@@ -13,7 +13,8 @@ use crate::{
 
 #[derive(Serialize)]
 struct Review {
-    schema_version: u8,
+    #[serde(flatten)]
+    versions: output::Versions,
     base: Option<String>,
     head: Option<String>,
     #[serde(flatten)]
@@ -67,7 +68,7 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
 
 fn review(input: Result<git::Diff, String>, limit: Option<usize>) -> Review {
     let mut report = Review {
-        schema_version: output::SCHEMA_VERSION,
+        versions: output::VERSIONS,
         base: None,
         head: None,
         thresholds: Limits::uniform(limit.unwrap_or(DEFAULT_LIMIT)),

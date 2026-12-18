@@ -347,7 +347,13 @@ Run the relevant tests and check again. Report remaining findings and errors.
 ## JSON for coding agents
 
 Run `knalr check R --format json` or `knalr check --base HEAD --format json`.
-In schema **2**, read `errors` first. The default report omits passing
+In schema **2**, read `errors` first. Development builds report
+`cli_version` and `scoring_version` separately. Scoring version 2 starts
+with the 0.7 development series. A usage error in JSON mode returns
+exit 2 with a short envelope and `errors[0].kind = "usage"`. File errors
+carry a path, position when available, and message. Comparison errors
+are strings. Check for empty stdout when invoking older versions or
+handling a process failure. The default report omits passing
 functions. Use `--explain` for the full list and all contributions in
 source order, including unchanged functions in changed files.
 
