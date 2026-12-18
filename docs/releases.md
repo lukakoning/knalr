@@ -4,7 +4,7 @@ Use the GitHub CLI signed in to `lukakoning/knalr` and Python 3.9 or newer.
 Release the same executables that passed CI.
 
 1. Update the version in Cargo.toml and Cargo.lock. Push to main and wait
-   for all four jobs to pass. Copy the run ID from the Actions URL.
+   for all jobs to pass, including the R semantics checks. Copy the run ID from the Actions URL.
 2. Run `python .github/prepare-release.py RUN_ID 0.6.0`, substituting the
    actual version. The script accepts only a successful push to main. It
    checks GitHub's archive digests and each executable's SHA-256 checksum

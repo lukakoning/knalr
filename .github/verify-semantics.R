@@ -1,0 +1,66 @@
+# Independent checks on small examples only. No project source is evaluated.
+cat(R.version.string, "\n")
+for (package in c("knitr", "shiny", "purrr", "data.table", "R6", "rlang", "dplyr")) {
+  cat(package, as.character(packageVersion(package)), "\n")
+}
+binary <- commandArgs(trailingOnly = TRUE)[1]
+stopifnot(file.exists(binary))
+check <- function(src, status) {
+  path <- tempfile(fileext = ".R")
+  on.exit(unlink(path))
+  writeLines(src, path)
+  output <- suppressWarnings(system2(binary, c("check", shQuote(path), "--format=json",
+                                               "--explain", "--fail"), stdout = TRUE))
+  code <- attr(output, "status")
+  stopifnot(identical(if (is.null(code)) 0L else code, status))
+  jsonlite::fromJSON(paste(output, collapse = "\n"), simplifyVector = FALSE)
+}
+for (src in c("x |> sqrt", "f <- function(x, x) x", "x |> f(_)", "x <- _", "x <- '\\q'")) {
+  err <- tryCatch({parse(text=src); NULL}, error=conditionMessage)
+  stopifnot(is.character(err))
+  stopifnot(length(check(src, 2L)$errors) == 1L)
+}
+for (src in c("x |> f(a=_)", "x |> _[[1]]$key", "x |> f(y |> g(b=_))")) {
+  stopifnot(length(parse(text = src)) == 1L, check(src, 0L)$files_scored == 1L)
+}
+for (callee in c("ifelse", "(base::ifelse)")) {
+  f <- paste0("function(x) ", strrep("if(x) ", 5), callee, "(x,1,2)")
+  region <- check(f, 1L)$files[[1]]$regions[[1]]
+  stopifnot(region$score == 21L, region$unit == "function", region$max_depth == 6L)
+}
+ticks <- strrep(intToUtf8(96), 3)
+open <- paste0(ticks, "{r}")
+render <- function(lines) knitr::knit(text=lines, quiet=TRUE, envir=new.env())
+html <- render(c("<details>", "<summary>Code</summary>", open, "if(TRUE) 1", ticks, "</details>"))
+caption <- render(c(open, "#| fig-cap: |", "#|   eval: false", "if(TRUE) 1", ticks))
+disabled <- render(c(open, "#| eval = FALSE", "if(TRUE) 1", ticks))
+stopifnot(grepl("[1] 1", html, fixed=TRUE), grepl("[1] 1", caption, fixed=TRUE),
+          !grepl("[1] 1", disabled, fixed=TRUE))
+A <- R6::R6Class("A", list(run=function(x) if(x) 1 else 2))
+B <- R6::R6Class("B", public=list(run=function(x) if(x) 1 else 2))
+'j' <- function(x) if(x>0) j(x-1) else "done"
+stopifnot(identical(j(3), "done"))
+for (x in c(TRUE,FALSE)) {
+  a <- shiny::reactive(quote(if(x) 1 else 2), quoted=TRUE)
+  b <- shiny::reactive(if(x) 1 else 2)
+  stopifnot(
+    identical(shiny::isolate(a()), shiny::isolate(b())),
+    identical(A$new()$run(x), B$new()$run(x)),
+    identical(base::ifelse(x,1,2), (base::ifelse)(x,1,2)),
+    identical(data.table::fcase(a=x,b=ifelse(x,1,0)),data.table::fcase(x,ifelse(x,1,0))),
+    identical(eval(ex=quote(if(x) 1)),eval(expr=quote(if(x) 1))),
+    identical(tryCatch(ex=if(x) 1,error=identity),tryCatch(expr=if(x) 1,error=identity)),
+    identical((function(x) { {quote <- identity}; quote(if (x) 1 else 2) })(x),if(x) 1 else 2)
+  )
+}
+xs <- list(TRUE, FALSE)
+stopifnot(
+  identical(purrr::map_depth(xs,1,~ if(.x) 1),purrr::map_depth(xs,1,function(y) if(y) 1)),
+  !identical(rlang::exprs(1,.named=if(TRUE) TRUE else FALSE),
+             rlang::exprs(1,.named=if(FALSE) TRUE else FALSE))
+)
+value <- c(5, 15, 25, NA)
+one <- dplyr::case_when(value > 10 ~ "large", value > 20 ~ "huge", .default="other")
+two <- dplyr::case_when(value > 20 ~ "huge", value > 10 ~ "large", .default="other")
+stopifnot(one[3] == "large", two[3] == "huge")
+cat("R checks passed.\n")
