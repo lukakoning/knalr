@@ -39,12 +39,18 @@ enum Inputs {
     Bind(Vec<usize>),
 }
 
+struct Step {
+    region: usize,
+    verb: usize,
+    inputs: Inputs,
+}
+
 // The closing parenthesis identifies a call in both direct and piped forms.
 // Every input ends before its consumer, so processing in this order also
 // handles long chains without recursion.
 #[derive(Default)]
 pub(in crate::score) struct Transformations {
-    steps: BTreeMap<usize, (usize, Inputs)>,
+    steps: BTreeMap<usize, Step>,
     groups: HashMap<(usize, usize), Position>,
     // End of an evaluated identifier -> start of any shadowing parameter scope.
     mentions: Option<HashMap<usize, usize>>,
@@ -144,14 +150,30 @@ impl Transformations {
                     .collect(),
             ),
         };
-        self.steps.insert(end(call.syntax()), (region, inputs));
+        let Some(token) = call
+            .function()
+            .ok()
+            .and_then(|f| super::unparenthesized(f).ok())
+            .and_then(|f| f.syntax().last_token())
+        else {
+            return;
+        };
+        let verb = token.text_trimmed_range().start().into();
+        self.steps.insert(
+            end(call.syntax()),
+            Step {
+                region,
+                verb,
+                inputs,
+            },
+        );
     }
 
     pub(in crate::score) fn finish(self, root: &Node, regions: &mut [Region], lines: &Lines<'_>) {
         // Only link directly consumed results. No assumptions about
         // persistence through intervening verbs or named intermediates.
         if !self.groups.is_empty() {
-            for (&end, (region, inputs)) in &self.steps {
+            for (&end, Step { region, inputs, .. }) in &self.steps {
                 let link = |source| {
                     if let Some(&group) = self.groups.get(&(*region, source)) {
                         regions[*region].observations.push(Observation {
@@ -172,23 +194,36 @@ impl Transformations {
         if self
             .steps
             .values()
-            .all(|(_, inputs)| matches!(inputs, Inputs::Rows(_)))
+            .all(|step| matches!(step.inputs, Inputs::Rows(_)))
         {
             return;
         }
         let links = self.adjacent_bindings(root);
-        let mut depths = HashMap::new();
-        for (at, (region, inputs)) in self.steps {
-            let depth = |pos| {
+        let mut prepared = BTreeMap::new();
+        let mut depths = HashMap::<_, (usize, usize)>::new();
+        for (
+            at,
+            Step {
+                region,
+                verb,
+                inputs,
+            },
+        ) in self.steps
+        {
+            let source = |pos| {
                 let source = links.get(&pos).copied().unwrap_or(pos);
                 depths.get(&(region, source)).copied()
             };
+            let depth = |pos| source(pos).map(|(d, _)| d);
             let (branches, peak) = match inputs {
                 Inputs::Rows(x) => (0, x.and_then(depth).unwrap_or(0)),
                 Inputs::Join(x, y) => {
                     let main = x.and_then(depth).unwrap_or(0);
-                    match y.and_then(depth) {
-                        Some(side) => (1, main.max(side + 1)),
+                    match y.and_then(source) {
+                        Some((side, from)) => {
+                            prepared.insert((region, lines.position(verb)), lines.position(from));
+                            (1, main.max(side + 1))
+                        }
                         None => (0, main),
                     }
                 }
@@ -204,10 +239,17 @@ impl Transformations {
                     }
                 }
             };
-            depths.insert((region, at), peak);
+            depths.insert((region, at), (peak, verb));
             let r = &mut regions[region];
             r.transformation_branches += branches;
             r.transformation_depth = r.transformation_depth.max(peak);
+        }
+        for (i, region) in regions.iter_mut().enumerate() {
+            for item in &mut region.observations {
+                if item.kind == "join" {
+                    item.related_at = prepared.remove(&(i, item.at));
+                }
+            }
         }
     }
 

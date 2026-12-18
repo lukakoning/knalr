@@ -329,6 +329,15 @@ pub(super) fn details(
             writeln!(out)?;
         }
         for item in &region.observations {
+            if item.kind == "join"
+                && let Some(source) = item.related_at
+            {
+                writeln!(
+                    out,
+                    "  The join at {}:{} uses a second table prepared at {}:{}.",
+                    item.at.line, item.at.column, source.line, source.column
+                )?;
+            }
             if item.kind == "dependent test"
                 && let (Some(name), Some(previous)) = (&item.name, item.related_at)
             {

@@ -1088,7 +1088,7 @@ input in a different argument.
 When a join prepares its second table inline, you have to follow
 that preparation before returning to the main table.
 
-knalr 0.6.0 reports this work separately under
+knalr reports this work separately under
 **Data transformations**. These measurements don't affect the
 complexity score or CI.
 
@@ -1118,9 +1118,13 @@ nested <- function(x, y, z) {
 joins.R:3:15  successive
   Cognitive complexity 0  (5 lines, depth 0)
   Data transformations  2 branches, depth 1
+  The join at 5:5 uses a second table prepared at 5:20.
+  The join at 6:5 uses a second table prepared at 6:20.
 joins.R:9:11  nested
   Cognitive complexity 0  (6 lines, depth 0)
   Data transformations  2 branches, depth 2
+  The join at 10:8 uses a second table prepared at 11:28.
+  The join at 11:28 uses a second table prepared at 11:43.
 ```
 
 In `successive()` both joins attach directly to `x`. In `nested()`

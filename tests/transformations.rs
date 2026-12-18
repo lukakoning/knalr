@@ -102,6 +102,23 @@ fn only_prepared_table_inputs_create_branches() {
 }
 
 #[test]
+fn prepared_joins_link_to_the_verb_that_produced_the_second_input() {
+    let rows = analyze(
+        "f <- function() {
+        current <- y |> dplyr::filter(active)
+        x |> dplyr::left_join(current)
+        left_join(x, unknown(y))
+    }",
+    )
+    .unwrap();
+    let joins = &rows[0].observations;
+    assert_eq!(joins[0].kind, "join");
+    let prep = joins[0].related_at.unwrap();
+    assert_eq!((prep.line, prep.column), (2, 32));
+    assert_eq!(joins[1].related_at, None);
+}
+
+#[test]
 fn nested_and_successive_joins_have_different_peaks() {
     let nested = "x |> left_join(y |> inner_join(z |> select(id)) |> filter(active))";
     let serial = "x |> left_join(filter(y, active)) |> inner_join(select(z, id))";
