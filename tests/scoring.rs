@@ -1157,3 +1157,26 @@ fn reactive_accesses_link_to_the_local_declaration_without_adding_points() {
     assert_eq!(r[3].observations[0].name.as_deref(), Some("go"));
     assert!(r[4].observations.is_empty());
 }
+
+#[test]
+fn data_context_and_recovery_observations_do_not_change_scoring() {
+    let code = "function(x) {x |> group_by(g) |> left_join(y) |> ungroup(); DT[,a := 1]; on.exit(clean()); req(x); tryCatch(x,error=identity,warning=function(w) NULL)}";
+    let r = analyze(code).unwrap();
+    assert_eq!(r[0].score, 2);
+    assert_eq!(
+        r[0].observations.iter().map(|o| o.kind).collect::<Vec<_>>(),
+        [
+            "grouping",
+            "join",
+            "grouping",
+            "in-place update",
+            "cleanup",
+            "validation",
+            "handler reference",
+            "inline handler"
+        ]
+    );
+    let r =
+        analyze("function(group_by){group_by(x,g); quote(req(x)); other::left_join(x,y)}").unwrap();
+    assert!(r[0].observations.is_empty());
+}

@@ -170,6 +170,27 @@ impl Walker<'_> {
                 );
             }
         }
+        if origin == Origin::Unknown {
+            let category = match (package.as_str(), name.as_str()) {
+                ("" | "dplyr", "group_by" | "ungroup" | "rowwise") => Some("grouping"),
+                ("" | "shiny", "req" | "validate" | "need") => Some("validation"),
+                ("" | "base", "on.exit") => Some("cleanup"),
+                _ if matches!(
+                    &role,
+                    Some(Role::Transform(transformations::Transform::Join))
+                ) =>
+                {
+                    Some("join")
+                }
+                _ => None,
+            };
+            if let Some(kind) = category {
+                let at = self
+                    .lines
+                    .position(token.text_trimmed_range().start().into());
+                self.observe(ctx, kind, at, Some(name.clone()), None);
+            }
+        }
         if origin == Origin::Function(ctx.region) || (recall && origin == Origin::Unknown) {
             self.add(ctx, token, "recursion", 1);
         } else if let Some(role) = role.filter(|_| origin == Origin::Unknown) {
@@ -251,7 +272,15 @@ impl Walker<'_> {
                 && !(label == "finally" && matches!(mode, Handler::TryCatch))
                 && let Some(token) = arg.source.and_then(|arg| arg.syntax().first_token())
             {
-                self.add(ctx, token, kind, ctx.depth + 1);
+                let at = self.add(ctx, token, kind, ctx.depth + 1);
+                let form = if matches!(arg.value, Some(Expr::RFunctionDefinition(_))) {
+                    "inline handler"
+                } else if matches!(arg.value, Some(Expr::RIdentifier(_))) {
+                    "handler reference"
+                } else {
+                    "handler expression"
+                };
+                self.observe(ctx, form, at, Some(label), None);
             }
             if let Some(value) = arg.value {
                 self.push(value, ctx);
