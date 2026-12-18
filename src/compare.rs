@@ -150,7 +150,7 @@ fn call_site(node: &RSyntaxNode) -> Vec<String> {
         && let Ok(args) = call.arguments()
     {
         if let Some(event) = crate::score::event_input(&call) {
-            keys.push(normalized(event.syntax()));
+            keys.push(format!("event:{}", normalized(event.syntax())));
         }
         for arg in args.items().iter().flatten() {
             if let Some(label) = arg.name_clause()
@@ -275,6 +275,21 @@ pub fn compare_with_limits(
             uncertain_new.extend(matches.uncertain_new);
         }
         for (i, j) in matches.pairs {
+            // The broad role fallback must not turn a replacement of
+            // both trigger and handler into a confident score decrease.
+            let events = |entry: &Entry| {
+                entry
+                    .site
+                    .iter()
+                    .filter(|s| s.starts_with("event:"))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            if pass == 2 && events(old[i].as_ref().unwrap()) != events(new[j].as_ref().unwrap()) {
+                uncertain_old.insert(i);
+                uncertain_new.insert(j);
+                continue;
+            }
             let a = old[i].take().unwrap();
             let b = new[j].take().unwrap();
             let kind = match b.item.region.score.cmp(&a.item.region.score) {

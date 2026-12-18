@@ -281,3 +281,18 @@ fn deferred_fingerprints_track_the_body_including_piped_expressions() {
     let r = &edited[0].after.as_ref().unwrap().region;
     assert_eq!((r.span_start.unwrap().line, r.at.line, r.lines), (1, 4, 4));
 }
+
+#[test]
+fn replacing_a_trigger_and_its_handler_requires_review() {
+    let changes = diff(
+        "observeEvent(input$old,if(x) if(y) if(z) 1)",
+        "observeEvent(input$new,if(a) if(b) 2)",
+        2,
+    );
+    assert_eq!(changes.len(), 2);
+    assert!(
+        changes
+            .iter()
+            .all(|c| c.kind == Kind::Ambiguous && !c.regression)
+    );
+}

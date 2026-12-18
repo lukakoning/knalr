@@ -78,7 +78,10 @@ def render(report):
     for change in report["changes"]:
         if change["kind"] == "ambiguous":
             item = change["after"] or change["before"]
-            details.append(f"Review ambiguous match at {item['path']}:{item['at']['line']}")
+            limit = limits.get(item["unit"], default)
+            side = "head" if change["after"] else "base"
+            details.append(f"Review ambiguous {side} match at {item['path']}:{item['at']['line']} "
+                           f"(score {item['score']}, limit {limit})")
         if not change["regression"]:
             continue
         item = change["after"]
