@@ -2,7 +2,7 @@
 use air_r_syntax::{RCall, RUnaryExpression};
 use biome_rowan::{AstNode, SyntaxResult};
 
-use super::{Context, Expr, Pipe, Walker, arguments, parameter};
+use super::{Context, Expr, Pipe, Walker, arguments, selector_argument};
 
 #[derive(Clone, Copy)]
 pub(super) enum Mode {
@@ -38,7 +38,16 @@ impl Walker<'_> {
         evaluated: bool,
     ) -> SyntaxResult<()> {
         let args = arguments(&call, pipe)?;
-        let expr = parameter(&args, &["expr"], 0);
+        let formals: &[&str] = match super::callee(&call.function()?)?
+            .as_ref()
+            .map(|(_, n)| n.as_str())
+        {
+            Some("eval.parent") => &["expr", "n"],
+            Some("eval_tidy") => &["expr", "data", "env"],
+            Some("eval") => &["expr", "envir", "enclos"],
+            _ => &["expr", "env"],
+        };
+        let expr = selector_argument(&args, formals);
         for (i, arg) in args.into_iter().enumerate() {
             let Some(value) = arg.value else { continue };
             match mode {
@@ -52,6 +61,14 @@ impl Walker<'_> {
                 Mode::Data => {}
                 Mode::Substitute if Some(i) != expr => self.push(value, ctx),
                 Mode::Quote | Mode::Substitute | Mode::Capture if evaluated => {
+                    self.push(value, ctx)
+                }
+                Mode::CaptureList
+                    if matches!(
+                        arg.name.as_deref(),
+                        Some(".named" | ".ignore_empty" | ".unquote_names")
+                    ) =>
+                {
                     self.push(value, ctx)
                 }
                 Mode::Capture | Mode::CaptureList => self.injections(value, ctx)?,

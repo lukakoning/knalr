@@ -1054,3 +1054,18 @@ fn shiny_quoted_bodies_and_explicit_decorators_preserve_ownership() {
         "<renderText>"
     );
 }
+
+#[test]
+fn evaluation_formals_match_unique_prefixes_and_capture_options_run_now() {
+    assert_eq!(scores("tryCatch(ex=if(x) 1,error=identity)"), [2]);
+    assert_eq!(scores("tryCatch(expr=x,ex=identity,error=identity)"), [2]);
+    assert_eq!(scores("eval(ex=quote(if(x) 1))"), [1]);
+    assert_eq!(
+        scores("eval(envir=quote(if(x) 1),ex=1)"),
+        Vec::<usize>::new()
+    );
+    assert_eq!(
+        scores("rlang::exprs(if(a) 1,.named=if(x) TRUE else FALSE)"),
+        [2]
+    );
+}

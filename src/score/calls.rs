@@ -177,9 +177,11 @@ impl Walker<'_> {
             Handler::Calling => "calling handler",
             _ => "handler",
         };
-        for arg in arguments(&call, pipe)? {
+        let args = arguments(&call, pipe)?;
+        let expression = selector_argument(&args, &["expr"]);
+        for (i, arg) in args.into_iter().enumerate() {
             if let Some(label) = arg.name
-                && label != "expr"
+                && Some(i) != expression
                 && !(label == "finally" && matches!(mode, Handler::TryCatch))
                 && let Some(token) = arg.source.and_then(|arg| arg.syntax().first_token())
             {
@@ -259,8 +261,8 @@ fn arguments(call: &RCall, mut pipe: Option<Pipe>) -> SyntaxResult<Vec<Argument>
     Ok(args)
 }
 
-// In the supported vector choices, no other formal shares the selector's
-// initial. Match an abbreviated selector before taking a positional value.
+// Only formals before ... are eligible for partial matching. Match the selector
+// before taking a positional value.
 fn selector_argument(args: &[Argument], formals: &[&str]) -> Option<usize> {
     let Some((&selector, other)) = formals.split_first() else {
         // switch always selects on the first input, even with a result named EXPR.
