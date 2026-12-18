@@ -396,6 +396,42 @@ fn s7_property_hooks_are_scored_independently() {
 }
 
 #[test]
+fn search_and_selection_formulas_have_the_same_owner_as_functions() {
+    for expr in [
+        "purrr::detect_index(xs, PRED)",
+        "xs |> detect_index(.f = (PRED))",
+        "select(df, tidyselect::where(fn = PRED))",
+        "dplyr::where(PRED)",
+        "df %>% dplyr::rename_with(.fn = PRED)",
+    ] {
+        for predicate in ["~ if (.x) a else b", "function(.x) if (.x) a else b"] {
+            let code = format!(
+                "f <- function() if (ready) {}",
+                expr.replace("PRED", predicate)
+            );
+            let r = analyze(&code).unwrap();
+            assert_eq!(r.len(), 2, "{code}");
+            assert_eq!((r[0].score, r[1].score), (1, 2), "{code}");
+            assert_eq!(r[1].unit, knalr::UnitKind::Callback);
+            assert_eq!(r[1].enclosing, Some(r[0].at));
+        }
+    }
+    let r = analyze("f <- function() left_join(x, rename_with(y, ~ if (.x) a else b))").unwrap();
+    assert_eq!(
+        (r[0].transformation_branches, r[0].score, r[1].score),
+        (1, 0, 2)
+    );
+    for expr in [
+        "other::where(~if (x) a)",
+        "where(~if (x) a)",
+        "rename_with(df, identity, .cols = ~if (x) a)",
+        "lm(y ~ if (x) a)",
+    ] {
+        assert_eq!(scores(&format!("function(where) if (ready) {expr}")), [3]);
+    }
+}
+
+#[test]
 fn map_formulas_reset_depth_only_in_known_callback_slots() {
     for source in [
         "purrr::map(xs, ~ if (x) if(y) 1)",

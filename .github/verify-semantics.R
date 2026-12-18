@@ -63,4 +63,13 @@ value <- c(5, 15, 25, NA)
 one <- dplyr::case_when(value > 10 ~ "large", value > 20 ~ "huge", .default="other")
 two <- dplyr::case_when(value > 20 ~ "huge", value > 10 ~ "large", .default="other")
 stopifnot(one[3] == "large", two[3] == "huge")
+df <- data.frame(id = 1:2, flag = c(TRUE, FALSE))
+stopifnot(
+  identical(purrr::detect_index(xs, ~ if (.x) TRUE else FALSE),
+            purrr::detect_index(xs, function(x) if (x) TRUE else FALSE)),
+  identical(dplyr::select(df, tidyselect::where(~ if (is.numeric(.x)) TRUE else FALSE)),
+            dplyr::select(df, tidyselect::where(function(x) if (is.numeric(x)) TRUE else FALSE))),
+  identical(dplyr::rename_with(df, ~ if (length(.x)) toupper(.x) else .x),
+            dplyr::rename_with(df, function(x) if (length(x)) toupper(x) else x))
+)
 cat("R checks passed.\n")

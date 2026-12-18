@@ -1,12 +1,12 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "knalr check JSON reports, schema 2 (scoring version 2)",
+  "title": "knalr check JSON reports, schema 2 (scoring versions 2 and 3)",
   "type": "object",
   "required": ["schema_version", "cli_version", "scoring_version"],
   "properties": {
     "schema_version": {"const": 2},
     "cli_version": {"type": "string"},
-    "scoring_version": {"const": 2}
+    "scoring_version": {"enum": [2, 3]}
   },
   "oneOf": [
     {"$ref": "#/definitions/scan"},

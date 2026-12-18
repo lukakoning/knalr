@@ -16,7 +16,7 @@ pub(super) struct Versions {
 pub(super) const VERSIONS: Versions = Versions {
     schema_version: 2,
     cli_version: env!("CARGO_PKG_VERSION"),
-    scoring_version: 2,
+    scoring_version: 3,
 };
 
 /// Full reports retain source order. The short view starts with the biggest

@@ -191,6 +191,32 @@ fn parentheses_preserve_the_role_of_an_edited_formula() {
 }
 
 #[test]
+fn detect_index_formula_rewrite_cannot_trip_the_caller_limit() {
+    let source = |predicate: &str| {
+        format!(
+            "f <- function(xs) if(length(xs)) purrr::detect_index(xs, {predicate} if(a) if(b) if(c) if(d) .x else FALSE else FALSE else FALSE else FALSE)"
+        )
+    };
+    let changes = knalr::compare::compare_with_limits(
+        snapshot("a.R", &source("function(.x)")),
+        snapshot("a.R", &source("~")),
+        |unit| {
+            if unit == knalr::UnitKind::Callback {
+                14
+            } else {
+                15
+            }
+        },
+    );
+    assert_eq!(changes.len(), 2);
+    for (change, score) in changes.iter().zip([1, 14]) {
+        assert!(!change.regression);
+        assert_eq!(change.before.as_ref().unwrap().region.score, score);
+        assert_eq!(change.after.as_ref().unwrap().region.score, score);
+    }
+}
+
+#[test]
 fn map_formula_uses_the_same_git_role_as_an_anonymous_function() {
     let old = "f <- function() if (a) purrr::map(xs, function(x) if(x) 1)";
     let new = "f <- function() if (a) purrr::map(xs, ~ if(.x) if(y) 1)";

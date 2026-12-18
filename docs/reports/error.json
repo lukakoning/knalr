@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "cli_version": "0.7.0",
-  "scoring_version": 2,
+  "cli_version": "0.8.0-dev",
+  "scoring_version": 3,
   "max_complexity": 1,
   "above_limit": 0,
   "files_scored": 0,

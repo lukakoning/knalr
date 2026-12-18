@@ -200,7 +200,10 @@ impl Walker<'_> {
         } else if let Some(role) = role.filter(|_| origin == Origin::Unknown) {
             return match role {
                 Role::Quotation(mode) => self.quotation(call, ctx, pipe, mode, incoming.evaluated),
-                Role::Callback(callback) => self.callback(call, ctx, pipe, &name, callback),
+                Role::Callback(callback) => {
+                    let args = arguments(&call, pipe)?;
+                    self.callback(call, incoming, args, &name, callback)
+                }
                 Role::Conditional(kind, formals) => {
                     self.conditional(call, ctx, pipe, kind, formals)
                 }
@@ -208,6 +211,11 @@ impl Walker<'_> {
                 Role::Transform(kind) => {
                     let args = arguments(&call, pipe)?;
                     self.transformations.record(&call, ctx.region, kind, &args);
+                    // A verb such as rename_with() also accepts a formula.
+                    // Record the table edge, then visit each argument once.
+                    if let Some(callback) = callbacks::mapping(&package, &name) {
+                        return self.callback(call, incoming, args, &name, callback);
+                    }
                     for value in args.into_iter().filter_map(|a| a.value) {
                         self.push(value, ctx);
                     }

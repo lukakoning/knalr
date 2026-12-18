@@ -2,7 +2,7 @@
 use air_r_syntax::{RBinaryExpression, RCall};
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
-use super::{Argument, Context, Expr, Pipe, Walker, arguments, callee, methods, parameter};
+use super::{Argument, Context, Expr, Walker, arguments, callee, methods, parameter};
 use crate::UnitKind;
 
 type Formals = &'static [&'static str];
@@ -42,6 +42,8 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
             NamedFormulas(&["labels", "breaks", "minor_breaks", "limits"])
         }
         ("" | "dplyr", "across" | "if_any" | "if_all") => Formula(&[".cols", ".fns"]),
+        ("" | "dplyr", "rename_with") => Formula(&[".data", ".fn"]),
+        ("" | "tidyselect" | "dplyr", "where") => Formula(&["fn"]),
         ("" | "dplyr", "group_map" | "group_modify" | "group_walk") => Formula(&[".data", ".f"]),
         ("" | "rlang", "as_function") => Formula(&["x"]),
         ("" | "purrr", "as_mapper" | "safely" | "possibly" | "quietly") => Formula(&[".f"]),
@@ -49,7 +51,7 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
             "" | "purrr",
             "map" | "map_lgl" | "map_int" | "map_dbl" | "map_chr" | "map_vec" | "map_dfr"
             | "map_dfc" | "walk" | "imap" | "imap_lgl" | "imap_int" | "imap_dbl" | "imap_chr"
-            | "imap_vec" | "iwalk" | "modify" | "reduce" | "accumulate" | "detect",
+            | "imap_vec" | "iwalk" | "modify" | "reduce" | "accumulate" | "detect" | "detect_index",
         ) => Formula(&[".x", ".f"]),
         ("" | "purrr", "map_depth" | "modify_depth") => Formula(&[".x", ".depth", ".f"]),
         ("" | "purrr", "map_if" | "modify_if") => Formula(&[".x", ".p", ".f"]),
@@ -169,12 +171,12 @@ impl Walker<'_> {
     pub(super) fn callback(
         &mut self,
         call: RCall,
-        ctx: Context,
-        pipe: Option<Pipe>,
+        incoming: Context,
+        mut args: Vec<Argument>,
         name: &str,
         callback: Callback,
     ) -> SyntaxResult<()> {
-        let mut args = arguments(&call, pipe)?;
+        let ctx = incoming.child();
         let (formals, named): (Formals, Formals) = match callback {
             Callback::Formula(f) => (f, &[]),
             Callback::NamedFormulas(names) => (&[], names),

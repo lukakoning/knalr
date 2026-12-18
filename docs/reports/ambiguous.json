@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "cli_version": "0.7.0",
-  "scoring_version": 2,
-  "base": "ff2363a63a50e970309b84bf1a4dfa2813a09428",
+  "cli_version": "0.8.0-dev",
+  "scoring_version": 3,
+  "base": "33452482f0529f126c47c5154c8a153476109985",
   "head": "worktree",
   "max_complexity": 1,
   "files_changed": 1,

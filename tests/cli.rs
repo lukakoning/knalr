@@ -677,7 +677,7 @@ fn json_argument_errors_are_versioned_and_machine_readable() {
         let out = run(dir.path(), &args, 2);
         let r: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(r["cli_version"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(r["scoring_version"], 2);
+        assert_eq!(r["scoring_version"], 3);
         assert_eq!(r["errors"][0]["kind"], "usage");
     }
 }

@@ -340,8 +340,9 @@ See the [JSON schema for 0.7.0](report.schema.json) and
 sample reports for a [finding](reports/finding.json), [increase](reports/increase.json),
 [ambiguous match](reports/ambiguous.json) and [parser error](reports/error.json).
 In schema **2**, read `errors` first. knalr 0.7.0 reports
-`cli_version` and `scoring_version` separately. Scoring version 2 starts
-with knalr 0.7.0. A usage error in JSON mode returns
+`cli_version` and `scoring_version` separately. Version 0.7.0 uses scoring
+version 2. The development build uses scoring version 3. Recheck both
+revisions with the same binary when comparing scores. A usage error in JSON mode returns
 exit 2 with a short envelope and `errors[0].kind = "usage"`. File errors
 carry a path, position when available, and message. Comparison errors
 are strings. Check for empty stdout when invoking older versions or
