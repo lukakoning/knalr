@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - run: python3 .github/sync-release.py
       - run: rustup toolchain install 1.94.1 --profile minimal
       - run: cargo +1.94.1 test --locked
       - uses: r-lib/actions/setup-r@465b7d8e732ca3921382b1674c59bada9cbf3399

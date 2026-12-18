@@ -63,7 +63,9 @@ It works for scripts and packages. No local knalr installation is needed.
 To update an existing workflow, copy the `uses: lukakoning/knalr@…` line
 from the [current example](../examples/knalr.yaml). The Action gets the
 new CLI's checksums after the CLI release is tagged. Keep the example's
-commit ID and remove any `max-complexity: '15'` line if you want the
+commit ID. The CLI tag `v0.6.0` still embeds CLI 0.5.0 in the Action and uv
+installer because the release checksums were added in a later commit.
+Use the example SHA for the Action. Remove any `max-complexity: '15'` line if you want the
 limit to come from `knalr.toml`.
 
 Open a pull request and look for **Check R complexity** under **Checks**.

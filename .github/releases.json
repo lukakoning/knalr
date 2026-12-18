@@ -1,0 +1,18 @@
+{
+  "current": {
+    "version": "0.6.0",
+    "assets": {
+      "knalr-linux-x86_64": "951920f40c295144677d642c186b403477169ec6c6628eb89971489bd251d778",
+      "knalr-macos-arm64": "1d626e752c374f696feece49bdaf86cd48310bad4197881966f09e318a812c5d",
+      "knalr-windows-x86_64.exe": "ada57521e9a9adb272782d974a8427685121efcb2cfc9de5f4ae3b248e1345b7"
+    }
+  },
+  "previous": {
+    "version": "0.5.0",
+    "assets": {
+      "knalr-linux-x86_64": "510176da5d106e2ba13b83425ba94e4367bab05bdd2f736b06442ca9ef568e1c",
+      "knalr-macos-arm64": "6cd18768f5c0dab7e6faef63b7967c928bfb7113e47f44c8e6a6bacb40178e4e",
+      "knalr-windows-x86_64.exe": "de393e7b5d02e888f237f34e4d45cb158e82d0326da3f52beb0f11ff5a4cd0cf"
+    }
+  }
+}

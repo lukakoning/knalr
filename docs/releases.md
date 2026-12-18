@@ -24,13 +24,14 @@ Release the same executables that passed CI.
    and `SHA256SUMS`. Publish it with `gh release edit v0.6.0 --draft=false`.
    Download the assets again and check them against the local hashes.
    Never replace published binaries in place. Use a new version for fixes.
-5. Update the CLI version and hashes in `install.R`, `install.sh`, `install.ps1`,
-   `pyproject.toml` and `.github/review.py` from the verified release. Update
-   the version in `.github/test-install.R`. The three standalone installers
-   keep one previous release's hashes for upgrades. Move the old hashes
-   into `previous` and set `PREVIOUS_VERSION` in the CI workflow to match.
-   Push and check that the installers and Action pass CI.
-6. Pin the Action in `examples/knalr.yaml` to the tested commit. Keep the
+5. After verifying the published assets, run
+   `python .github/sync-release.py --update X.Y.Z` from the root to update
+   the manifest, standalone installers, uv, Action and upgrade tests.
+   Run `python .github/sync-release.py` to verify consistency. Review the
+   diff and confirm the new installer and Action commit passes CI.
+6. Tag that tested commit separately as `action-vX.Y.Z`. Never move an
+   existing tag. CLI tags precede the updated hashes and may use an older
+   CLI when used as Actions or uv sources. Pin the Action in `examples/knalr.yaml` to the tested commit. Keep the
    R and shell installer URLs on `main`. Check the version in the download
    and Cargo instructions. The installer and Action updates follow the CLI
    tag because they include hashes of the published binaries.
