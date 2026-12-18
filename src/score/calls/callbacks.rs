@@ -177,6 +177,9 @@ impl Walker<'_> {
         callback: Callback,
     ) -> SyntaxResult<()> {
         let ctx = incoming.child();
+        if matches!(name, "if_any" | "if_all") {
+            self.column_mask(incoming, name, &args)?;
+        }
         let (formals, named): (Formals, Formals) = match callback {
             Callback::Formula(f) => (f, &[]),
             Callback::NamedFormulas(names) => (&[], names),

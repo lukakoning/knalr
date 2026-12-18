@@ -75,7 +75,7 @@ level. That puts `if (strict)` inside two levels, for 3 points.
 | [Direct recursion](#direct-recursion) | 1 per recursive function |
 | [Logical operators](#logical-operators) | 1 per run of `&&` or `\|\|`. For `&` and `\|`, only mixed expressions count. |
 | [Vectorised choices](#vectorised-choices) | 1 + enclosing depth for `ifelse()`, `if_else()` and `fifelse()` |
-| [Case tables](#case_when) | 0 for a flat table. 1 + enclosing depth for a table nested in another table’s result or default. |
+| [Case tables](#case_when) | 0 for a flat table. 1 + enclosing depth for a table nested in a vector choice’s result or default. |
 | [Errors and warnings](#errors-and-warnings) | 1 + enclosing depth per named handler |
 | [Model formulas and survey designs](#model-formulas-and-survey-designs) | Logical tests count. Model terms add no points. |
 | [Quoted R code and rlang](#quoted-r-code-and-rlang) | Decisions count during direct evaluation or injection. |
@@ -402,6 +402,13 @@ In `when_all()` and `when_any()`, knalr treats the separators as
 the marker for the implicit operator appears on the pipe. Both
 `a |> when_all(b | c)` and `when_all(a, b | c)` score 2.
 
+An explicit multi-column selection in `if_any()` or `if_all()` also
+joins an enclosing mask. For example, `filter(orders, paid, if_any(c(shipped, collected)))`
+scores 2, just like the filter above. The selection must use `c()`
+with at least two distinct column names or strings. A selector such as
+`starts_with("paid")` can match any number of columns and adds no
+implicit operator. A predicate callback keeps its own score.
+
 ### Vectorised choices
 
 #### `ifelse()`, `if_else()` and `fifelse()`
@@ -503,11 +510,13 @@ input `x` keeps its depth. In `fcase(a, x, b, y, default = z)`,
 level deeper.
 
 A table adds 1 plus enclosing depth when its nearest enclosing
-decision is another case table's result or default. For example,
+decision is a case table's result or default, or a result of
+`ifelse()`, `if_else()` or `fifelse()`. For example,
 `case_when(a ~ round(case_when(b ~ 1, .default = 0)))` scores 2.
-The `round()` call leaves the nesting intact. A flat table inside
-`ifelse()` costs zero for the table itself. Decisions in its
-results still inherit both levels.
+The `round()` call leaves the nesting intact. Both
+`ifelse(a, case_when(b ~ 1, !b ~ 0, .default = NA_real_), 0)` and
+`ifelse(a, ifelse(b, 1, 0), 0)` score 3. A table in the test
+of a vector choice stays at the surrounding depth.
 
 When rewriting a series of choices, check missing values, result
 types and side effects. [dplyr evaluates all right-hand sides](https://dplyr.tidyverse.org/reference/case_when.html)

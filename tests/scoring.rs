@@ -766,6 +766,57 @@ fn dplyr_conditions_use_the_same_runs_as_explicit_masks() {
 }
 
 #[test]
+fn column_masks_join_the_outer_run_only_for_explicit_multiple_columns() {
+    let rows = analyze("filter(d, a, if_any(c(b,c), ~ if (.x) 1 else 0))").unwrap();
+    assert_eq!((rows[0].score, rows[1].score), (2, 2));
+    let ops = &rows[0].contributions;
+    assert_eq!((ops[0].kind, ops[1].kind), ("implicit &", "implicit |"));
+    assert_eq!(ops[1].at.column, 24);
+    for (expr, expected) in [
+        (
+            "d |> filter(a, dplyr::if_any(.fns=is.na, .cols=c('b','c')))",
+            2,
+        ),
+        ("if_all(c(a,b,c)) | d", 2),
+        ("if_any(c(a,b)) | c", 0),
+        ("when_any(a, if_all(c(x,y)), b)", 3),
+        ("a & !if_any(c(b,c))", 2),
+        ("a & if_any(c(b))", 0),
+        ("a & if_any(c(b,b))", 0),
+        ("a & if_any(c(b,starts_with('z')))", 0),
+        ("a & if_any(everything())", 0),
+        ("a & other::if_any(c(b,c))", 0),
+        ("a & across(c(b,c))", 0),
+    ] {
+        assert_eq!(
+            scores(&format!("f <- function() {expr}")),
+            [expected],
+            "{expr}"
+        );
+    }
+    assert_eq!(scores("function(if_any) a & if_any(c(b,c))"), [0]);
+}
+
+#[test]
+fn tables_nested_in_vector_results_keep_the_inner_choice_cost() {
+    for expr in [
+        "ifelse(a, case_when(b ~ 1, !b ~ 0, .default = NA_real_), 0)",
+        "a |> if_else(1, round(fcase(b, 1, default = 0)))",
+        "data.table::fifelse(a, 1, 0, na = replace_when(x, b ~ 0))",
+    ] {
+        let r = analyze(expr).unwrap();
+        assert_eq!((r[0].score, r[0].max_depth), (3, 2), "{expr}");
+        assert_eq!(
+            r[0].contributions[1].parent_at,
+            Some(r[0].contributions[0].at)
+        );
+    }
+    assert_eq!(scores("ifelse(case_when(a ~ b), c, d)"), [1]);
+    assert_eq!(scores("if (a) case_when(b ~ 1)"), [1]);
+    assert_eq!(scores("ifelse(a, other::case_when(b ~ 1), 0)"), [1]);
+}
+
+#[test]
 fn flat_tables_are_free_and_decisions_in_their_results_are_nested() {
     for expr in [
         "case_when(a ~ 1, b ~ 2, c ~ 3, .default=4)",

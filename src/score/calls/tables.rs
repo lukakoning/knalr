@@ -19,7 +19,10 @@ impl Walker<'_> {
         else {
             return Ok(());
         };
-        let at = if matches!(ctx.parent, Some("case_when" | "replace_when" | "fcase")) {
+        let at = if matches!(
+            ctx.parent,
+            Some("case_when" | "replace_when" | "fcase" | "ifelse" | "if_else" | "fifelse")
+        ) {
             self.add(ctx, token, kind, ctx.depth + 1)
         } else {
             let at = self

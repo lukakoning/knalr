@@ -77,4 +77,16 @@ stopifnot(
   identical(bquote(if (x) .(if (TRUE) 1 else 2)), quote(if (x) 1)),
   identical(bquote(f(..(if (TRUE) list(1, 2))), splice = TRUE), quote(f(1, 2)))
 )
+logical_values <- c(TRUE, FALSE, NA)
+masks <- expand.grid(a = logical_values, b = logical_values, c = logical_values)
+stopifnot(
+  identical(dplyr::filter(masks, a, b | c),
+            dplyr::filter(masks, a, dplyr::if_any(c(b, c)))),
+  identical(dplyr::filter(masks, (a & b) | c),
+            dplyr::filter(masks, dplyr::if_all(c(a, b)) | c)),
+  with(masks, identical(
+    ifelse(a, ifelse(b, 1, 0), 0),
+    ifelse(a, dplyr::case_when(b ~ 1, !b ~ 0, .default = NA_real_), 0)
+  ))
+)
 cat("R checks passed.\n")
