@@ -345,6 +345,21 @@ pub(super) fn details(
             writeln!(out)?;
         }
         for item in &region.observations {
+            if let Some(earlier) = item.related_at {
+                match (item.kind, &item.name) {
+                    ("covered threshold", Some(name)) => writeln!(
+                        out,
+                        "  The threshold for {name} at {}:{} is covered by the earlier test at {}:{}.",
+                        item.at.line, item.at.column, earlier.line, earlier.column
+                    )?,
+                    ("covered row", _) => writeln!(
+                        out,
+                        "  The row at {}:{} follows TRUE at {}:{} and cannot be selected.",
+                        item.at.line, item.at.column, earlier.line, earlier.column
+                    )?,
+                    _ => {}
+                }
+            }
             if item.kind == "join"
                 && let Some(source) = item.related_at
             {

@@ -80,7 +80,10 @@ impl Walker<'_> {
 // For each identifier and direction keep the broadest earlier threshold.
 // Ignore calls, masks, computed bounds, and comparisons across variables.
 #[derive(Default)]
-struct Bounds(std::collections::BTreeMap<(String, bool), (f64, bool, crate::Position)>);
+struct Bounds {
+    thresholds: std::collections::BTreeMap<(String, bool), (f64, bool, crate::Position)>,
+    catch_all: Option<crate::Position>,
+}
 
 impl Walker<'_> {
     fn case_fallback(&mut self, ctx: Context, value: &Expr, table: crate::Position) {
@@ -109,41 +112,53 @@ impl Walker<'_> {
             {
                 "case is.na"
             }
-            _ if condition.syntax().text_trimmed() == "TRUE" => "case TRUE",
+            Expr::RTrueExpression(_) => "case TRUE",
             _ => "case row",
         };
         self.observe(ctx, kind, at, None, Some(table));
-        self.check_bound(bounds, &condition, ctx);
+        if let Some(earlier) = bounds.catch_all {
+            self.observe(ctx, "covered row", at, None, Some(earlier));
+        } else if matches!(condition, Expr::RTrueExpression(_)) {
+            bounds.catch_all = Some(at);
+        } else if let Expr::RBinaryExpression(test) = condition {
+            self.check_bound(bounds, test, ctx)?;
+        }
         Ok(())
     }
 
-    fn check_bound(&mut self, bounds: &mut Bounds, expr: &Expr, ctx: Context) {
-        let Some(Expr::RBinaryExpression(test)) = super::unparenthesized(expr.clone()).ok() else {
-            return;
-        };
-        let (Ok(Expr::RIdentifier(id)), Ok(token), Ok(rhs)) =
-            (test.left(), test.operator(), test.right())
-        else {
-            return;
-        };
+    fn check_bound(
+        &mut self,
+        bounds: &mut Bounds,
+        test: super::RBinaryExpression,
+        ctx: Context,
+    ) -> SyntaxResult<()> {
+        let token = test.operator()?;
         let (greater, inclusive) = match token.text_trimmed() {
             ">" => (true, false),
             ">=" => (true, true),
             "<" => (false, false),
             "<=" => (false, true),
-            _ => return,
+            _ => return Ok(()),
         };
-        let Ok(value) = rhs
+        let (id, bound, greater) = match (
+            super::unparenthesized(test.left()?)?,
+            super::unparenthesized(test.right()?)?,
+        ) {
+            (Expr::RIdentifier(id), number) => (id, number, greater),
+            (number, Expr::RIdentifier(id)) => (id, number, !greater),
+            _ => return Ok(()),
+        };
+        let Ok(value) = bound
             .syntax()
             .text_trimmed()
             .to_string()
             .trim_end_matches('L')
             .parse::<f64>()
         else {
-            return;
+            return Ok(());
         };
         if !value.is_finite() {
-            return;
+            return Ok(());
         }
         let value = if greater { value } else { -value };
         let name = id.syntax().text_trimmed().to_string();
@@ -151,12 +166,13 @@ impl Walker<'_> {
             .lines
             .position(token.text_trimmed_range().start().into());
         let key = (name.clone(), greater);
-        if let Some(&(prev, closed, earlier)) = bounds.0.get(&key)
+        if let Some(&(prev, closed, earlier)) = bounds.thresholds.get(&key)
             && (value > prev || (value == prev && (closed || !inclusive)))
         {
             self.observe(ctx, "covered threshold", at, Some(name), Some(earlier));
         } else {
-            bounds.0.insert(key, (value, inclusive, at));
+            bounds.thresholds.insert(key, (value, inclusive, at));
         }
+        Ok(())
     }
 }

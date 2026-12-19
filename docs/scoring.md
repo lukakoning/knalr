@@ -602,8 +602,11 @@ to its table with `related_at`. Generated or spliced rows may be invisible.
 
 The report notes a covered threshold when an earlier
 simple numeric inequality on the same variable covers a later one, such as
-`x > 10` before `x > 20`. This assumes ordinary numeric comparisons. It adds
-no points and cannot infer overlap in arbitrary expressions.
+`x > 10` before `x > 20`. Reversed comparisons such as `10 < x` work too.
+After a literal `TRUE` condition, the report marks each later condition
+in the same table as a `covered row`. These notes add no points.
+`--explain` links the two locations. The check assumes ordinary numeric
+comparisons and cannot infer overlap in arbitrary expressions.
 
 The same scoring rules apply to `dplyr::replace_when()` and
 `data.table::fcase()`. In `replace_when(x, a ~ y)`, the original

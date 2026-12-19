@@ -50,6 +50,30 @@ fn shared_state_is_visible_even_without_a_scored_script() {
 }
 
 #[test]
+fn explain_links_covered_rows_even_in_a_zero_score_function() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("cases.R"),
+        "f <- function(x) case_when(\n  10 < x ~ 1,\n  x > 20 ~ 2,\n  TRUE ~ 3,\n  x == 0 ~ 4\n)",
+    )
+    .unwrap();
+    let text = String::from_utf8(
+        run(
+            dir.path(),
+            &["--explain", "--fail", "--max-complexity=0"],
+            0,
+        )
+        .stdout,
+    )
+    .unwrap();
+    assert!(
+        text.contains("threshold for x at 3:5 is covered by the earlier test at 2:6"),
+        "{text}"
+    );
+    assert!(text.contains("row at 5:3 follows TRUE at 4:3"), "{text}");
+}
+
+#[test]
 fn expanded_reviews_point_back_to_the_decision_that_can_change_a_test() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(

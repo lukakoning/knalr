@@ -1287,6 +1287,9 @@ fn unconditional_groups_share_bindings_and_quoted_names_can_recurse() {
 fn covered_case_thresholds_are_advisory_and_local_to_the_table() {
     for call in [
         "case_when(x>10 ~ 1, x>20 ~ 2)",
+        "case_when(10 < x ~ 1, (20) <= x ~ 2)",
+        "fcase(3 >= x,1,x<3,2)",
+        "case_when(x>=10 ~ 1, 10 < (x) ~ 2)",
         "fcase(x<=3,1,x<3,2)",
         "replace_when(x,x>=1 ~ 2,x>1 ~ 3)",
     ] {
@@ -1305,10 +1308,34 @@ fn covered_case_thresholds_are_advisory_and_local_to_the_table() {
         "case_when(x>20 ~ 1,x>10 ~ 2)",
         "fcase(x<3,1,x<=3,2)",
         "case_when(x>1 ~ 1,y>2 ~ 2)",
+        "case_when(20 < x ~ 1, x >= 20 ~ 2)",
+        "case_when(10 < x ~ 1, x < 20 ~ 2)",
+        "case_when(limit < x ~ 1, 20 < x ~ 2)",
     ] {
         let r = analyze(&format!("function(x) {call}")).unwrap();
         assert!(r[0].observations.iter().all(|o| o.kind == "case row"));
     }
+}
+
+#[test]
+fn a_literal_true_covers_later_conditions_only_in_its_own_table() {
+    let rows = analyze(
+        "function(x) {
+        case_when((TRUE) ~ 1, x == 2 ~ ifelse(a, 2, 3), is.na(x) ~ 4, .default = 5)
+        case_when(x == 1 ~ 2, TRUE ~ 0)
+        fcase(TRUE, 1, x == 2, 3)
+        replace_when(x, T ~ 1, x == 2 ~ 3)
+    }",
+    )
+    .unwrap();
+    assert_eq!(rows[0].score, 2);
+    let covered: Vec<_> = rows[0]
+        .observations
+        .iter()
+        .filter(|o| o.kind == "covered row")
+        .map(|o| (o.at.line, o.related_at.unwrap().line))
+        .collect();
+    assert_eq!(covered, [(2, 2), (2, 2), (4, 4)]);
 }
 
 #[test]
