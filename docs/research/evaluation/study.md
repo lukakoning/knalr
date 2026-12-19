@@ -83,9 +83,19 @@ and the fraction of cases with split votes. Compare the same cases across
 arms before drawing conclusions about explanations.
 
 The final comparison uses held-out cases without explanations. For each
-measure, it uses cases with both measurements and selects as many as
-knalr flags at 15. A positive difference means more requests to simplify
-among knalr's selections. Ties use case ID. The leave-one-project-out
+measure and outcome, it uses cases with both measurements and an observed
+outcome, then selects as many as knalr flags at 15. Each case gets equal weight.
+The reported difference is the mean for knalr's selections minus the mean
+for the other measure's selections.
+
+- `error_rate` is the primary outcome. A positive difference means readers
+  more often predicted the wrong result in the cases knalr selected.
+- `correct_seconds` uses each case's median time for correct answers.
+  When nobody answered correctly, only this comparison excludes the case.
+  The resulting selection can differ from the primary comparison.
+- `simplify` measures how often readers requested simplification.
+
+Ties use case ID. The leave-one-project-out
 range shows sensitivity to individual projects. It is not a confidence
 interval. Rare indicators may have many ties. Treat count-based rankings
 as exploratory and check accuracy and time as well as votes. Do not tune

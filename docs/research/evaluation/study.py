@@ -43,7 +43,7 @@ def candidates(cache, cohort, source, seed):
                        dependencies=signals["dependent test"],
                        context=sum(signals[k] for k in (
                            "join", "grouping", "local grouping", "in-place update")),
-                       overlap=signals["covered threshold"],
+                       overlap=signals["covered threshold"] + signals["covered row"],
                        handlers=signals["handler reference"] + signals["inline handler"],
                        snippet=snippet)
 
@@ -144,22 +144,27 @@ def ratings(folder, file):
             groups[pair[1], r["explanation"]].append(r)
     for (case, arm), rows in groups.items():
         votes = sum(int(r["simplify"]) for r in rows)
+        correct_times = [float(r["seconds"]) for r in rows if r["correct"] == "1"]
         yield dict(**key[case], explanation=arm, reviews=len(rows),
-                   correct=mean(int(r["correct"]) for r in rows),
+                   correct=len(correct_times) / len(rows),
+                   error_rate=(len(rows) - len(correct_times)) / len(rows),
+                   correct_seconds=median(correct_times) if correct_times else None,
                    seconds=median(float(r["seconds"]) for r in rows),
                    confidence=mean(int(r["confidence"]) for r in rows),
                    simplify=votes / len(rows), split_vote=int(0 < votes < len(rows)))
 
 
-def compare(rows, field):
-    known = [r for r in rows if r.get(field, "") != ""]
+def compare(rows, field, outcome):
+    # Keep unsuccessful cases in the primary comparison. They have no
+    # completion time for a correct answer in the secondary comparison.
+    known = [r for r in rows if r.get(field, "") != "" and r[outcome] is not None]
     n = sum(int(r["knalr"]) > 15 for r in known)
     if not 0 < n < len(known):
         return None
-    def precision(score):
+    def selected_mean(score):
         top = sorted(known, key=lambda r: (-int(r[score]), r["case"]))[:n]
-        return mean(r["simplify"] for r in top)
-    return precision("knalr") - precision(field)
+        return mean(r[outcome] for r in top)
+    return selected_mean("knalr") - selected_mean(field)
 
 
 def summarize(folder, file):
@@ -180,13 +185,15 @@ def summarize(folder, file):
         projects = {r["project"] for r in eligible}
         for field in ("depth", "lines", "cyclocomp", "jarl", "children", "interactions",
                       "context", "overlap", "handlers", "dependencies", "shared"):
-            delta = compare(eligible, field)
-            if delta is None:
-                continue
-            values = [compare([r for r in eligible if r["project"] != p], field) for p in projects]
-            valid = [x for x in values if x is not None]
-            print(field, "difference in simplification votes", round(delta, 3),
-                  "leave-one-project-out range", (min(valid), max(valid)) if valid else "unavailable")
+            for outcome in ("error_rate", "correct_seconds", "simplify"):
+                delta = compare(eligible, field, outcome)
+                if delta is None:
+                    continue
+                values = [compare([r for r in eligible if r["project"] != p], field, outcome)
+                          for p in projects]
+                valid = [x for x in values if x is not None]
+                print(field, outcome, "difference", round(delta, 3),
+                      "leave-one-project-out range", (min(valid), max(valid)) if valid else "unavailable")
 
 
 if __name__ == "__main__":
