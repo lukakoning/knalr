@@ -403,6 +403,11 @@ pub(super) fn details(
         for item in &region.observations {
             if let Some(earlier) = item.related_at {
                 match (item.kind, &item.name) {
+                    ("grouped input", _) => writeln!(
+                        out,
+                        "  The call ending at {}:{} uses grouping from {}:{}.",
+                        item.at.line, item.at.column, earlier.line, earlier.column
+                    )?,
                     ("covered threshold", Some(name)) => writeln!(
                         out,
                         "  The threshold for {name} at {}:{} is covered by the earlier test at {}:{}.",

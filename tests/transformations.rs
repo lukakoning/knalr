@@ -28,6 +28,58 @@ fn local_grouping_does_not_flow_into_the_next_verb() {
 }
 
 #[test]
+fn grouping_follows_preserving_steps_but_stops_at_uncertain_results() {
+    let links = |body: &str| {
+        let rows = analyze(&format!("function(x) {body}")).unwrap();
+        assert_eq!(rows[0].score, 0, "{body}");
+        rows[0]
+            .observations
+            .iter()
+            .filter(|o| o.kind == "grouped input")
+            .map(|o| (o.at.line, o.related_at.unwrap().line))
+            .collect::<Vec<_>>()
+    };
+    for pipe in ["|>", "%>%"] {
+        let src = [
+            "x",
+            "group_by(team)",
+            "dplyr::filter(ok)",
+            "mutate(rank = row_number())",
+            "summarize(best = min(rank))",
+            "mutate(x = best)",
+        ]
+        .join(&format!(" {pipe}\n"));
+        assert_eq!(links(&src), [(3, 2), (4, 2), (5, 2)]);
+    }
+    assert_eq!(
+        links("summarise(\n  arrange(\n    rowwise(x),\n    id),\n  n=n())"),
+        [(4, 3), (5, 3)]
+    );
+    assert_eq!(
+        links(
+            "x |> group_by(g) |>\n  filter(ok) |>\n  group_by(h) |>\n  select(h, a) |>\n  slice_head(n=1)"
+        ),
+        [(2, 1), (3, 1), (4, 3), (5, 3)]
+    );
+    for stop in [
+        "ungroup()",
+        "group_by()",
+        "custom()",
+        "other::filter(ok)",
+        "reframe(n=n())",
+        "summarise(n=n(), .groups='keep')",
+        "left_join(y)",
+        "bind_rows(y)",
+    ] {
+        let src = format!("x |> group_by(g) |> filter(ok) |> {stop} |>\n  mutate(z=n())");
+        assert!(links(&src).iter().all(|(line, _)| *line != 2), "{src}");
+    }
+    assert!(links("x |> group_by() |> mutate(n=n())").is_empty());
+    assert!(links("x |> filter(ok, .by=g) |> mutate(n=n())").is_empty());
+    assert!(links("{ tmp <- group_by(x,g); filter(tmp,ok) }").is_empty());
+}
+
+#[test]
 fn functional_and_infix_table_updates_name_the_same_column() {
     for expr in [
         "DT[a>0, b := if (ok) 2 else 1, by=g]",

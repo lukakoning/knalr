@@ -1410,7 +1410,7 @@ fn explicit_exit_sites_are_descriptive_and_respect_capture() {
 }
 
 #[test]
-fn grouping_links_are_limited_to_direct_recognised_consumers() {
+fn grouping_links_require_recognised_consumers() {
     for call in [
         "x |> group_by(g) |> summarise(n=n())",
         "filter(dplyr::rowwise(x),ok)",

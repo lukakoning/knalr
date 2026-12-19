@@ -33,6 +33,16 @@ pub(super) fn classify(package: &str, name: &str) -> Option<Transform> {
     })
 }
 
+// group_by(data) with no grouping expressions clears the groups.
+pub(super) fn has_groups(args: &[Argument]) -> bool {
+    let data = parameter(args, &[".data"], 0);
+    args.iter().enumerate().any(|(i, a)| {
+        Some(i) != data
+            && a.value.is_some()
+            && !matches!(a.name.as_deref(), Some(".add" | ".drop" | "add"))
+    })
+}
+
 enum Inputs {
     Rows(Option<usize>),
     Join(Option<usize>, Option<usize>),
@@ -43,6 +53,7 @@ struct Step {
     region: usize,
     verb: usize,
     inputs: Inputs,
+    preserves_groups: bool,
 }
 
 // The closing parenthesis identifies a call in both direct and piped forms.
@@ -159,33 +170,57 @@ impl Transformations {
             return;
         };
         let verb = token.text_trimmed_range().start().into();
+        let preserves_groups = matches!(
+            token.text_trimmed().trim_matches('`'),
+            "filter"
+                | "filter_out"
+                | "arrange"
+                | "select"
+                | "mutate"
+                | "slice"
+                | "slice_head"
+                | "slice_tail"
+                | "slice_min"
+                | "slice_max"
+                | "slice_sample"
+        );
         self.steps.insert(
             end(call.syntax()),
             Step {
                 region,
                 verb,
                 inputs,
+                preserves_groups,
             },
         );
     }
 
-    pub(in crate::score) fn finish(self, root: &Node, regions: &mut [Region], lines: &Lines<'_>) {
-        // Only link directly consumed results. No assumptions about
-        // persistence through intervening verbs or named intermediates.
+    pub(in crate::score) fn finish(
+        mut self,
+        root: &Node,
+        regions: &mut [Region],
+        lines: &Lines<'_>,
+    ) {
+        // A consumer closes after its inputs. Propagate the original group
+        // site through known single-table verbs, never through a join or bind.
         if !self.groups.is_empty() {
-            for (&end, Step { region, inputs, .. }) in &self.steps {
+            for (&end, step) in &self.steps {
+                let region = step.region;
                 let link = |source| {
-                    if let Some(&group) = self.groups.get(&(*region, source)) {
-                        regions[*region].observations.push(Observation {
+                    if let Some(&group) = self.groups.get(&(region, source)) {
+                        regions[region].observations.push(Observation {
                             kind: "grouped input",
                             covered_condition: None,
                             at: lines.position(end - 1),
                             name: None,
                             related_at: Some(group),
                         });
+                        if step.preserves_groups {
+                            self.groups.insert((region, end), group);
+                        }
                     }
                 };
-                match inputs {
+                match &step.inputs {
                     Inputs::Rows(x) => x.iter().copied().for_each(link),
                     Inputs::Join(x, y) => x.iter().chain(y).copied().for_each(link),
                     Inputs::Bind(sources) => sources.iter().copied().for_each(link),
@@ -208,6 +243,7 @@ impl Transformations {
                 region,
                 verb,
                 inputs,
+                ..
             },
         ) in self.steps
         {

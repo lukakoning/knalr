@@ -84,6 +84,11 @@ one <- dplyr::case_when(value > 10 ~ "large", value > 20 ~ "huge", .default="oth
 two <- dplyr::case_when(value > 20 ~ "huge", value > 10 ~ "large", .default="other")
 stopifnot(one[3] == "large", two[3] == "huge")
 df <- data.frame(id = 1:2, flag = c(TRUE, FALSE))
+ranked <- data.frame(team = c(1, 1, 2, 2), ok = c(TRUE, FALSE, TRUE, TRUE)) |>
+  dplyr::group_by(team) |>
+  dplyr::filter(ok) |>
+  dplyr::mutate(i = dplyr::row_number())
+stopifnot(identical(ranked$i, c(1L, 1L, 2L)), !dplyr::is_grouped_df(dplyr::group_by(ranked)))
 stopifnot(
   identical(purrr::detect_index(xs, ~ if (.x) TRUE else FALSE),
             purrr::detect_index(xs, function(x) if (x) TRUE else FALSE)),

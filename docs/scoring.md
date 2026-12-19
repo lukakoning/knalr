@@ -1161,8 +1161,14 @@ knalr also reports grouping changes, joins, direct
 explicit `return`, `next` and `break` sites, and inline versus referenced
 condition handlers as observations. Use
 `--summary` or read `observations` in JSON. A `grouped input` observation at a recognised
-verb's closing parenthesis links back to a directly supplied `group_by()`
-or `rowwise()` call. These are syntactic hints. They cannot determine the table class or runtime grouping state. Each
+verb's closing parenthesis links back to the `group_by()` or `rowwise()`
+call that supplied its grouping. In `x |> group_by(g) |> filter(ok) |> mutate(i = row_number())`,
+both the filter and the row numbers use the groups defined by `g`.
+The link continues through filters, `arrange()`, `select()`, `mutate()`,
+`slice()` and its recognised helpers. A fresh `group_by()` with columns
+starts a new link. Tracking stops at `ungroup()`, an empty `group_by()`,
+named intermediates, summaries, joins and other unsupported steps.
+These are syntactic hints. They cannot determine the table class or runtime grouping state. Each
 handler keeps its existing registration cost. The observations add zero.
 
 The `local grouping` observation marks `.by` in dplyr filters, mutations,
@@ -1190,6 +1196,7 @@ mean_by_group <- function(df) {
 ```text
 linear.R:3:18  mean_by_group
   Cognitive complexity 0  (7 lines, depth 0)
+  The call ending at 7:32 uses grouping from 6:5.
 ```
 
 Assigning each result to a variable would leave the score at zero.

@@ -209,7 +209,7 @@ impl Walker<'_> {
                 let at = self
                     .lines
                     .position(token.text_trimmed_range().start().into());
-                if matches!(name.as_str(), "group_by" | "rowwise") {
+                if name == "rowwise" {
                     self.transformations.group(&call, ctx.region, at);
                 }
                 self.observe(ctx, kind, at, Some(name.clone()), None);
@@ -230,6 +230,12 @@ impl Walker<'_> {
                 Role::Mask(mask) => self.mask(call, incoming, pipe, mask),
                 Role::Transform(kind) => {
                     let args = arguments(&call, pipe)?;
+                    if name == "group_by" && transformations::has_groups(&args) {
+                        let at = self
+                            .lines
+                            .position(token.text_trimmed_range().start().into());
+                        self.transformations.group(&call, ctx.region, at);
+                    }
                     if let Some(key) = match name.as_str() {
                         "mutate" | "summarise" | "summarize" | "reframe" | "slice" => Some(".by"),
                         "slice_min" | "slice_max" | "slice_head" | "slice_tail"
