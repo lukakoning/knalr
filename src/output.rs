@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use crate::config::Limits;
-use knalr::{Contribution, Region};
+use knalr::{Advisory, Contribution, Position, Region};
 
 #[derive(serde::Serialize)]
 pub(super) struct Versions {
@@ -222,6 +222,45 @@ fn observations(out: &mut impl Write, region: &Region) -> io::Result<()> {
     Ok(())
 }
 
+fn sites(positions: &[Position]) -> String {
+    positions
+        .iter()
+        .map(|p| format!("{}:{}", p.line, p.column))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn advisory(out: &mut impl Write, note: &Advisory) -> io::Result<()> {
+    write!(out, "  Advisory  ")?;
+    match note {
+        Advisory::DecisionDepth { depth } => writeln!(out, "Decisions reach depth {depth}."),
+        Advisory::DataDepth { depth } => writeln!(out, "Table preparation reaches depth {depth}."),
+        Advisory::DependentTests { name, tests } => writeln!(
+            out,
+            "Follow changes to {name} through the tests at {}.",
+            sites(tests)
+        ),
+        Advisory::SharedWriters { name, writers } => {
+            writeln!(out, "Units at {} write shared {name}.", sites(writers))
+        }
+        Advisory::CoveredCases {
+            count,
+            at,
+            related_at,
+        } => {
+            write!(
+                out,
+                "The case at {}:{} is covered by the condition at {}:{}.",
+                at.line, at.column, related_at.line, related_at.column
+            )?;
+            if *count > 1 {
+                write!(out, " {count} cases are covered in total.")?;
+            }
+            writeln!(out)
+        }
+    }
+}
+
 pub(super) fn details(
     out: &mut impl Write,
     region: &Region,
@@ -241,6 +280,9 @@ pub(super) fn details(
         region.lines, region.max_depth
     )?;
     let base = region.base_points;
+    for note in &region.advisories {
+        advisory(out, note)?;
+    }
     let nesting = region.score - base;
     if exceeded.is_some() && nesting > 0 {
         let unit = if base == 1 { "point" } else { "points" };
@@ -324,13 +366,6 @@ pub(super) fn details(
     }
     if explain {
         for state in &region.shared_state {
-            let sites = |units: &[knalr::Position]| {
-                units
-                    .iter()
-                    .map(|pos| format!("{}:{}", pos.line, pos.column))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
             write!(
                 out,
                 "  Shared {} declared at {}:{}. Units at {} write it.",

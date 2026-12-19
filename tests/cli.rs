@@ -28,6 +28,92 @@ fn advisory_enforcement_and_equality() {
 }
 
 #[test]
+fn advisories_highlight_interactions_without_changing_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("notes.R"),
+        "deep <- function() if(a) if(b) if(c) if(d) 1
+chain <- function() {
+  if(a) x <- 1
+  if(x) x <- 2
+  if(x) act()
+}
+server <- function() { v <- reactiveVal(); observe(v(1)); observe(v(2)) }
+tables <- function() left_join(a, left_join(b, select(c, id)))
+independent <- function() { if(a) x <- 1; if(x) y <- 2; if(y) act() }
+separate <- function() { if(a) x <- 1; if(x) act(); if(b) x <- 2; if(x) act() }",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("rows.qmd"),
+        "```{r}\ncase_when(x>1 ~ 2, x>2 ~ 3)\n```",
+    )
+    .unwrap();
+    let report = |args: &[&str], status| -> Value {
+        serde_json::from_slice(&run(dir.path(), args, status).stdout).unwrap()
+    };
+    assert_eq!(
+        report(&["--format=json"], 0)["files"],
+        serde_json::json!([])
+    );
+    let notes = report(&["--advisories", "--format=json", "--fail"], 0);
+    assert_eq!(notes["above_limit"], 0);
+    let regions = notes["files"][0]["regions"].as_array().unwrap();
+    assert_eq!(regions.len(), 4);
+    for (r, kind) in regions.iter().zip([
+        "decision_depth",
+        "dependent_tests",
+        "shared_writers",
+        "data_depth",
+    ]) {
+        assert_eq!(r["advisories"][0]["kind"], kind);
+    }
+    assert_eq!(regions[1]["advisories"][0]["tests"][2]["line"], 5);
+    let cases = &notes["files"][1]["regions"][0];
+    assert_eq!(cases["advisories"][0]["kind"], "covered_cases");
+    assert_eq!(cases["advisories"][0]["at"]["line"], 2);
+    let text = String::from_utf8(run(dir.path(), &["--advisories"], 0).stdout).unwrap();
+    assert!(
+        text.contains("Follow changes to x through the tests at 3:3, 4:3, 5:3."),
+        "{text}"
+    );
+    assert!(text.contains("is covered by the condition at 2:"), "{text}");
+    let stricter = report(
+        &[
+            "--advisories",
+            "--max-complexity=9",
+            "--format=json",
+            "--fail",
+        ],
+        1,
+    );
+    assert_eq!(stricter["above_limit"], 1);
+    let plain = report(&["--max-complexity=9", "--format=json", "--fail"], 1);
+    assert_eq!(
+        stricter["files"][0]["regions"][0],
+        plain["files"][0]["regions"][0]
+    );
+    for mode in ["--summary", "--explain"] {
+        run(dir.path(), &[mode, "--advisories"], 2);
+    }
+}
+
+#[test]
+fn intentional_test_cases_remain_visible_in_explanations_only() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("cases.R"),
+        "test_that('incompatible choices', expect_error(case_when(TRUE ~ 1, TRUE ~ 'x')))",
+    )
+    .unwrap();
+    let short = run(dir.path(), &["--advisories", "--format=json"], 0);
+    let report: Value = serde_json::from_slice(&short.stdout).unwrap();
+    assert_eq!(report["files"], serde_json::json!([]));
+    let text = String::from_utf8(run(dir.path(), &["--explain"], 0).stdout).unwrap();
+    assert!(text.contains("follows TRUE"), "{text}");
+}
+
+#[test]
 fn shared_state_is_visible_even_without_a_scored_script() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(

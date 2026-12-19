@@ -68,6 +68,9 @@ exclude files in [`knalr.toml`](docs/setup.md#project-settings).
 The development build also supports file inclusion patterns,
 [custom scoring weights](docs/scoring.md#rule-weights) and
 [report settings](docs/setup.md#report-settings).
+Use `knalr check . --advisories` in the development build for
+[optional review notes](docs/setup.md#optional-review-notes) on passing code,
+including linked conditions and shared Shiny state.
 
 You can also [ask your coding agent](docs/setup.md#review-an-agents-edits)
 to run `knalr check .` and simplify any code it flags.

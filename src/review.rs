@@ -37,12 +37,26 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
     let mut report = review(
         git::read(request, &options.paths),
         options.max_complexity,
-        options.summary || options.explain,
+        options.summary || options.explain || options.advisories,
     );
     if !options.explain && !options.summary {
-        report
-            .changes
-            .retain(|c| c.regression || c.kind == Kind::Ambiguous);
+        report.changes.retain_mut(|c| {
+            if c.regression || c.kind == Kind::Ambiguous {
+                return true;
+            }
+            let Some(after) = &mut c.after else {
+                return false;
+            };
+            if !options.advisories
+                || after.region.score > report.thresholds.effective(after.region.unit)
+            {
+                return false;
+            }
+            after.region.advisories = after
+                .region
+                .review_notes(c.before.as_ref().map(|b| &b.region));
+            !after.region.advisories.is_empty()
+        });
     }
     for item in &mut report.head_findings {
         output::prepare(

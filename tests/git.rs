@@ -82,6 +82,42 @@ fn staged_modify2_formula_keeps_the_callback_at_the_limit() {
 }
 
 #[test]
+fn advisory_comparisons_ignore_line_shifts_and_only_report_growth() {
+    let source = "f <- function() { if(a) x <- 1; if(x) x <- 2; if(x) act() }";
+    let repo = Repo::new(source);
+    let check = |code: &str| {
+        repo.write(FILE, code);
+        configured(repo.0.path(), &["--base", "HEAD", "--advisories"], 0)
+    };
+    for body in [
+        format!("# shifted\n{source}"),
+        source.replace("if(x) act()", "if(x) other()"),
+        source.replace("if(x) x <- 2;", ""),
+    ] {
+        assert_eq!(check(&body)["changes"], serde_json::json!([]));
+    }
+    let grown = source.replace("if(x) act()", "if(x) x <- 3; if(x) act()");
+    let report = check(&grown);
+    assert_eq!(report["regressions"], 0);
+    let after = &report["changes"][0]["after"];
+    assert_eq!(after["advisories"][0]["tests"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        configured(repo.0.path(), &["--base", "HEAD"], 0)["changes"],
+        serde_json::json!([])
+    );
+    repo.write("cases.R", "case_when(TRUE ~ 1, x ~ 2)");
+    repo.git(&["add", "-A"]);
+    let staged = configured(repo.0.path(), &["--staged", "--advisories"], 0);
+    assert_eq!(staged["changes"].as_array().unwrap().len(), 2);
+    let strict = configured(
+        repo.0.path(),
+        &["--staged", "--advisories", "--max-complexity=3"],
+        1,
+    );
+    assert_eq!(strict["regressions"], 1);
+}
+
+#[test]
 fn expanded_reviews_include_advisory_scripts_without_changing_enforcement() {
     let repo = Repo::new("x <- group_by(df, zone)");
     repo.write(FILE, "x <- group_by(df, zone) |> left_join(z, by = 'id')");

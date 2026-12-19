@@ -1,9 +1,11 @@
 //! Source-level complexity analysis of R code.
 
+mod advisory;
 pub mod compare;
 mod score;
 mod source;
 mod validate;
+pub use advisory::Advisory;
 pub use score::Weights;
 pub use source::{Chunks, supports};
 use std::path::Path;
@@ -111,6 +113,9 @@ pub struct Region {
     pub observations: Vec<Observation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shared_state: Vec<SharedState>,
+    /// Optional review notes. These never affect the score or Git matching.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub advisories: Vec<Advisory>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enclosing_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

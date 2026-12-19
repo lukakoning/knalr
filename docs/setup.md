@@ -338,6 +338,44 @@ when present. Summary mode keeps scores and contribution counts but
 empties the contribution arrays. Git summaries include unchanged units
 in changed files. Children never add to the parent score.
 
+### Optional review notes
+
+In the development build, `knalr check . --advisories` includes the usual
+findings and a selection of passing units. A note can point out interactions
+even in a unit scoring zero. For example, these checks can each change
+what the next one reads.
+
+```r
+normalise <- function(x) {
+  if (is.null(x)) x <- 0L
+  if (is.integer(x)) x <- as.numeric(x)
+  if (is.numeric(x)) x <- scale(x)
+  x
+}
+```
+
+The function scores 3. The note links the three tests of `x` on lines
+2, 3 and 4. The following experimental criteria select passing units.
+
+| JSON `advisories[].kind` | When a note appears |
+| --- | --- |
+| `dependent_tests` | At least three consecutive [linked tests](scoring.md#nested-conditions-and-early-returns) of one name. Only the first longest chain per name is shown. |
+| `shared_writers` | At least two units write the same [Shiny value](scoring.md#shiny). |
+| `covered_cases` | An earlier [case condition](scoring.md#case_when) covers a later row. The note gives the total and the first pair of locations. Test bodies often exercise invalid inputs deliberately, so these rows only appear in the expanded reports for tests. |
+| `decision_depth` | The deepest decision reaches level 4 or more. |
+| `data_depth` | [Table preparation](scoring.md#successive-and-nested-joins) reaches depth 2 or more. |
+
+`knalr check --staged --advisories` and `--base` show notes on added
+units and increases in depth, covered row count, longest chain length per
+name or writer count per name. A line shift or an edit that leaves those
+measures unchanged adds no note. The usual regressions and ambiguous
+matches still appear. In JSON, look for `advisories` on the region or
+the Git change's `after` region. Notes never increase `above_limit` or
+`regressions` and cannot fail `--fail`. Use `--advisories`, `--summary`
+or `--explain` one at a time.
+
+### Other check options
+
 Combine a command with `--explain` to see every score, `--max-complexity 10`
 to change the limit, `--fail` to enforce it, or `--format json` for an editor,
 agent or CI job. Both formats show findings and a summary by default.

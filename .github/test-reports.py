@@ -61,6 +61,20 @@ with tempfile.TemporaryDirectory() as folder:
     check(1, "f.R")
     assert "Project weights" not in check(1, "--base=HEAD")
     config.unlink()
+    path.write_text("""f <- function() if(a) if(b) if(c) if(d) 1
+g <- function() { if(a) x <- 1; if(x) x <- 2; if(x) work() }
+h <- function() { v <- reactiveVal(); observe(v(1)); observe(v(2)) }
+left_join(a, left_join(b, select(c, id)))
+case_when(10 < x ~ 1, x > 20 ~ 2)
+""")
+    for mode in ["f.R", "--base=HEAD"]:
+        data = json.loads(subprocess.check_output(
+            [exe, "check", "--format=json", "--advisories", "--fail", mode], cwd=root))
+        validator.validate(data)
+        regions = ([item["after"] for item in data["changes"] if item.get("after")]
+                   if "changes" in data else data["files"][0]["regions"])
+        assert {a["kind"] for row in regions for a in row["advisories"]} == {
+            "decision_depth", "data_depth", "dependent_tests", "shared_writers", "covered_cases"}
     path.write_text("observeEvent(input$old, if (x) 1)\n")
     commit()
     path.write_text("observeEvent(input$new, if (x) if (y) 2)\n")

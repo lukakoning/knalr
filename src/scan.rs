@@ -190,7 +190,7 @@ pub fn check(options: &crate::Options) -> Report {
         match analyze_with_weights(
             &path,
             &source,
-            options.summary || explain,
+            options.summary || explain || options.advisories,
             &mut chunks,
             &policy.weights,
         ) {
@@ -200,7 +200,13 @@ pub fn check(options: &crate::Options) -> Report {
                 regions.retain_mut(|region| {
                     let finding = region.score > thresholds.effective(region.unit);
                     if !finding && !explain && !options.summary {
-                        return false;
+                        if !options.advisories {
+                            return false;
+                        }
+                        region.advisories = region.review_notes(None);
+                        if region.advisories.is_empty() {
+                            return false;
+                        }
                     }
                     above_limit += usize::from(finding);
                     output::prepare(region, policy.report, explain, finding, None);
