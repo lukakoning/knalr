@@ -4,6 +4,7 @@ pub mod compare;
 mod score;
 mod source;
 mod validate;
+pub use score::Weights;
 pub use source::{Chunks, supports};
 use std::path::Path;
 
@@ -24,6 +25,8 @@ pub struct Contribution {
     pub at: Position,
     pub kind: &'static str,
     pub points: usize,
+    #[serde(skip)]
+    pub base_points: usize,
     /// Cost of a matched contribution whose nesting changed in a Git review.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub previous_points: Option<usize>,
@@ -59,12 +62,14 @@ pub enum UnitKind {
     Test,
 }
 
-/// One enclosing level contributes one point per depth-sensitive descendant.
+/// The cost of one enclosing level across its depth-sensitive descendants.
 #[derive(Debug, Serialize)]
 pub struct NestingGroup {
     pub at: Position,
     pub kind: &'static str,
     pub points: usize,
+    #[serde(skip)]
+    pub decisions: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -121,6 +126,8 @@ pub struct Region {
     /// Maximum number of nested branches along a table input.
     pub transformation_depth: usize,
     pub score: usize,
+    #[serde(skip)]
+    pub base_points: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub largest_nesting_group: Option<NestingGroup>,
     pub contribution_count: usize,
@@ -194,6 +201,17 @@ pub fn analyze_with_coverage(
     inventory: bool,
     counts: &mut Chunks,
 ) -> Result<Option<Vec<Region>>, AnalysisError> {
+    analyze_with_weights(path, text, inventory, counts, &Weights::default())
+}
+
+/// Score a file or document using the same project weights as a Git snapshot.
+pub fn analyze_with_weights(
+    path: &Path,
+    text: &str,
+    inventory: bool,
+    counts: &mut Chunks,
+    weights: &Weights,
+) -> Result<Option<Vec<Region>>, AnalysisError> {
     let units = source::units(path, text, counts)?;
     if units.is_empty() {
         return Ok(None);
@@ -202,7 +220,7 @@ pub fn analyze_with_coverage(
     for unit in units {
         regions.extend(with_parser_stack(unit.code.as_ref(), || {
             let (tree, lines) = parse(&unit)?;
-            score_file(&tree, &lines, unit.chunk.as_deref(), inventory)
+            score_file(&tree, &lines, unit.chunk.as_deref(), inventory, weights)
         })?);
     }
     regions.sort_by_key(|region| region.at);
@@ -234,11 +252,14 @@ fn score_file(
     lines: &Lines<'_>,
     chunk: Option<&str>,
     inventory: bool,
+    weights: &Weights,
 ) -> Result<Vec<Region>, AnalysisError> {
     let mut regions =
-        score::regions(tree.syntax().clone(), lines, inventory).map_err(|error| AnalysisError {
-            at: None,
-            message: format!("Incomplete R syntax tree: {error:?}"),
+        score::regions(tree.syntax().clone(), lines, inventory, weights).map_err(|error| {
+            AnalysisError {
+                at: None,
+                message: format!("Incomplete R syntax tree: {error:?}"),
+            }
         })?;
     if let Some(chunk) = chunk
         && let Some(script) = regions.first_mut()

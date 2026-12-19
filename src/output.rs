@@ -239,7 +239,7 @@ pub(super) fn details(
         "  ({} {unit}, depth {})",
         region.lines, region.max_depth
     )?;
-    let base = region.contribution_count;
+    let base = region.base_points;
     let nesting = region.score - base;
     if exceeded.is_some() && nesting > 0 {
         let unit = if base == 1 { "point" } else { "points" };
@@ -303,10 +303,15 @@ pub(super) fn details(
             write!(out, " inside {parent} at {}:{}", at.line, at.column)?;
         }
         if explain && point.depth > 0 {
-            if point.points == 1 {
+            if point.points == point.base_points {
                 write!(out, "  (fixed)")?;
             } else {
-                write!(out, "  (1 + {} for nesting)", point.depth)?;
+                write!(
+                    out,
+                    "  ({} + {} for nesting)",
+                    point.base_points,
+                    point.points - point.base_points
+                )?;
             }
         }
         if let Some(old) = point.previous_points {
@@ -376,11 +381,19 @@ pub(super) fn details(
     if exceeded.is_some()
         && let Some(group) = &region.largest_nesting_group
     {
-        writeln!(
-            out,
-            "  The {} at {}:{} adds 1 nesting point to each of {} decisions.",
-            group.kind, group.at.line, group.at.column, group.points
-        )?;
+        if group.points == group.decisions {
+            writeln!(
+                out,
+                "  The {} at {}:{} adds 1 nesting point to each of {} decisions.",
+                group.kind, group.at.line, group.at.column, group.decisions
+            )?;
+        } else {
+            writeln!(
+                out,
+                "  The {} at {}:{} adds {} nesting points across {} decisions.",
+                group.kind, group.at.line, group.at.column, group.points, group.decisions
+            )?;
+        }
     }
     if let (Some(tip), Some(at)) = (region.suggestion, region.suggestion_at) {
         writeln!(out, "  Tip at {}:{}  {tip}", at.line, at.column)?;

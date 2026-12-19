@@ -30,7 +30,7 @@ impl Walker<'_> {
                 .lines
                 .position(token.text_trimmed_range().start().into());
             self.nesting
-                .push(crate::score::nesting::Level::new(ctx, kind, at, false));
+                .push(crate::score::nesting::Level::new(ctx, kind, at, 0));
             at
         };
         let result = ctx.nested(kind, at);

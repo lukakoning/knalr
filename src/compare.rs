@@ -8,7 +8,7 @@ use air_r_syntax::{
 use biome_rowan::{AstNode, AstSeparatedList, Direction};
 use serde::Serialize;
 
-use crate::{AnalysisError, Contribution, Region, UnitKind, parse, score_file};
+use crate::{AnalysisError, Contribution, Region, UnitKind, Weights, parse, score_file};
 
 #[derive(Default)]
 pub struct Snapshot {
@@ -73,13 +73,22 @@ impl Snapshot {
     }
 
     pub fn add(&mut self, path: &Path, source: &str) -> Result<(), AnalysisError> {
+        self.add_with_weights(path, source, &Weights::default())
+    }
+
+    pub fn add_with_weights(
+        &mut self,
+        path: &Path,
+        source: &str,
+        weights: &Weights,
+    ) -> Result<(), AnalysisError> {
         let mut file = Self {
             inventory: self.inventory,
             ..Self::default()
         };
         for unit in crate::source::units(path, source, &mut self.chunks)? {
             let code = unit.code.as_ref();
-            crate::with_parser_stack(code, || file.add_unit(path, &unit))?;
+            crate::with_parser_stack(code, || file.add_unit(path, &unit, weights))?;
         }
         self.entries.extend(file.entries);
         self.advisory.extend(file.advisory);
@@ -90,9 +99,16 @@ impl Snapshot {
         &mut self,
         path: &Path,
         unit: &crate::source::Unit<'_>,
+        weights: &Weights,
     ) -> Result<(), AnalysisError> {
         let (tree, lines) = parse(unit)?;
-        let regions = score_file(&tree, &lines, unit.chunk.as_deref(), self.inventory)?;
+        let regions = score_file(
+            &tree,
+            &lines,
+            unit.chunk.as_deref(),
+            self.inventory,
+            weights,
+        )?;
         let definitions: BTreeMap<_, _> = tree
             .syntax()
             .descendants()

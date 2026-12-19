@@ -5,6 +5,7 @@ mod nesting;
 mod rules;
 mod shiny;
 pub(crate) use calls::{block_body, event_input, site_inputs};
+pub use rules::Weights;
 
 use air_r_syntax::{
     AnyRExpression as Expr, RArgument, RBinaryExpression, RExpressionStatement, RIfStatement,
@@ -66,6 +67,8 @@ struct LogicalOp {
 
 struct Walker<'a> {
     lines: &'a Lines<'a>,
+    weights: &'a Weights,
+    disabled_script_charge: bool,
     work: Vec<(Node, Context)>,
     regions: Vec<Region>,
     bindings: Vec<bindings::Local>,
@@ -79,9 +82,16 @@ struct Walker<'a> {
     unquoted: std::collections::HashSet<usize>,
 }
 
-pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxResult<Vec<Region>> {
+pub(super) fn regions(
+    root: Node,
+    lines: &Lines<'_>,
+    inventory: bool,
+    weights: &Weights,
+) -> SyntaxResult<Vec<Region>> {
     let mut walker = Walker {
         lines,
+        weights,
+        disabled_script_charge: false,
         work: vec![(root.clone(), Context::default())],
         bindings: Vec::new(),
         regions: vec![Region {
@@ -97,6 +107,7 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
             transformation_branches: 0,
             transformation_depth: 0,
             score: 0,
+            base_points: 0,
             observations: Vec::new(),
             shared_state: Vec::new(),
             children: None,
@@ -126,7 +137,8 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
     if walker.regions[0].contributions.is_empty()
         && walker.regions[0].transformation_branches == 0
         && (!inventory
-            || (walker.regions[0].observations.is_empty()
+            || (!walker.disabled_script_charge
+                && walker.regions[0].observations.is_empty()
                 && walker.regions[0].shared_state.is_empty()))
     {
         walker.regions.remove(0);
@@ -140,6 +152,11 @@ pub(super) fn regions(root: Node, lines: &Lines<'_>, inventory: bool) -> SyntaxR
             .contributions
             .retain(|p| p.kind != "recursion" || !std::mem::replace(&mut recursive, true));
         region.contribution_count = region.contributions.len();
+        region.base_points = region
+            .contributions
+            .iter()
+            .map(|point| point.base_points)
+            .sum();
         region.score = region.contributions.iter().map(|point| point.points).sum();
     }
     let mut parents = std::collections::BTreeMap::new();
@@ -212,6 +229,7 @@ impl Walker<'_> {
             transformation_branches: 0,
             transformation_depth: 0,
             score: 0,
+            base_points: 0,
             observations: Vec::new(),
             shared_state: Vec::new(),
             children: None,
@@ -226,7 +244,8 @@ impl Walker<'_> {
 
     fn add(&mut self, ctx: Context, token: Token, rule: Rule) -> Position {
         let (kind, cost) = rule.spec();
-        let points = 1 + if cost == Cost::Nested { ctx.depth } else { 0 };
+        let (base_points, nesting) = self.weights.rates(rule);
+        let points = base_points + nesting * ctx.depth;
         let at = self
             .lines
             .position(token.text_trimmed_range().start().into());
@@ -234,13 +253,18 @@ impl Walker<'_> {
         if cost != Cost::Fixed {
             region.max_depth = region.max_depth.max(ctx.depth + 1);
             self.nesting
-                .push(nesting::Level::new(ctx, kind, at, points > 1));
+                .push(nesting::Level::new(ctx, kind, at, nesting));
+        }
+        if points == 0 {
+            self.disabled_script_charge |= ctx.region == 0;
+            return at;
         }
         let (excerpt, indent, marker) = self.lines.excerpt(at);
         region.contributions.push(Contribution {
             at,
             kind,
             points,
+            base_points,
             previous_points: None,
             depth: ctx.depth,
             parent: ctx.parent,
