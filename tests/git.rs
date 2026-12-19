@@ -176,6 +176,42 @@ fn covered_cases_highlight_the_new_condition_across_edits() {
 }
 
 #[test]
+fn new_interactions_in_legacy_code_are_visible_without_failing_ci() {
+    let source = "f <- function(x) {
+  if(is.na(x)) return(0)
+  if(a) if(b) if(c) if(d) if(e) if(strict) return(1)
+  case_when(x > 10 ~ 1, .default = 0)
+}";
+    let repo = Repo::new(source);
+    let check = |code: &str| {
+        repo.write(FILE, code);
+        configured(repo.0.path(), &["--base", "HEAD", "--advisories"], 0)
+    };
+    assert_eq!(
+        check(&format!("# shift\n{source}"))["changes"],
+        serde_json::json!([])
+    );
+    let edited = source.replace(".default", "x > 20 ~ 2, .default");
+    for (code, score) in [
+        (edited.clone(), 22),
+        (edited.replace("if(strict) ", ""), 16),
+    ] {
+        let report = check(&code);
+        assert_eq!(report["regressions"], 0);
+        let change = &report["changes"][0];
+        assert_eq!(change["regression"], false);
+        assert_eq!(change["after"]["score"], score);
+        let notes = change["after"]["advisories"].as_array().unwrap();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0]["kind"], "covered_cases");
+        assert_eq!(
+            configured(repo.0.path(), &["--base", "HEAD"], 0)["changes"],
+            serde_json::json!([])
+        );
+    }
+}
+
+#[test]
 fn staged_rows_after_true_match_conditions_without_exposing_source() {
     let repo = Repo::new("f <- function(x) case_when(TRUE ~ 1, check(x) ~ 2)");
     repo.write(

@@ -46,7 +46,7 @@ struct Options {
     #[arg(long, conflicts_with = "explain")]
     summary: bool,
 
-    /// Include passing units with review notes, without changing the exit status
+    /// Include optional review notes without changing the exit status
     #[arg(long, conflicts_with_all = ["summary", "explain"])]
     advisories: bool,
 

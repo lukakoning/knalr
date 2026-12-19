@@ -44,14 +44,14 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
             if c.regression || c.kind == Kind::Ambiguous {
                 return true;
             }
+            if !options.advisories {
+                return false;
+            }
+            // An existing finding can gain a new interaction even when its
+            // score stays the same or decreases.
             let Some(after) = &mut c.after else {
                 return false;
             };
-            if !options.advisories
-                || after.region.score > report.thresholds.effective(after.region.unit)
-            {
-                return false;
-            }
             after.region.advisories = after
                 .region
                 .review_notes(c.before.as_ref().map(|b| &b.region));

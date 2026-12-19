@@ -378,9 +378,11 @@ describe possible dependencies. They don't establish which branches run.
 
 `knalr check --staged --advisories` and `--base` show notes on added
 units and increases in depth, covered row count, longest single-name or
-mixed chain length, or writer count per name. A line shift or an edit that leaves those
-measures unchanged adds no note. The usual regressions and ambiguous
-matches still appear. In JSON, look for `advisories` on the region or
+mixed chain length, or writer count per name. A line shift or an edit that
+leaves those measures unchanged adds no note. A function already over its
+limit can gain a note even when its score stays the same or falls. The
+usual regressions and ambiguous matches still appear. In JSON, look for
+`advisories` on the region or
 the Git change's `after` region. Notes never increase `above_limit` or
 `regressions` and cannot fail `--fail`. Use `--advisories`, `--summary`
 or `--explain` one at a time.
