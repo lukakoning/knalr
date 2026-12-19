@@ -5,6 +5,8 @@ max-complexity = 15
 # exclude = ["R/generated/"]
 
 [limits]
+# Unit definitions and examples
+# https://github.com/lukakoning/knalr/blob/main/docs/scoring.md#unit-limits
 # Each omitted unit inherits max-complexity.
 # script = 20
 # chunk = 20
@@ -15,6 +17,8 @@ max-complexity = 15
 # test = 20
 
 [weights]
+# Report labels, rule definitions and examples
+# https://github.com/lukakoning/knalr/blob/main/docs/scoring.md#rule-weights
 # Extra points per enclosing level for depth-sensitive rules.
 nesting = 1
 

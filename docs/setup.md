@@ -9,7 +9,9 @@ limit and want to keep it that way.
 
 By default, all scores up to 15 pass. Set `max-complexity` in
 `knalr.toml` to change that default. Use `[limits]` to give specific
-[units](scoring.md#where-the-points-go) their own maximum.
+units their own maximum. The scoring guide lists all seven
+[`[limits]` keys](scoring.md#unit-limits) and maps each report label
+to its [`[weights]` key](scoring.md#rule-weights).
 
 ```toml
 max-complexity = 15
@@ -66,7 +68,8 @@ and Action reject this table and `include`. Use a matching build locally
 and in CI before committing these settings.
 
 Start with the [annotated settings file](../examples/knalr.example.toml).
-It lists every scoring rule with its default. This example keeps the
+Use the [rule weights index](scoring.md#rule-weights) to look up a
+contribution such as `&&` or `if_else`. This example keeps the
 function limit at 15, raises the cost of `for` loops and recursion,
 and removes the nesting surcharge for `dplyr::if_else()`.
 
@@ -97,7 +100,8 @@ In `for (x in xs) if (x) use(x)`, the loop now costs 2. The inner
   use `{ base = 0, nesting = 1 }`. Fixed rules take an integer only.
 - Weights apply to existing contributions. A flat case table, a guard
   exit or a Shiny state observation stays free. Read the
-  [scoring guide](scoring.md) for when each rule applies.
+  [worked example](scoring.md#from-a-report-to-knalrtoml) to see how
+  a weight and a limit work together.
 - `--max-complexity` overrides limits and leaves weights intact. Both
   Git snapshots use the base weights. JSON includes the configured
   overrides in `weights`. Compare scores using the same scoring version
@@ -440,8 +444,10 @@ source order, including unchanged functions in changed files.
 - For Git, read `base`, `head`, `regressions` and `changes[]`. Each change
   includes `before` and `after` where available. Only `regression: true`
   can fail the limit. Ambiguous matches are for review.
-- Each region has a `unit`. Look up its key in the report's optional
-  `limits` table and fall back to `max_complexity` if absent.
+- Each region's [`unit`](scoring.md#unit-limits) is its exact key in
+  the optional `limits` table. Fall back to `max_complexity` if absent.
+  Use the [rule weights index](scoring.md#rule-weights) to map
+  `contributions[].kind` to a key in the optional `weights` table.
 - A region has `name`, `at` (one-based line and column), `score`, `lines`,
   `max_depth` and `contribution_count`. A finding may include a `suggestion`
   when the source supports a specific change. In scoring version 3,

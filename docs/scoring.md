@@ -1,26 +1,24 @@
 # How knalr scores R code
 
-knalr estimates how hard it is to follow the decisions in a function.
-The kind of decision and its nesting determine how many points it
-adds. The surrounding function, callback or script gets those points.
+knalr gives each **unit** of R code its own score. A **rule** determines
+how many points a decision adds to that unit. In `knalr.toml`, use
+[`[limits]` to set the maximum score for a unit](#unit-limits) and
+[`[weights]` to change the points a rule adds](#rule-weights).
 
 Run `knalr check file.R --explain` to see the individual contributions.
 With the default limit, **15 passes and 16 is flagged**. A file check
 shows every score above the limit. A [Git comparison](setup.md#command-reference)
 flags new or increased scores above it. A passing unit that moves to
-a different unit type and exceeds its new limit also counts as a regression. The limit is a starting
-point for review. Even a score of zero can hide interactions among
+a different unit type and exceeds its new limit also counts as a regression.
+The limit is a starting point for review. Even a score of zero can hide interactions among
 callbacks or rules that depend on the order of the rows in a table.
 
-This guide covers the development build (scoring version 3). The examples omit
-the file summary. See the [0.7.0 guide](https://github.com/lukakoning/knalr/blob/v0.7.0/docs/scoring.md)
-for the previous release.
+This guide covers the development build (scoring version 3).
+The [0.7.0 release](https://github.com/lukakoning/knalr/blob/v0.7.0/docs/scoring.md)
+supports `[limits]` but rejects `[weights]`. The example reports below
+use default settings and omit the file summary.
 
-### Reading a score
-
-The examples use the default [weights](setup.md#scoring-weights).
-The [settings template](../examples/knalr.example.toml) lists the key
-for every contribution and identifies which ones can charge for nesting.
+## Reading a score
 
 By default each contribution starts at **1 point**. Some decisions add a further
 point for each enclosing level. The short report [defaults to three](setup.md#report-settings)
@@ -73,33 +71,107 @@ The `&&` is part of the test, so only the loop surrounds it.
 The `else if` costs a fixed point, yet its body still adds one
 level. That puts `if (strict)` inside two levels, for 3 points.
 
+### From a report to knalr.toml
+
+Suppose your team wants to flag functions above 9 and charge 2 points
+for each run of `&&`. The [unit limits](#unit-limits) key for
+`process()` is `function`. The [rule weights](#rule-weights) key for
+the `&&` on line 3 is `short-circuit-and`.
+
+```toml
+[limits]
+function = 9
+
+[weights]
+short-circuit-and = 2
+```
+
+With just the limit, `process()` scores 9 and passes. With both settings,
+the `&&` on line 3 adds 2 instead of 1. The function scores **10** and
+is flagged. The weight applies in every unit. A callback containing
+`&&` gets the same charge but still uses its own limit.
+
 ## Index
 
-| [What adds points](#what-adds-points) | Points |
+Copy the [annotated template](../examples/knalr.example.toml) to
+`knalr.toml` or keep just the entries you want to change.
+Run `knalr check file.R --explain --format json` to see each unit's
+`unit` value and the `kind` of each contribution.
+
+### Unit limits
+
+The JSON `unit` is the exact key under `[limits]`. Omitted units inherit
+the top-level `max-complexity` (default 15). A score equal to the limit
+passes. See [where the points go](#where-the-points-go) and
+[how knalr finds project settings](setup.md#project-settings).
+
+| `[limits]` key | What gets a separate score |
 | --- | --- |
-| [Nested conditions and early returns](#nested-conditions-and-early-returns) | 1 + enclosing depth per `if`. No points for `return()`. |
-| [`else if` and `else`](#else-if-and-else) | 1 per alternative |
-| [`switch()`](#switch) | 1 + enclosing depth for the whole selection |
-| [Loops](#loops) | 1 + enclosing depth per loop |
-| [Direct recursion](#direct-recursion) | 1 per recursive function |
-| [Logical operators](#logical-operators) | 1 per run of `&&` or `\|\|`. For `&` and `\|`, only mixed expressions count. |
-| [Vectorised choices](#vectorised-choices) | 1 + enclosing depth for `ifelse()`, `if_else()` and `fifelse()` |
-| [Case tables](#case_when) | 0 for a flat table. 1 + enclosing depth for a table nested in a vector choice’s result or default. |
-| [Errors and warnings](#errors-and-warnings) | 1 + enclosing depth per named handler |
-| [Model formulas and survey designs](#model-formulas-and-survey-designs) | Logical tests count. Model terms add no points. |
-| [Quoted R code and rlang](#quoted-r-code-and-rlang) | Decisions count during direct evaluation or injection. |
+| `script` | [Top-level code in an R file](#scripts-and-functions), labelled `<script>` |
+| `chunk` | [Top-level code in each R Markdown or Quarto chunk](#r-markdown-and-quarto) |
+| `function` | [Each ordinary function](#scripts-and-functions), including [nested functions and their defaults](#default-arguments-and-nested-functions) |
+| `callback` | [Inline functions passed to calls](#callbacks) and [recognised formula callbacks](#formula-callbacks) |
+| `method` | [Recognised S3, S4 and S7 registrations, validators and R6 members](#s3-s4-s7-and-r6-methods) |
+| `shiny` | [Recognised renderers, reactive expressions and observers](#shiny) |
+| `test` | [Each recognised testthat test or group body](#testthat) |
 
-| [Where the points go](#where-the-points-go) | What gets a separate score | `[limits]` key |
+### Rule weights
+
+In a line like `+1  &&`, the report label is `&&`. In JSON, look for
+`contributions[].kind`. Find that label in the second column and use
+the key in the first column under `[weights]`.
+For example, `else-if` controls the R branch `else if`,
+`if-else` controls `dplyr::if_else()` and `ifelse` controls `base::ifelse()`.
+
+**Depth-sensitive rules** cost `base + nesting × depth`. Both values
+default to 1. Set `nesting` in `[weights]` for the shared rate. A positive
+integer such as `for = 2` changes the base. Use
+`for = { base = 2, nesting = 0 }` to override both for that rule.
+[Enclosing depth](#what-adds-points) starts at zero in each unit.
+
+| `[weights]` key | Report label | When the rule adds points |
 | --- | --- | --- |
-| [Scripts and functions](#scripts-and-functions) | Top-level code and each function | `script`, `function` |
-| [Default arguments and nested functions](#default-arguments-and-nested-functions) | Each function, including its own defaults | `function` |
-| [Callbacks](#callbacks) | Each callback, including recognised formula callbacks | `callback` |
-| [S3, S4, S7 and R6 methods](#s3-s4-s7-and-r6-methods) | Each method or validator | `method` for recognised registrations and members |
-| [Shiny](#shiny) | Each recognised renderer, reactive expression or observer | `shiny` |
-| [testthat](#testthat) | Each test or group body | `test` |
-| [R Markdown and Quarto](#r-markdown-and-quarto) | Top-level code in each R chunk | `chunk` |
+| `if` | `if` | [Each initial or nested condition](#nested-conditions-and-early-returns) |
+| `for` | `for` | [Each `for` loop](#loops) |
+| `while` | `while` | [Each `while` loop](#loops) |
+| `repeat` | `repeat` | [Each `repeat` loop](#loops) |
+| `switch` | `switch` | [Once for the whole selection](#switch) |
+| `ifelse` | `ifelse` | [Each `base::ifelse()` call](#vectorised-choices) |
+| `if-else` | `if_else` | [Each `dplyr::if_else()` call](#vectorised-choices) |
+| `fifelse` | `fifelse` | [Each `data.table::fifelse()` call](#vectorised-choices) |
+| `case-when` | `case_when` | [A nested `dplyr::case_when()` in a vector result or default](#case_when) |
+| `replace-when` | `replace_when` | [A nested `dplyr::replace_when()` in a vector result or default](#case_when) |
+| `fcase` | `fcase` | [A nested `data.table::fcase()` in a vector result or default](#case_when) |
+| `handler` | `handler` | [Each named recovery handler in `tryCatch()` or `rlang::try_fetch()`](#errors-and-warnings) |
+| `calling-handler` | `calling handler` | [Each named handler in `withCallingHandlers()`](#errors-and-warnings) |
 
-[Pipes and data transformations](#pipes-and-data-transformations) · [How the scores compare with jarl](#how-the-scores-compare-with-jarl)
+**Fixed rules** cost 1 by default, regardless of depth. Each accepts
+one integer. A logical run takes the weight of its first operator,
+including an implicit operator represented by a comma or pipe.
+
+| `[weights]` key | Report label | When the rule adds points |
+| --- | --- | --- |
+| `else-if` | `else if` | [Each further condition in a chain](#else-if-and-else) |
+| `else` | `else` | [The final alternative](#else-if-and-else) |
+| `short-circuit-and` | `&&` | [Each short-circuit AND run](#logical-operators) |
+| `short-circuit-or` | `\|\|` | [Each short-circuit OR run](#logical-operators) |
+| `vector-and` | `&` | [An explicit AND run in a mixed mask](#logical-operators) |
+| `vector-or` | `\|` | [An explicit OR run in a mixed mask](#logical-operators) |
+| `implicit-and` | `implicit &` | [An implicit AND run in a mixed mask](#row-filters-in-dplyr-and-datatable) |
+| `implicit-or` | `implicit \|` | [An implicit OR run in a mixed mask](#row-filters-in-dplyr-and-datatable) |
+| `recursion` | `recursion` | [Once per directly recursive unit](#direct-recursion) |
+
+Setting any rule to the integer `0` removes its entire charge. Its body
+still encloses other decisions. Setting `nesting = 0` removes only the
+shared nesting cost. See [weight overrides](setup.md#scoring-weights)
+for precedence and valid values.
+
+[Model formulas](#model-formulas-and-survey-designs) and
+[quoted code](#quoted-r-code-and-rlang) affect which decisions count.
+[Pipes and data transformations](#pipes-and-data-transformations) and
+other observations have no weight of their own.
+
+[How the scores compare with jarl](#how-the-scores-compare-with-jarl)
 
 ## What adds points
 
@@ -108,8 +180,9 @@ earlier choices. For those rules, **enclosing depth** is the number
 of levels you're already inside when you reach the decision. It
 starts at zero.
 
-The header shows the deepest scored decision or loop, counting the
-decision itself. Logical operators and recursion never increase this
+The header shows the deepest decision or loop eligible for points,
+counting the decision itself even if its weight is zero.
+Logical operators and recursion never increase this
 maximum. A flat case table can put a logical test in a result at
 enclosing depth 1 while the header still says depth 0.
 The line count includes comments, blank lines and nested definitions.
@@ -121,7 +194,8 @@ Nested checks make you keep several conditions in mind at once.
 To understand when `log(x)` runs, you need both `x > 0` and the
 outer check, `is.finite(x)`.
 
-Each `if` adds **1 point plus 1 per enclosing level**.
+With the default [rule weights](#rule-weights), each `if` adds
+**1 point plus 1 per enclosing level**.
 
 ```r
 safe_log <- function(x) {
@@ -185,7 +259,8 @@ An `else if` continues a list of alternatives. You can scan the
 tests in order until one matches, so the chain stays at one level.
 
 The first `if` follows the nesting rule. Each `else if` and the
-final `else` add 1 point, even inside a loop.
+final `else` add 1 point, even inside a loop. Their fixed
+[`[weights]` keys](#rule-weights) are `else-if` and `else`.
 
 ```r
 separator <- function(format) {
@@ -311,6 +386,10 @@ The other point comes from the stopping condition.
 
 ### Logical operators
 
+The [rule weights](#rule-weights) distinguish short-circuit runs
+(`short-circuit-and`, `short-circuit-or`), explicit vector runs
+(`vector-and`, `vector-or`) and implicit runs (`implicit-and`, `implicit-or`).
+
 #### Short-circuit operators `&&` and `||`
 
 With `&&` and `||`, one result determines whether R evaluates
@@ -390,8 +469,8 @@ vector operator, so all three expressions score zero.
 
 #### Row filters in dplyr and data.table
 
-A filter should score the same whether you spell “and” with
-a comma in `dplyr::filter()` or with `&` in data.table.
+With the default weights, a filter scores the same whether you spell
+“and” with a comma in `dplyr::filter()` or with `&` in data.table.
 
 knalr treats commas between predicates as `implicit &`. The same
 rule applies to `filter_out()`. Options such as `.by` and `.preserve`
@@ -413,9 +492,11 @@ filters.R:1:1  <script>
     |                        ^ +1  |
 ```
 
-Each line adds 2 points to the script, one for “and” and one for
-“or”. Removing the parentheses on line 2 would let unpaid, collected
-orders through without changing the score.
+Each line adds 2 points to the script. Line 1 uses `implicit-and`
+and `vector-or`. Line 2 uses `vector-and` and `vector-or`. To keep
+the two spellings equivalent, give `implicit-and` and `vector-and`
+the same weight. Removing the parentheses on line 2 would let unpaid,
+collected orders through without changing the score.
 
 In `when_all()` and `when_any()`, knalr treats the separators as
 `&` and `|` respectively. When a pipe supplies the first predicate,
@@ -438,7 +519,8 @@ Choosing a value for each row can involve the same reasoning as an
 which condition selected it.
 
 Each call adds 1 plus enclosing depth. The test stays at the
-surrounding depth. Results sit one level deeper.
+surrounding depth. Results sit one level deeper. The corresponding
+[`[weights]` keys](#rule-weights) are `ifelse`, `if-else` and `fifelse`.
 
 ```r
 status <- function(days) {
@@ -538,6 +620,10 @@ The `round()` call leaves the nesting intact. Both
 `ifelse(a, ifelse(b, 1, 0), 0)` score 3. A table in the test
 of a vector choice stays at the surrounding depth.
 
+The [rule weights](#rule-weights) `case-when`, `replace-when` and
+`fcase` apply only when the table itself earns points. A flat table
+stays free even if you increase its weight.
+
 When rewriting a series of choices, check missing values, result
 types and side effects. [dplyr evaluates all right-hand sides](https://dplyr.tidyverse.org/reference/case_when.html)
 in `case_when()` and `replace_when()`, even when no row uses a result.
@@ -548,10 +634,10 @@ To understand a call with an error handler, you have to follow
 what happens on success and what happens on failure. Both paths
 matter even when there's no explicit `if`.
 
-Each named handler in `tryCatch()`, `rlang::try_fetch()` or
-`withCallingHandlers()` adds 1 plus enclosing depth to the caller.
-The [function rule](#scripts-and-functions) applies to the handler
-body itself.
+Each named handler adds 1 plus enclosing depth to the caller.
+The [weight key](#rule-weights) is `handler` for `tryCatch()` and
+`rlang::try_fetch()`, or `calling-handler` for `withCallingHandlers()`.
+An inline handler function gets a separate [callback score](#callbacks).
 
 ```r
 read_cache <- function(path, strict = FALSE) {
@@ -577,8 +663,10 @@ handlers.R:4:13  error in read_cache (line 1)
     | ^^ +1  if
 ```
 
-On line 4, `error` adds 1 to `read_cache()`. On line 5,
-`if (strict)` adds 1 to the handler.
+On line 4, `error` adds 1 to `read_cache()`, which uses the `function`
+limit. On line 5, `if (strict)` adds 1 to the inline handler, which
+uses the `callback` limit. Raising the `handler` weight changes only
+the first score.
 
 The report labels handlers in `withCallingHandlers()` as
 `calling handler` because execution can resume after they run.
@@ -694,9 +782,9 @@ Calling a function in several places shouldn't multiply the points
 for the decisions inside it. knalr counts them where the function
 is defined.
 
-Each function or recognised callback starts at depth zero with its
-own score. You can [set a different limit for each unit type](setup.md#project-settings)
-in `knalr.toml`. Limits only affect which scores get flagged.
+Each unit starts at depth zero with its own score. Use the
+[unit limits index](#unit-limits) to find its `[limits]` key in
+`knalr.toml`. Limits only affect which scores get flagged.
 
 ### How knalr recognises calls
 
@@ -723,11 +811,12 @@ a different meaning at runtime.
 The script can decide whether to call a function. The function
 decides what to return when it runs.
 
-knalr groups top-level decisions under `<script>`. Calling a
-function inside an `if` leaves its own nesting depth unchanged.
-`--explain` includes functions with zero points. A script or document
-chunk gets a separate row only if it has points or data transformation
-branches.
+knalr groups top-level decisions under `<script>`, which uses the
+`script` limit. An ordinary function uses the `function` limit.
+Calling it inside an `if` leaves its own nesting depth unchanged.
+`--explain` and `--summary` include functions with zero points.
+They also show zero-point scripts and chunks with observations,
+data transformation branches or decisions disabled by a weight.
 
 ```r
 sign_label <- function(x) {
@@ -883,7 +972,8 @@ A Shiny app can update one output without running the others.
 Separate scores tell you which output contains the decisions.
 
 Each recognised render expression, reactive expression and observer
-starts its own score at depth zero.
+starts its own score at depth zero and uses the `shiny` limit.
+The enclosing `server()` function below uses the `function` limit.
 
 ```r
 server <- function(input, output, session) {
@@ -964,7 +1054,8 @@ quotation in the corresponding argument. Dynamic flags cannot be resolved.
 The complexity of a test shouldn't depend on how many other tests
 share its file.
 
-Each `test_that()` body starts its own score at depth zero.
+Each `test_that()` body starts its own score at depth zero and uses
+the `test` limit.
 
 ```r
 test_that("finite values", {
@@ -1000,7 +1091,8 @@ A calculation and its display can share data while keeping their
 decisions separate.
 
 knalr scores each R chunk independently and keeps the original
-document line numbers.
+document line numbers. The `chunk` limit applies to top-level code
+in the chunk. A function defined there still uses the `function` limit.
 
 ````markdown
 # Survey results

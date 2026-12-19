@@ -63,10 +63,10 @@ Or run it from your R console:
 system("knalr check .")
 ```
 
-By default, knalr flags scores above 15. You can set limits per unit or
+By default, knalr flags scores above 15. You can set [limits per unit](docs/scoring.md#unit-limits) or
 exclude files in [`knalr.toml`](docs/setup.md#project-settings).
 The development build also supports file inclusion patterns,
-[custom scoring weights](docs/setup.md#scoring-weights) and
+[custom scoring weights](docs/scoring.md#rule-weights) and
 [report settings](docs/setup.md#report-settings).
 
 You can also [ask your coding agent](docs/setup.md#review-an-agents-edits)

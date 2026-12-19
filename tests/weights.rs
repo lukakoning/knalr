@@ -76,10 +76,14 @@ fn example_lists_every_charge_and_each_override_reaches_its_own_r_construct() {
         keys.len() + 1
     );
     assert_eq!(example["weights"]["nesting"], 1);
+    // The guide pairs each TOML key with the label emitted by the scorer.
+    // Pipes in Markdown table cells are escaped, including in inline code.
+    let guide = include_str!("../docs/scoring.md").replace("\\|", "|");
     let mut settings = String::from("[weights]\nnesting=0\n");
     let mut expected = BTreeMap::new();
     for (i, (key, kind)) in keys.iter().enumerate() {
         assert_eq!(example["weights"][key], 1, "{key}");
+        assert!(guide.contains(&format!("| `{key}` | `{kind}` |")), "{key}");
         settings.push_str(&format!("{key} = {}\n", i + 2));
         expected.insert(*kind, i + 2);
     }

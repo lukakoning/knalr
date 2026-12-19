@@ -40,6 +40,51 @@ fn run(name: &str, source: &str, explain: bool) -> String {
 const GUIDE: &str = include_str!("../docs/scoring.md");
 
 #[test]
+fn unit_index_uses_the_json_names_as_limit_keys() {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../docs/report.schema.json")).unwrap();
+    let units = &schema["definitions"]["region"]["properties"]["unit"]["enum"];
+    let index = GUIDE
+        .split_once("### Unit limits")
+        .unwrap()
+        .1
+        .split_once("### Rule weights")
+        .unwrap()
+        .0;
+    for unit in units.as_array().unwrap() {
+        let key = unit.as_str().unwrap();
+        assert!(index.contains(&format!("| `{key}` |")), "{key}");
+    }
+}
+
+#[test]
+fn guide_example_shows_a_weight_change_crossing_the_function_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = examples(GUIDE, "r")
+        .into_iter()
+        .find(|r| r.starts_with("process <-"))
+        .unwrap();
+    fs::write(root.join("process.R"), source).unwrap();
+    let settings = examples(GUIDE, "toml").remove(0);
+    let limits = settings.split_once("[weights]").unwrap().0;
+    for (config, score, status) in [(limits, 9, 0), (settings.as_str(), 10, 1)] {
+        fs::write(root.join("knalr.toml"), config).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_knalr"))
+            .current_dir(root)
+            .args(["check", "process.R", "--explain", "--fail", "--format=json"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(status), "{output:?}");
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["limits"]["function"], 9);
+        let unit = &report["files"][0]["regions"][0];
+        assert_eq!(unit["unit"], "function");
+        assert_eq!(unit["score"], score);
+    }
+}
+
+#[test]
 fn sales_example_shows_a_finding_and_its_rewrite() {
     let page = include_str!("../README.md");
     let sources: Vec<_> = examples(page, "r")
