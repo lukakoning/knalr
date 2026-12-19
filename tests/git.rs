@@ -305,6 +305,38 @@ fn configured(dir: &Path, args: &[&str], code: i32) -> Value {
 }
 
 #[test]
+fn each_limit_can_select_just_its_own_unit_in_scans_and_reviews() {
+    let repo = Repo::new("x <- 1");
+    let source = r#"
+        if (x) 1
+        f <- function(x) if (x) 1
+        purrr::detect_index(xs, ~ if (.x) TRUE)
+        shiny::observe({ if (x) 1 })
+        testthat::test_that("a", { if (x) 1 })
+        methods::setMethod("f", "X", function(x) if (x) 1)
+    "#;
+    for unit in [
+        "script", "chunk", "function", "callback", "shiny", "test", "method",
+    ] {
+        repo.write(
+            "knalr.toml",
+            &format!("max-complexity = 1\n[limits]\n{unit} = 0"),
+        );
+        repo.commit();
+        repo.write(FILE, source);
+        repo.write("report.qmd", "```{r}\nif (x) 1\n```");
+        let scan = configured(repo.0.path(), &[], 1);
+        assert_eq!(scan["above_limit"], 1, "{unit}");
+        assert_eq!(scan["files"][0]["regions"][0]["unit"], unit);
+        let review = configured(repo.0.path(), &["--base=HEAD"], 1);
+        assert_eq!(review["regressions"], 1, "{unit}");
+        assert_eq!(review["changes"][0]["after"]["unit"], unit);
+        repo.write(FILE, "x <- 1");
+        fs::remove_file(repo.0.path().join("report.qmd")).unwrap();
+    }
+}
+
+#[test]
 fn reviews_use_the_committed_unit_limits_for_added_and_increased_scores() {
     let repo = Repo::new(FLAT);
     repo.write("knalr.toml", "[limits]\nfunction = 2\ncallback = 0");
