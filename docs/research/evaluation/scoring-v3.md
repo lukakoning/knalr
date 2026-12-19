@@ -77,3 +77,44 @@ the files without executing them. Expanded views listed the same units.
 These are counts of source patterns and changes in checker behaviour.
 The [reader study](study.md) still needs independent ratings to establish
 whether the references improve prediction accuracy or reading time.
+
+## Optional review notes and callback fixes
+
+The Windows release build at `6cab0db` retained all 507 default findings
+from `6e54706` on the same five samples. No units crossed 15 in either
+direction. The [optional review notes](../../setup.md#optional-review-notes)
+picked out 42 additional passing units, 13 of which scored zero.
+
+| Sample | Files scored | Units | Above 15 | Additional passing units | Of those, scoring zero |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Package R, examples and vignette scripts | 2,377 | 21,854 | 501 | 28 | 3 |
+| Test files | 1,477 | 19,384 | 6 | 5 | 2 |
+| Local notebooks | 149 | 702 | 0 | 1 | 0 |
+| Public exploratory analyses | 118 | 507 | 0 | 1 | 1 |
+| Public Shiny examples | 293 | 905 | 0 | 7 | 7 |
+| Total | 4,414 | 43,352 | 507 | 42 | 13 |
+
+The expanded reports added 23 units. Only two previously reported scores
+changed. In dbplyr's `R/query-rf-join.R` at line 220, `sql_rf_join_vars()`
+went from 3 to 1. Its `map2_dfr()` formula now owns the other two points.
+In stringr's `test-replace.R` at line 87, a test went from 1 to 0 as the
+replacement formula took its own point.
+
+The 42 units received 45 notes. There were 16 shared Shiny values with
+multiple writers, 15 chains of tests of the same name, 11 units reaching
+decision depth four or greater, two units with covered cases and one
+with nested table preparation. Counting covered cases in tests would
+have added six more units, all in dplyr tests exercising diagnostics.
+Those observations remain in the expanded reports.
+
+Run the [audit](reproduce.md#compare-the-development-build-with-070)
+with the two builds for the first three samples. It checks that notes leave
+the default findings intact. For the public examples at the revisions
+above, compare the default, `--advisories`, `--summary` and `--explain`
+views with `--format=json`. The same five public analysis files had parse
+errors and were excluded. The local notebooks require the original files.
+
+These counts measure review volume. The selection criteria were chosen
+after inspecting the samples. The [study](study.md) now compares prediction
+errors, time for correct answers and requests to simplify separately.
+Independent reader results are still needed.

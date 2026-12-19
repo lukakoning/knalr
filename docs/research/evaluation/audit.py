@@ -45,6 +45,21 @@ def check_views(binary, path, now):
             raise ValueError(f"{k}: suggestion has no matching highlight")
     print(path.name, "matching inventories and findings, tips with highlights",
           sum(bool(r.get("suggestion")) for r in short.values()))
+    if b"--advisories" in subprocess.check_output([binary, "check", "--help"]):
+        data = report(binary, path, ".", mode="--advisories")
+        notes = index(data, expanded=False)
+        if data["above_limit"] != len(short) or any(notes.get(k) != r for k, r in short.items()):
+            raise ValueError(f"{path}: advisories changed findings")
+        extra = notes.keys() - short.keys()
+        for key in extra:
+            row = notes[key]
+            if not row.get("advisories") or any(
+                row[field] != now[key][field] for field in ("unit", "score")
+            ):
+                raise ValueError(f"{key}: missing note or inconsistent unit")
+        kinds = Counter(a["kind"] for k in extra for a in notes[k]["advisories"])
+        print(path.name, "additional units", len(extra), "zero scores",
+              sum(notes[k]["score"] == 0 for k in extra), dict(kinds))
 
 
 def compare(binaries, path, save):
