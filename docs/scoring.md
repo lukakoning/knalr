@@ -18,7 +18,11 @@ for the previous release.
 
 ### Reading a score
 
-Every contribution starts at **1 point**. Some decisions add a further
+The examples use the default [weights](setup.md#scoring-weights).
+The [settings template](../examples/knalr.example.toml) lists the key
+for every contribution and identifies which ones can charge for nesting.
+
+By default each contribution starts at **1 point**. Some decisions add a further
 point for each enclosing level. The short report highlights up to three
 contributions and tells you how many points the others add. The
 [README example](../README.md#example) has 7 contributions plus 9 points

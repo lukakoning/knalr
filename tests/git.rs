@@ -337,6 +337,31 @@ fn each_limit_can_select_just_its_own_unit_in_scans_and_reviews() {
 }
 
 #[test]
+fn weights_apply_to_both_snapshots_even_with_a_uniform_limit_and_edited_config() {
+    let repo = Repo::new("f <- function() {\n  if (y) 1\n}");
+    repo.write(
+        "knalr.toml",
+        "[limits]\nfunction = 5\n[weights]\nif = {base=3,nesting=4}",
+    );
+    repo.commit();
+    repo.write(FILE, "f <- function() {\n  if (x) {\n    if (y) 1\n  }\n}");
+    repo.write("knalr.toml", "[weights]\nif = 0");
+    repo.git(&["add", "-A"]);
+    for args in [vec!["--staged"], vec!["--base=HEAD", "--max-complexity=9"]] {
+        let report = configured(repo.0.path(), &args, 1);
+        assert_eq!(report["weights"]["if"]["nesting"], 4);
+        let c = &report["changes"][0];
+        assert_eq!(c["before"]["score"], 3);
+        assert_eq!(c["after"]["score"], 10);
+        assert_eq!(c["largest_new_contribution"]["previous_points"], 3);
+        assert_eq!(c["largest_new_contribution"]["points"], 7);
+    }
+    let report = configured(repo.0.path(), &["--staged", "--max-complexity=10"], 0);
+    assert_eq!(report["regressions"], 0);
+    assert_eq!(report["weights"]["if"]["base"], 3);
+}
+
+#[test]
 fn reviews_use_the_committed_unit_limits_for_added_and_increased_scores() {
     let repo = Repo::new(FLAT);
     repo.write("knalr.toml", "[limits]\nfunction = 2\ncallback = 0");

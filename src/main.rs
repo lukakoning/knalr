@@ -125,6 +125,9 @@ fn display(report: &Report, options: &Options) -> io::Result<()> {
             writeln!(out)?;
         }
         Format::Text => {
+            if !report.weights.is_empty() {
+                writeln!(out, "Using project weights from knalr.toml")?;
+            }
             for error in &report.errors {
                 eprint!("{}", error.path.display());
                 if let Some(at) = error.issue.at {

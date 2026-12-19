@@ -59,6 +59,50 @@ A filtered scan can report zero files.
 For an R package, `usethis::use_build_ignore("knalr.toml")` keeps the
 settings out of the package tarball.
 
+### Scoring weights
+
+The development build accepts `[weights]`. The published 0.7.0 CLI
+and Action reject this table and `include`. Use a matching build locally
+and in CI before committing these settings.
+
+Start with the [annotated settings file](../examples/knalr.example.toml).
+It lists every scoring rule with its default. This example keeps the
+function limit at 15, raises the cost of `for` loops and recursion,
+and removes the nesting surcharge for `dplyr::if_else()`.
+
+```toml
+[limits]
+function = 15
+callback = 8
+
+[weights]
+nesting = 1
+for = 2
+if-else = { base = 1, nesting = 0 }
+recursion = 3
+```
+
+In `for (x in xs) if (x) use(x)`, the loop now costs 2. The inner
+`if` still costs 1 plus 1 for nesting, giving 4 in total. The
+`if-else` entry applies to dplyr's `if_else()`. The keys `ifelse` and
+`else-if` control base R's `ifelse()` and an `else if` branch respectively.
+
+- Use integers from 0 to 65,535. A positive integer sets a rule's base
+  points. A depth-sensitive rule adds `nesting × depth`, with both
+  base and nesting defaulting to 1. Set `nesting = 0` to remove that
+  extra cost across the project. An explicit `{ base, nesting }` pair
+  on a rule takes precedence over the shared rate.
+- The integer `0` removes the entire charge for that rule. Its body
+  still encloses other decisions. To charge only the nesting portion,
+  use `{ base = 0, nesting = 1 }`. Fixed rules take an integer only.
+- Weights apply to existing contributions. A flat case table, a guard
+  exit or a Shiny state observation stays free. Read the
+  [scoring guide](scoring.md) for when each rule applies.
+- `--max-complexity` overrides limits and leaves weights intact. Both
+  Git snapshots use the base weights. JSON includes the configured
+  overrides in `weights`. Compare scores using the same scoring version
+  and weights. Recheck the whole project when changing either.
+
 ## GitHub pull requests
 
 In the R console at the root of your GitHub project, run

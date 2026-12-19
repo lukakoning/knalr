@@ -54,6 +54,13 @@ with tempfile.TemporaryDirectory() as folder:
     path.write_text("f <- function(x) if (x) if (y) 1\n")
     check(1, "f.R", save="finding")
     assert "1 -> 3" in check(1, "--base=HEAD", save="increase")
+    config = root / "knalr.toml"
+    config.write_bytes(Path("examples/knalr.example.toml").read_bytes())
+    assert "Project weights" in check(1, "f.R")
+    config.write_text("[weights]\nif = {base = 2, nesting = 3}\nelse = 0\n")
+    check(1, "f.R")
+    assert "Project weights" not in check(1, "--base=HEAD")
+    config.unlink()
     path.write_text("observeEvent(input$old, if (x) 1)\n")
     commit()
     path.write_text("observeEvent(input$new, if (x) if (y) 2)\n")

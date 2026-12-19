@@ -19,6 +19,8 @@ struct Review {
     head: Option<String>,
     #[serde(flatten)]
     thresholds: Limits,
+    #[serde(skip_serializing_if = "knalr::Weights::is_empty")]
+    weights: knalr::Weights,
     files_changed: usize,
     base_chunks: knalr::Chunks,
     head_chunks: knalr::Chunks,
@@ -86,6 +88,7 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>, inventory: boo
         base: None,
         head: None,
         thresholds: Limits::uniform(limit.unwrap_or(DEFAULT_LIMIT)),
+        weights: knalr::Weights::default(),
         files_changed: 0,
         base_chunks: Default::default(),
         head_chunks: Default::default(),
@@ -105,6 +108,7 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>, inventory: boo
         report.thresholds = diff.thresholds;
     }
     report.base = Some(diff.base);
+    report.weights = diff.weights;
     report.head = Some(diff.head);
     report.files_changed = diff.files.len();
     let snapshot = || {
@@ -122,7 +126,7 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>, inventory: boo
             ("head", &mut after, file.after),
         ] {
             if let Some(bytes) = source
-                && let Err(error) = add_source(snapshot, &file.path, &bytes)
+                && let Err(error) = add_source(snapshot, &file.path, &bytes, &report.weights)
             {
                 report
                     .errors
@@ -148,9 +152,14 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>, inventory: boo
     report
 }
 
-fn add_source(snapshot: &mut Snapshot, path: &Path, bytes: &[u8]) -> Result<(), String> {
+fn add_source(
+    snapshot: &mut Snapshot,
+    path: &Path,
+    bytes: &[u8],
+    weights: &knalr::Weights,
+) -> Result<(), String> {
     let text = std::str::from_utf8(bytes).map_err(|e| format!(": {e}"))?;
-    snapshot.add(path, text).map_err(|e| {
+    snapshot.add_with_weights(path, text, weights).map_err(|e| {
         let location =
             e.at.map_or(String::new(), |p| format!(":{}:{}", p.line, p.column));
         format!("{location}: {}", e.message)
@@ -159,6 +168,9 @@ fn add_source(snapshot: &mut Snapshot, path: &Path, bytes: &[u8]) -> Result<(), 
 
 fn render(report: &Review, options: &Options) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
+    if matches!(options.format, Format::Text) && !report.weights.is_empty() {
+        writeln!(out, "Using project weights from the base knalr.toml")?;
+    }
     if matches!(options.format, Format::Json) {
         serde_json::to_writer(&mut out, report)?;
         writeln!(out)?;

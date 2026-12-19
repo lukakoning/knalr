@@ -18,6 +18,7 @@ pub struct Diff {
     pub head: String,
     pub files: Vec<File>,
     pub thresholds: config::Limits,
+    pub weights: knalr::Weights,
 }
 
 pub struct File {
@@ -186,6 +187,7 @@ pub fn read(request: Request<'_>, paths: &[PathBuf]) -> Result<Diff, String> {
         head,
         files,
         thresholds: policy.thresholds,
+        weights: policy.weights,
     })
 }
 

@@ -1,0 +1,48 @@
+# Copy to knalr.toml. The active values reproduce the development defaults.
+# Delete any settings you want to inherit, including the entire weights table.
+max-complexity = 15
+# include = ["/R/", "reports/**/*.qmd"]
+# exclude = ["R/generated/"]
+
+[limits]
+# Each omitted unit inherits max-complexity.
+# script = 20
+# chunk = 20
+# function = 12
+# callback = 8
+# method = 12
+# shiny = 10
+# test = 20
+
+[weights]
+# Extra points per enclosing level for depth-sensitive rules.
+nesting = 1
+
+# These rules cost base + nesting * depth. An integer sets the base.
+# To override both for one rule, replace e.g. if = 1 with
+# if = { base = 2, nesting = 1 }
+# Setting a rule to the integer 0 removes its entire charge.
+if = 1
+for = 1
+while = 1
+repeat = 1
+switch = 1
+ifelse = 1          # base::ifelse()
+if-else = 1         # dplyr::if_else()
+fifelse = 1         # data.table::fifelse()
+case-when = 1       # dplyr::case_when() nested in a vector result
+replace-when = 1    # dplyr::replace_when() nested in a vector result
+fcase = 1           # data.table::fcase() nested in a vector result
+handler = 1         # Each named recovery handler in tryCatch() or try_fetch()
+calling-handler = 1 # Each named handler in withCallingHandlers()
+
+# Fixed costs. Only the integer form applies.
+else-if = 1
+else = 1
+short-circuit-and = 1 # && run
+short-circuit-or = 1  # || run
+vector-and = 1        # & run in a mixed mask
+vector-or = 1         # | run in a mixed mask
+implicit-and = 1      # AND run starting at a separator in a mixed mask
+implicit-or = 1       # OR run starting at a separator in a mixed mask
+recursion = 1         # Once per directly recursive unit

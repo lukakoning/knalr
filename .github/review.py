@@ -62,6 +62,8 @@ def render(report):
     if limits:
         overrides = ", ".join(f"{key} **{value}**" for key, value in limits.items())
         policy = f"Default **{default}** · {overrides}"
+    if report.get("weights"):
+        policy += " · Project weights from base knalr.toml"
     lines = [
         "## knalr · R complexity",
         f"CLI {report.get('cli_version', VERSION)} · Scoring rules {report.get('scoring_version', 1)}",

@@ -7,7 +7,7 @@ use std::sync::{
 };
 
 use ignore::{DirEntry, WalkBuilder};
-use knalr::{AnalysisError, Chunks, Region, analyze_with_coverage, supports};
+use knalr::{AnalysisError, Chunks, Region, Weights, analyze_with_weights, supports};
 use serde::Serialize;
 
 use crate::{
@@ -21,6 +21,8 @@ pub struct Report {
     versions: output::Versions,
     #[serde(flatten)]
     pub thresholds: Limits,
+    #[serde(skip_serializing_if = "Weights::is_empty")]
+    pub weights: Weights,
     pub above_limit: usize,
     pub files_scored: usize,
     pub chunks: Chunks,
@@ -74,6 +76,7 @@ pub fn check(options: &crate::Options) -> Report {
             return Report {
                 versions: output::VERSIONS,
                 thresholds: Limits::uniform(limit.unwrap_or(DEFAULT_LIMIT)),
+                weights: Weights::default(),
                 above_limit: 0,
                 files_scored: 0,
                 chunks: Chunks::default(),
@@ -184,7 +187,13 @@ pub fn check(options: &crate::Options) -> Report {
                 continue;
             }
         };
-        match analyze_with_coverage(&path, &source, options.summary || explain, &mut chunks) {
+        match analyze_with_weights(
+            &path,
+            &source,
+            options.summary || explain,
+            &mut chunks,
+            &policy.weights,
+        ) {
             Ok(None) => continue,
             Ok(Some(mut regions)) => {
                 files_scored += 1;
@@ -217,6 +226,7 @@ pub fn check(options: &crate::Options) -> Report {
         files_scored,
         chunks,
         thresholds,
+        weights: policy.weights,
         above_limit,
         files,
         errors,

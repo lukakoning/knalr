@@ -641,6 +641,15 @@ fn invalid_policy_is_an_input_error_even_with_an_explicit_limit() {
         "[limits]\ncallbacks = 3",
         "[limits]\nscript = -1",
         "[limits]\nchunk = 1.5",
+        "[weights]\nunknown = 3",
+        "[weights]\nif = -1",
+        "[weights]\ncase-when = 1.5",
+        "[weights]\nif = 65536",
+        "[weights]\nnesting = -1",
+        "[weights]\nhandler = {base = 2}",
+        "[weights]\nwhile = {base = 1, nesting = 2, extra = 3}",
+        "[weights]\nelse-if = {base = 1, nesting = 3}",
+        "[weights]\nvector-or = {base = 1, nesting = 0}",
         "exclude = [",
     ] {
         fs::write(root.join("knalr.toml"), text).unwrap();
@@ -742,7 +751,11 @@ fn stdin_uses_virtual_document_coordinates_and_nearest_policy() {
     use std::process::Stdio;
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join("pkg")).unwrap();
-    fs::write(dir.path().join("pkg/knalr.toml"), "[limits]\nchunk=0").unwrap();
+    fs::write(
+        dir.path().join("pkg/knalr.toml"),
+        "include=['*.qmd']\n[limits]\nchunk=2\n[weights]\nif=3",
+    )
+    .unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_knalr"))
         .current_dir(dir.path())
         .args([
@@ -766,6 +779,7 @@ fn stdin_uses_virtual_document_coordinates_and_nearest_policy() {
     assert_eq!(out.status.code(), Some(1));
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(report["files"][0]["regions"][0]["at"]["line"], 3);
+    assert_eq!(report["files"][0]["regions"][0]["score"], 3);
     assert!(!dir.path().join("pkg/unsaved.qmd").exists());
     run(dir.path(), &["--stdin-filename", "bad.txt"], 2);
     run(dir.path(), &["--stdin-filename", "x.R", "--staged"], 2);

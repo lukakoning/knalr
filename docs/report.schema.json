@@ -6,7 +6,8 @@
   "properties": {
     "schema_version": {"const": 2},
     "cli_version": {"type": "string"},
-    "scoring_version": {"enum": [2, 3]}
+    "scoring_version": {"enum": [2, 3]},
+    "weights": {"$ref": "#/definitions/weights"}
   },
   "oneOf": [
     {"$ref": "#/definitions/scan"},
@@ -14,6 +15,30 @@
     {"$ref": "#/definitions/usage"}
   ],
   "definitions": {
+    "rate": {"type": "integer", "minimum": 0, "maximum": 65535},
+    "weights": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^(nesting|else-if|else|short-circuit-and|short-circuit-or|vector-and|vector-or|implicit-and|implicit-or|recursion)$": {
+          "$ref": "#/definitions/rate"
+        },
+        "^(if|for|while|repeat|switch|ifelse|if-else|fifelse|case-when|replace-when|fcase|handler|calling-handler)$": {
+          "oneOf": [
+            {"$ref": "#/definitions/rate"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["base", "nesting"],
+              "properties": {
+                "base": {"$ref": "#/definitions/rate"},
+                "nesting": {"$ref": "#/definitions/rate"}
+              }
+            }
+          ]
+        }
+      }
+    },
     "scan": {
       "type": "object",
       "required": ["max_complexity", "files_scored", "above_limit", "chunks", "files", "errors"],

@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
-use knalr::UnitKind;
+use knalr::{UnitKind, Weights};
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_LIMIT: usize = 15;
@@ -16,6 +16,7 @@ pub const FILE: &str = "knalr.toml";
 struct Settings {
     max_complexity: Option<usize>,
     limits: BTreeMap<UnitKind, usize>,
+    weights: Weights,
     include: Option<Vec<String>>,
     exclude: Vec<String>,
 }
@@ -49,6 +50,7 @@ pub struct Policy {
     include: Gitignore,
     exclude: Gitignore,
     pub thresholds: Limits,
+    pub weights: Weights,
 }
 
 impl Default for Policy {
@@ -58,6 +60,7 @@ impl Default for Policy {
             include: Gitignore::empty(),
             exclude: Gitignore::empty(),
             thresholds: Limits::uniform(DEFAULT_LIMIT),
+            weights: Weights::default(),
         }
     }
 }
@@ -93,6 +96,7 @@ impl Policy {
                 limits: settings.limits,
             },
             include: patterns("include", settings.include.unwrap_or_default())?,
+            weights: settings.weights,
             exclude: patterns("exclude", settings.exclude)?,
         })
     }
