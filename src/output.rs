@@ -23,11 +23,12 @@ pub(super) const VERSIONS: Versions = Versions {
 /// new charge in a diff, even if an older decision is more expensive.
 pub(super) fn prepare(
     region: &mut Region,
+    settings: crate::config::ReportSettings,
     explain: bool,
     finding: bool,
     added: Option<&Contribution>,
 ) {
-    if finding {
+    if finding && settings.suggestions {
         let first = added.or_else(|| {
             region
                 .contributions
@@ -63,7 +64,7 @@ pub(super) fn prepare(
                 p.at,
             )
         });
-        region.contributions.truncate(3);
+        region.contributions.truncate(settings.highlights.get());
     }
 }
 

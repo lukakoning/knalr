@@ -337,6 +337,26 @@ fn each_limit_can_select_just_its_own_unit_in_scans_and_reviews() {
 }
 
 #[test]
+fn short_git_reports_keep_the_largest_change_even_with_a_single_highlight() {
+    let repo = Repo::new("f <- function(x) { if (x) if (y) 1 }");
+    repo.write(
+        "knalr.toml",
+        "max-complexity=1\n[report]\nhighlights=1\nsuggestions=false",
+    );
+    repo.commit();
+    repo.write(
+        FILE,
+        "f <- function(x) { if (x) if (y) 1; ifelse(a, b, c) }",
+    );
+    repo.write("knalr.toml", "[report]\nhighlights=4");
+    let result = configured(repo.0.path(), &["--base=HEAD"], 1);
+    let after = &result["changes"][0]["after"];
+    assert_eq!(after["contributions"].as_array().unwrap().len(), 1);
+    assert_eq!(after["contributions"][0]["kind"], "ifelse");
+    assert!(after.get("suggestion").is_none());
+}
+
+#[test]
 fn weights_apply_to_both_snapshots_even_with_a_uniform_limit_and_edited_config() {
     let repo = Repo::new("f <- function() {\n  if (y) 1\n}");
     repo.write(

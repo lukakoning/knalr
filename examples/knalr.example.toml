@@ -46,3 +46,7 @@ vector-or = 1         # | run in a mixed mask
 implicit-and = 1      # AND run starting at a separator in a mixed mask
 implicit-or = 1       # OR run starting at a separator in a mixed mask
 recursion = 1         # Once per directly recursive unit
+
+[report]
+highlights = 3      # Maximum contributions per finding in the short report
+suggestions = true  # Show refactoring tips where available

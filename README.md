@@ -65,8 +65,9 @@ system("knalr check .")
 
 By default, knalr flags scores above 15. You can set limits per unit or
 exclude files in [`knalr.toml`](docs/setup.md#project-settings).
-The development build also supports file inclusion patterns and
-[custom scoring weights](docs/setup.md#scoring-weights).
+The development build also supports file inclusion patterns,
+[custom scoring weights](docs/setup.md#scoring-weights) and
+[report settings](docs/setup.md#report-settings).
 
 You can also [ask your coding agent](docs/setup.md#review-an-agents-edits)
 to run `knalr check .` and simplify any code it flags.

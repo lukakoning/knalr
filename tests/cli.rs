@@ -625,6 +625,38 @@ fn include_filters_explicit_recursive_and_virtual_files_relative_to_the_policy()
 }
 
 #[test]
+fn report_options_control_highlights_and_tips_without_changing_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("f.R"),
+        "ifelse(a, ifelse(b, 1, 0), ifelse(c, 2, 0))",
+    )
+    .unwrap();
+    let check = |settings: &str, mode: &[&str]| {
+        fs::write(
+            root.join("knalr.toml"),
+            format!("max-complexity=1\n[report]\n{settings}"),
+        )
+        .unwrap();
+        let out = run(root, &[mode, &["--format=json", "--fail"]].concat(), 1);
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let r = &report["files"][0]["regions"][0];
+        assert_eq!(r["score"], 5);
+        assert_eq!(r["contribution_count"], 3);
+        r.clone()
+    };
+    let one = check("highlights=1", &[]);
+    assert_eq!(one["contributions"].as_array().unwrap().len(), 1);
+    assert_eq!(one["suggestion_at"], one["contributions"][0]["at"]);
+    for (mode, count) in [(vec![], 1), (vec!["--explain"], 3), (vec!["--summary"], 0)] {
+        let r = check("highlights=1\nsuggestions=false", &mode);
+        assert_eq!(r["contributions"].as_array().unwrap().len(), count);
+        assert!(r.get("suggestion").is_none() && r.get("suggestion_at").is_none());
+    }
+}
+
+#[test]
 fn invalid_policy_is_an_input_error_even_with_an_explicit_limit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -650,6 +682,9 @@ fn invalid_policy_is_an_input_error_even_with_an_explicit_limit() {
         "[weights]\nwhile = {base = 1, nesting = 2, extra = 3}",
         "[weights]\nelse-if = {base = 1, nesting = 3}",
         "[weights]\nvector-or = {base = 1, nesting = 0}",
+        "[report]\nhighlights = 0",
+        "[report]\nsuggestions = 1",
+        "[report]\nsuggestion = true",
         "exclude = [",
     ] {
         fs::write(root.join("knalr.toml"), text).unwrap();

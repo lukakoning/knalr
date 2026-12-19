@@ -21,6 +21,8 @@ struct Review {
     thresholds: Limits,
     #[serde(skip_serializing_if = "knalr::Weights::is_empty")]
     weights: knalr::Weights,
+    #[serde(skip)]
+    presentation: crate::config::ReportSettings,
     files_changed: usize,
     base_chunks: knalr::Chunks,
     head_chunks: knalr::Chunks,
@@ -43,18 +45,31 @@ pub(super) fn run(request: git::Request<'_>, options: &Options) -> ExitCode {
             .retain(|c| c.regression || c.kind == Kind::Ambiguous);
     }
     for item in &mut report.head_findings {
-        output::prepare(&mut item.region, options.explain, true, None);
+        output::prepare(
+            &mut item.region,
+            report.presentation,
+            options.explain,
+            true,
+            None,
+        );
         if options.summary {
             item.region.contributions.clear();
         }
     }
     for change in &mut report.changes {
         if let Some(item) = &mut change.before {
-            output::prepare(&mut item.region, options.explain, false, None);
+            output::prepare(
+                &mut item.region,
+                report.presentation,
+                options.explain,
+                false,
+                None,
+            );
         }
         if let Some(item) = &mut change.after {
             output::prepare(
                 &mut item.region,
+                report.presentation,
                 options.explain,
                 change.regression,
                 change.largest_new_contribution.as_ref(),
@@ -89,6 +104,7 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>, inventory: boo
         head: None,
         thresholds: Limits::uniform(limit.unwrap_or(DEFAULT_LIMIT)),
         weights: knalr::Weights::default(),
+        presentation: Default::default(),
         files_changed: 0,
         base_chunks: Default::default(),
         head_chunks: Default::default(),
@@ -109,6 +125,7 @@ fn review(input: Result<git::Diff, String>, limit: Option<usize>, inventory: boo
     }
     report.base = Some(diff.base);
     report.weights = diff.weights;
+    report.presentation = diff.report;
     report.head = Some(diff.head);
     report.files_changed = diff.files.len();
     let snapshot = || {

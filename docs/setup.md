@@ -103,6 +103,24 @@ In `for (x in xs) if (x) use(x)`, the loop now costs 2. The inner
   overrides in `weights`. Compare scores using the same scoring version
   and weights. Recheck the whole project when changing either.
 
+### Report settings
+
+The development build also accepts `[report]`. Use these settings to
+keep a short CI report focused on a single change and omit refactoring tips.
+
+```toml
+[report]
+highlights = 1
+suggestions = false
+```
+
+`highlights` is a positive integer and defaults to 3. It limits the
+number of contributions per unit in short text and JSON reports. Git
+still prioritises the largest new cost. `--explain` shows all contributions
+and `--summary` omits their details. `suggestions` defaults to true.
+Turning it off removes the tip and its location. Neither option changes
+scores, observations, limits or exit codes.
+
 ## GitHub pull requests
 
 In the R console at the root of your GitHub project, run

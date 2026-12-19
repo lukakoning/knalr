@@ -23,7 +23,7 @@ The [settings template](../examples/knalr.example.toml) lists the key
 for every contribution and identifies which ones can charge for nesting.
 
 By default each contribution starts at **1 point**. Some decisions add a further
-point for each enclosing level. The short report highlights up to three
+point for each enclosing level. The short report [defaults to three](setup.md#report-settings)
 contributions and tells you how many points the others add. The
 [README example](../README.md#example) has 7 contributions plus 9 points
 for nesting, giving 16. For findings with at least two decisions sharing a

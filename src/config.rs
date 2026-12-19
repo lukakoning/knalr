@@ -2,6 +2,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
@@ -17,8 +18,25 @@ struct Settings {
     max_complexity: Option<usize>,
     limits: BTreeMap<UnitKind, usize>,
     weights: Weights,
+    report: ReportSettings,
     include: Option<Vec<String>>,
     exclude: Vec<String>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReportSettings {
+    pub highlights: NonZeroUsize,
+    pub suggestions: bool,
+}
+
+impl Default for ReportSettings {
+    fn default() -> Self {
+        Self {
+            highlights: NonZeroUsize::new(3).unwrap(),
+            suggestions: true,
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -51,6 +69,7 @@ pub struct Policy {
     exclude: Gitignore,
     pub thresholds: Limits,
     pub weights: Weights,
+    pub report: ReportSettings,
 }
 
 impl Default for Policy {
@@ -61,6 +80,7 @@ impl Default for Policy {
             exclude: Gitignore::empty(),
             thresholds: Limits::uniform(DEFAULT_LIMIT),
             weights: Weights::default(),
+            report: ReportSettings::default(),
         }
     }
 }
@@ -97,6 +117,7 @@ impl Policy {
             },
             include: patterns("include", settings.include.unwrap_or_default())?,
             weights: settings.weights,
+            report: settings.report,
             exclude: patterns("exclude", settings.exclude)?,
         })
     }

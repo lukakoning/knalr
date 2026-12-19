@@ -203,7 +203,7 @@ pub fn check(options: &crate::Options) -> Report {
                         return false;
                     }
                     above_limit += usize::from(finding);
-                    output::prepare(region, explain, finding, None);
+                    output::prepare(region, policy.report, explain, finding, None);
                     if options.summary {
                         region.contributions.clear();
                     }
