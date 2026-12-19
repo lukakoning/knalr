@@ -13,7 +13,7 @@ pub(super) use transformations::Transformations;
 use air_r_syntax::RCall;
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
-use super::{Context, Expr, RArgument, RBinaryExpression, Walker};
+use super::{Context, Expr, RArgument, RBinaryExpression, Rule, Walker};
 
 type Pipe = (Expr, &'static str);
 
@@ -27,10 +27,10 @@ struct Argument {
 enum Role {
     Callback(callbacks::Callback),
     Quotation(quotation::Mode),
-    Conditional(&'static str, &'static [&'static str]),
+    Conditional(Rule, &'static [&'static str]),
     Mask(masks::Mask),
     Transform(transformations::Transform),
-    Table(&'static str),
+    Table(Rule),
     Handlers(Handler),
 }
 
@@ -62,21 +62,21 @@ fn classify(package: &str, name: &str) -> Option<Role> {
     use Role::*;
     match (package, name) {
         // Only formals before ... participate in R's partial matching.
-        ("" | "base", "ifelse") => Some(Conditional("ifelse", &["test", "yes", "no"])),
-        ("" | "base", "switch") => Some(Conditional("switch", &[])),
+        ("" | "base", "ifelse") => Some(Conditional(Rule::Ifelse, &["test", "yes", "no"])),
+        ("" | "base", "switch") => Some(Conditional(Rule::Switch, &[])),
         ("" | "data.table", "fifelse") => {
-            Some(Conditional("fifelse", &["test", "yes", "no", "na"]))
+            Some(Conditional(Rule::Fifelse, &["test", "yes", "no", "na"]))
         }
         ("" | "dplyr", "if_else") => Some(Conditional(
-            "if_else",
+            Rule::IfElse,
             &["condition", "true", "false", "missing"],
         )),
         ("" | "dplyr", "filter" | "filter_out") => Some(Mask(masks::Mask::Filter)),
         ("" | "dplyr", "when_all") => Some(Mask(masks::Mask::All)),
         ("" | "dplyr", "when_any") => Some(Mask(masks::Mask::Any)),
-        ("" | "dplyr", "case_when") => Some(Table("case_when")),
-        ("" | "dplyr", "replace_when") => Some(Table("replace_when")),
-        ("" | "data.table", "fcase") => Some(Table("fcase")),
+        ("" | "dplyr", "case_when") => Some(Table(Rule::CaseWhen)),
+        ("" | "dplyr", "replace_when") => Some(Table(Rule::ReplaceWhen)),
+        ("" | "data.table", "fcase") => Some(Table(Rule::Fcase)),
         ("" | "base", "tryCatch") => Some(Handlers(Handler::TryCatch)),
         ("" | "rlang", "try_fetch") => Some(Handlers(Handler::TryFetch)),
         ("" | "base", "withCallingHandlers") => Some(Handlers(Handler::Calling)),
@@ -215,7 +215,7 @@ impl Walker<'_> {
             }
         }
         if origin == Origin::Function(ctx.region) || (recall && origin == Origin::Unknown) {
-            self.add(ctx, token, "recursion", 1);
+            self.add(ctx, token, Rule::Recursion);
         } else if let Some(role) = role.filter(|_| origin == Origin::Unknown) {
             return match role {
                 Role::Quotation(mode) => self.quotation(call, ctx, pipe, mode, incoming.evaluated),
@@ -264,25 +264,25 @@ impl Walker<'_> {
         call: RCall,
         ctx: Context,
         pipe: Option<Pipe>,
-        kind: &'static str,
+        rule: Rule,
         formals: &[&str],
     ) -> SyntaxResult<()> {
         let Some(token) = unparenthesized(call.function()?)?.syntax().last_token() else {
             return Ok(());
         };
-        let at = self.add(ctx, token, kind, ctx.depth + 1);
+        let at = self.add(ctx, token, rule);
         let args = arguments(&call, pipe)?;
         let test = selector_argument(&args, formals);
         for (i, arg) in args.into_iter().enumerate() {
             if let Some(value) = arg.value {
                 let metadata =
-                    kind == "if_else" && matches!(arg.name.as_deref(), Some("ptype" | "size"));
+                    rule == Rule::IfElse && matches!(arg.name.as_deref(), Some("ptype" | "size"));
                 self.push(
                     value,
                     if Some(i) == test || metadata {
                         ctx
                     } else {
-                        ctx.nested(kind, at)
+                        ctx.nested(rule.label(), at)
                     },
                 );
             }
@@ -299,9 +299,9 @@ impl Walker<'_> {
     ) -> SyntaxResult<()> {
         // A calling handler may simply observe a condition and resume.
         // Keep it distinct from handlers that supply a recovery value.
-        let kind = match mode {
-            Handler::Calling => "calling handler",
-            _ => "handler",
+        let rule = match mode {
+            Handler::Calling => Rule::CallingHandler,
+            _ => Rule::Handler,
         };
         let args = arguments(&call, pipe)?;
         let expression = selector_argument(&args, &["expr"]);
@@ -311,7 +311,7 @@ impl Walker<'_> {
                 && !(label == "finally" && matches!(mode, Handler::TryCatch))
                 && let Some(token) = arg.source.and_then(|arg| arg.syntax().first_token())
             {
-                let at = self.add(ctx, token, kind, ctx.depth + 1);
+                let at = self.add(ctx, token, rule);
                 let form = if matches!(arg.value, Some(Expr::RFunctionDefinition(_))) {
                     "inline handler"
                 } else if matches!(arg.value, Some(Expr::RIdentifier(_))) {

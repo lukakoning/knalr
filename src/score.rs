@@ -2,6 +2,7 @@ mod bindings;
 mod calls;
 mod dependencies;
 mod nesting;
+mod rules;
 mod shiny;
 pub(crate) use calls::{block_body, event_input, site_inputs};
 
@@ -12,6 +13,7 @@ use air_r_syntax::{
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
 use crate::{Contribution, Lines, Position, Region, UnitKind};
+use rules::{Cost, Rule};
 
 #[derive(Clone, Copy, Default)]
 struct Context {
@@ -222,15 +224,14 @@ impl Walker<'_> {
         child
     }
 
-    fn add(&mut self, ctx: Context, token: Token, kind: &'static str, points: usize) -> Position {
+    fn add(&mut self, ctx: Context, token: Token, rule: Rule) -> Position {
+        let (kind, cost) = rule.spec();
+        let points = 1 + if cost == Cost::Nested { ctx.depth } else { 0 };
         let at = self
             .lines
             .position(token.text_trimmed_range().start().into());
         let region = &mut self.regions[ctx.region];
-        if !matches!(
-            kind,
-            "&&" | "||" | "&" | "|" | "implicit &" | "implicit |" | "recursion"
-        ) {
+        if cost != Cost::Fixed {
             region.max_depth = region.max_depth.max(ctx.depth + 1);
             self.nesting
                 .push(nesting::Level::new(ctx, kind, at, points > 1));
@@ -266,7 +267,6 @@ impl Walker<'_> {
     fn visit(&mut self, node: Node, incoming: Context) -> SyntaxResult<()> {
         // Parentheses connect runs within one operator family.
         let ctx = incoming.child();
-        let cost = 1 + ctx.depth;
         let expr = Expr::cast(node.clone());
         if let Some(test) = ctx.test
             && let Some(expr) = &expr
@@ -336,17 +336,17 @@ impl Walker<'_> {
             }
             Some(Expr::RIfStatement(branch)) => self.branches(branch, ctx)?,
             Some(Expr::RWhileStatement(loop_)) => {
-                let at = self.add(ctx, loop_.while_token()?, "while", cost);
+                let at = self.add(ctx, loop_.while_token()?, Rule::While);
                 self.push(loop_.condition()?, ctx);
                 self.push(loop_.body()?, ctx.nested("while", at));
             }
             Some(Expr::RForStatement(loop_)) => {
-                let at = self.add(ctx, loop_.for_token()?, "for", cost);
+                let at = self.add(ctx, loop_.for_token()?, Rule::For);
                 self.push(loop_.sequence()?, ctx);
                 self.push(loop_.body()?, ctx.nested("for", at));
             }
             Some(Expr::RRepeatStatement(loop_)) => {
-                let at = self.add(ctx, loop_.repeat_token()?, "repeat", cost);
+                let at = self.add(ctx, loop_.repeat_token()?, Rule::Repeat);
                 self.push(loop_.body()?, ctx.nested("repeat", at));
             }
             Some(Expr::RCall(call)) => self.call(call, incoming, None)?,
@@ -425,26 +425,24 @@ impl Walker<'_> {
     }
 
     fn branches(&mut self, mut branch: RIfStatement, ctx: Context) -> SyntaxResult<()> {
-        let mut kind = "if";
-        let mut points = ctx.depth + 1;
+        let mut rule = Rule::If;
         loop {
-            let at = self.add(ctx, branch.if_token()?, kind, points);
+            let at = self.add(ctx, branch.if_token()?, rule);
             let mut test = ctx;
-            if kind == "if" {
+            if rule == Rule::If {
                 test.test = self.previous_writes(&branch, at)?.or(ctx.test);
             }
             self.push(branch.condition()?, test);
-            self.push(branch.consequence()?, ctx.nested(kind, at));
+            self.push(branch.consequence()?, ctx.nested(rule.label(), at));
             let Some(clause) = branch.else_clause() else {
                 break;
             };
             let alternative = clause.alternative()?;
             if let Some(Expr::RIfStatement(next)) = single_expression(alternative.clone())? {
                 branch = next;
-                kind = "else if";
-                points = 1;
+                rule = Rule::ElseIf;
             } else {
-                let at = self.add(ctx, clause.else_token()?, "else", 1);
+                let at = self.add(ctx, clause.else_token()?, Rule::Else);
                 self.push(alternative, ctx.nested("else", at));
                 break;
             }
@@ -476,12 +474,16 @@ impl Walker<'_> {
             let mut last = "";
             for LogicalOp { token, kind } in tokens {
                 if kind != last {
-                    let label = match (token.text_trimmed(), kind) {
-                        ("," | "|>" | "%>%", "&") => "implicit &",
-                        ("," | "|>" | "%>%", "|") => "implicit |",
-                        _ => kind,
+                    let rule = match (token.text_trimmed(), kind) {
+                        ("," | "|>" | "%>%", "&") => Rule::ImplicitAnd,
+                        ("," | "|>" | "%>%", "|") => Rule::ImplicitOr,
+                        (_, "&") => Rule::VectorAnd,
+                        (_, "|") => Rule::VectorOr,
+                        (_, "&&") => Rule::ShortCircuitAnd,
+                        (_, "||") => Rule::ShortCircuitOr,
+                        _ => unreachable!("unknown logical operator"),
                     };
-                    self.add(ctx, token, label, 1);
+                    self.add(ctx, token, rule);
                     last = kind;
                 }
             }

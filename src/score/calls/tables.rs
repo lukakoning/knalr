@@ -3,7 +3,7 @@
 use air_r_syntax::RCall;
 use biome_rowan::{AstNode, SyntaxResult};
 
-use super::{Context, Expr, Pipe, Walker, arguments, parameter};
+use super::{Context, Expr, Pipe, Rule, Walker, arguments, parameter};
 
 impl Walker<'_> {
     pub(super) fn table(
@@ -11,7 +11,7 @@ impl Walker<'_> {
         call: RCall,
         ctx: Context,
         pipe: Option<Pipe>,
-        kind: &'static str,
+        rule: Rule,
     ) -> SyntaxResult<()> {
         let Some(token) = super::unparenthesized(call.function()?)?
             .syntax()
@@ -19,11 +19,12 @@ impl Walker<'_> {
         else {
             return Ok(());
         };
+        let kind = rule.label();
         let at = if matches!(
             ctx.parent,
             Some("case_when" | "replace_when" | "fcase" | "ifelse" | "if_else" | "fifelse")
         ) {
-            self.add(ctx, token, kind, ctx.depth + 1)
+            self.add(ctx, token, rule)
         } else {
             let at = self
                 .lines
