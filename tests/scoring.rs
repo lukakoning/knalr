@@ -670,6 +670,13 @@ fn formula_callbacks_match_functions_in_column_and_list_operations() {
         "accumulate(xs, BODY)",
         "xs %>% map_at(1, BODY)",
         "purrr::modify(xs, BODY)",
+        "xs |> purrr::modify2(ys, BODY)",
+        "purrr::modify_in(.f=BODY, .where=1, .x=xs)",
+        "imodify(xs, BODY)",
+        "head_while(.p=BODY, .x=xs)",
+        "purrr::tail_while(xs, BODY)",
+        "xs |> stringr::str_replace('a', BODY)",
+        "str_replace_all(replacement=BODY, pattern='a', string=xs)",
         "keep(.p=BODY, .x=xs)",
         "discard(xs, BODY)",
         "detect(.f=BODY, .x=xs)",
@@ -699,6 +706,9 @@ fn formula_callbacks_match_functions_in_column_and_list_operations() {
         "across(cols, mean, .names=~ if(x) y)",
         "reduce(xs, sum, .init=~ if(x) y)",
         "map_at(xs, ~ if(x) y, sum)",
+        "modify_in(xs, ~ if(x) y, sum)",
+        "str_replace_all(xs, ~ if(x) y, replacement='a')",
+        "other::modify2(xs, ys, ~ if(x) y)",
         "keep(xs, x ~ if(x) y)",
     ] {
         assert_eq!(scores(&format!("if(a) {call}")), [3], "{call}");
@@ -1212,6 +1222,15 @@ fn mapper_variants_keep_formula_and_lambda_owners_equal() {
         "none(x,",
         "reduce2(x,y,",
         "accumulate2(x,y,",
+        "map_df(x,",
+        "imap_dfr(x,",
+        "imap_dfc(x,",
+        "map2_df(x,y,",
+        "map2_dfr(x,y,",
+        "map2_dfc(x,y,",
+        "pmap_df(x,",
+        "pmap_dfr(x,",
+        "pmap_dfc(x,",
     ] {
         for body in ["~ if(.x) 1", "function(x) if(x) 1"] {
             let r = analyze(&format!("function(x) if(ok) purrr::{call}{body})")).unwrap();

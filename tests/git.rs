@@ -61,6 +61,27 @@ impl Repo {
 }
 
 #[test]
+fn staged_modify2_formula_keeps_the_callback_at_the_limit() {
+    let source = |mapper: &str| {
+        format!(
+            "f <- function(xs) if(length(xs)) purrr::modify2(xs, xs,
+            {mapper} if(.x>1) if(.y>1) if(.x>2) if(.y>2) if(.x!=4) .x)"
+        )
+    };
+    let repo = Repo::new(&source(r"\(.x,.y)"));
+    repo.write(FILE, &source("~"));
+    repo.git(&["add", FILE]);
+    let report = configured(repo.0.path(), &["--staged", "--explain"], 0);
+    assert_eq!(report["max_complexity"], 15);
+    let changes = report["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 2);
+    for (change, score) in changes.iter().zip([1, 15]) {
+        assert_eq!(change["before"]["score"], score);
+        assert_eq!(change["after"]["score"], score);
+    }
+}
+
+#[test]
 fn expanded_reviews_include_advisory_scripts_without_changing_enforcement() {
     let repo = Repo::new("x <- group_by(df, zone)");
     repo.write(FILE, "x <- group_by(df, zone) |> left_join(z, by = 'id')");

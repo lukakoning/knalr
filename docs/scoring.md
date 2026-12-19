@@ -934,7 +934,9 @@ in the column selector `cols` stays in the surrounding function.
 | Where a formula appears | When it gets a separate score |
 | --- | --- |
 | purrr | In recognised mapper, predicate and fallback arguments, including `map()`, `map_if()`, `walk()`, `map_depth()`, `modify_depth()`, `none()`, `reduce()`, `reduce2()`, `accumulate2()`, `keep()`, `discard()`, `safely()`, `possibly()` and `quietly()` |
-| purrr search | In `.f` of `detect()` and `detect_index()` |
+| purrr variants | In `.f` of `modify2()`, `imodify()`, `modify_in()` and the data frame variants of `map()`, `imap()`, `map2()` and `pmap()` |
+| purrr search | In `.f` of `detect()` and `detect_index()`, and `.p` of `head_while()` and `tail_while()` |
+| stringr | In `replacement` of `str_replace()` and `str_replace_all()` |
 | dplyr and tidyselect | In `.fns` of `across()`, `if_any()` and `if_all()`, including direct lists of formulas, `.f` of `group_map()`, `group_modify()` and `group_walk()`, `.fn` of `rename_with()` and `fn` of `where()` |
 | ggplot2 | In the named `data` argument of `geom_*()`, `stat_*()` and `ggplot2::layer()`, or named `labels`, `breaks`, `minor_breaks` and `limits` of `scale_*()` |
 | Function conversion | In `rlang::as_function()` and `purrr::as_mapper()` |

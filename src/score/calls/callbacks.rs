@@ -46,25 +46,34 @@ pub(super) fn mapping(package: &str, name: &str) -> Option<Callback> {
         ("" | "tidyselect" | "dplyr", "where") => Formula(&["fn"]),
         ("" | "dplyr", "group_map" | "group_modify" | "group_walk") => Formula(&[".data", ".f"]),
         ("" | "rlang", "as_function") => Formula(&["x"]),
+        ("" | "stringr", "str_replace" | "str_replace_all") => {
+            Formula(&["string", "pattern", "replacement"])
+        }
         ("" | "purrr", "as_mapper" | "safely" | "possibly" | "quietly") => Formula(&[".f"]),
         (
             "" | "purrr",
             "map" | "map_lgl" | "map_int" | "map_dbl" | "map_chr" | "map_vec" | "map_dfr"
-            | "map_dfc" | "walk" | "imap" | "imap_lgl" | "imap_int" | "imap_dbl" | "imap_chr"
-            | "imap_vec" | "iwalk" | "modify" | "reduce" | "accumulate" | "detect" | "detect_index",
+            | "map_dfc" | "map_df" | "walk" | "imap" | "imap_lgl" | "imap_int" | "imap_dbl"
+            | "imap_chr" | "imap_vec" | "imap_dfr" | "imap_dfc" | "iwalk" | "modify" | "imodify"
+            | "reduce" | "accumulate" | "detect" | "detect_index",
         ) => Formula(&[".x", ".f"]),
         ("" | "purrr", "map_depth" | "modify_depth") => Formula(&[".x", ".depth", ".f"]),
         ("" | "purrr", "map_if" | "modify_if") => Formula(&[".x", ".p", ".f"]),
         ("" | "purrr", "map_at" | "modify_at") => Formula(&[".x", ".at", ".f"]),
-        ("" | "purrr", "keep" | "discard" | "some" | "every" | "none") => Formula(&[".x", ".p"]),
+        ("" | "purrr", "modify_in") => Formula(&[".x", ".where", ".f"]),
+        (
+            "" | "purrr",
+            "keep" | "discard" | "some" | "every" | "none" | "head_while" | "tail_while",
+        ) => Formula(&[".x", ".p"]),
         (
             "" | "purrr",
             "map2" | "map2_lgl" | "map2_int" | "map2_dbl" | "map2_chr" | "map2_vec" | "walk2"
-            | "reduce2" | "accumulate2",
+            | "map2_df" | "map2_dfr" | "map2_dfc" | "modify2" | "reduce2" | "accumulate2",
         ) => Formula(&[".x", ".y", ".f"]),
         (
             "" | "purrr",
-            "pmap" | "pmap_lgl" | "pmap_int" | "pmap_dbl" | "pmap_chr" | "pmap_vec" | "pwalk",
+            "pmap" | "pmap_lgl" | "pmap_int" | "pmap_dbl" | "pmap_chr" | "pmap_vec" | "pwalk"
+            | "pmap_df" | "pmap_dfr" | "pmap_dfc",
         ) => Formula(&[".l", ".f"]),
         _ => return None,
     })

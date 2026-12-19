@@ -55,6 +55,10 @@ for (x in c(TRUE,FALSE)) {
 }
 xs <- list(TRUE, FALSE)
 stopifnot(
+  identical(purrr::modify2(xs, xs, ~ if (.x) .y else FALSE),
+            purrr::modify2(xs, xs, function(x, y) if (x) y else FALSE)),
+  identical(purrr::head_while(xs, ~ if (.x) TRUE else FALSE),
+            purrr::head_while(xs, function(x) if (x) TRUE else FALSE)),
   identical(purrr::map_depth(xs,1,~ if(.x) 1),purrr::map_depth(xs,1,function(y) if(y) 1)),
   !identical(rlang::exprs(1,.named=if(TRUE) TRUE else FALSE),
              rlang::exprs(1,.named=if(FALSE) TRUE else FALSE))
