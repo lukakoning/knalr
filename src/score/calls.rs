@@ -32,6 +32,7 @@ enum Role {
     Transform(transformations::Transform),
     Table(Rule),
     Handlers(Handler),
+    BindEvent,
 }
 
 enum Handler {
@@ -49,6 +50,7 @@ pub(super) fn known(name: &str) -> bool {
             | "identity"
             | "reactiveVal"
             | "reactiveValues"
+            | "bindCache"
             | "isolate"
             | "req"
             | "validate"
@@ -80,6 +82,7 @@ fn classify(package: &str, name: &str) -> Option<Role> {
         ("" | "base", "tryCatch") => Some(Handlers(Handler::TryCatch)),
         ("" | "rlang", "try_fetch") => Some(Handlers(Handler::TryFetch)),
         ("" | "base", "withCallingHandlers") => Some(Handlers(Handler::Calling)),
+        ("" | "shiny", "bindEvent") => Some(BindEvent),
         _ => transformations::classify(package, name)
             .map(Transform)
             .or_else(|| callbacks::mapping(package, name).map(Callback))
@@ -248,6 +251,10 @@ impl Walker<'_> {
                 }
                 Role::Table(kind) => self.table(call, ctx, pipe, kind),
                 Role::Handlers(mode) => self.handlers(call, ctx, pipe, mode),
+                Role::BindEvent => {
+                    self.bind_event(ctx, arguments(&call, pipe)?);
+                    Ok(())
+                }
             };
         }
         if let Some((lhs, _)) = pipe {

@@ -57,6 +57,19 @@ for (x in c(TRUE,FALSE)) {
   )
 }
 xs <- list(TRUE, FALSE)
+server <- function(input, output, session) {
+  a <- shiny::reactiveVal(0)
+  b <- shiny::reactiveVal(0)
+  shiny::observeEvent(input$go, a(a() + input$step))
+  shiny::observe(b(b() + input$step)) |> shiny::bindEvent(input$go)
+}
+shiny::testServer(server, {
+  session$setInputs(step = 3, go = 1)
+  session$setInputs(step = 4)
+  stopifnot(a() == 3, b() == 3)
+  session$setInputs(go = 2)
+  stopifnot(a() == 7, b() == 7)
+})
 stopifnot(
   identical(purrr::modify2(xs, xs, ~ if (.x) .y else FALSE),
             purrr::modify2(xs, xs, function(x, y) if (x) y else FALSE)),

@@ -102,6 +102,57 @@ fn unrelated_fields_rebindings_and_computed_keys_stay_separate() {
 }
 
 #[test]
+fn bind_event_links_triggers_and_isolates_only_the_deferred_body() {
+    for expr in [
+        "observeEvent(input$go, if (v()) input$value)",
+        "shiny::bindEvent(x = observe(if (v()) input$value), input$go)",
+        "reactive(if (v()) input$value) |> bindEvent(input$go)",
+        "renderText(if (v()) input$value) %>% shiny::bindEvent(input$go)",
+        "bindEvent(bindCache(reactive(if (v()) input$value), key), input$go)",
+    ] {
+        let rows = analyze(&format!("function() {{ v <- reactiveVal(TRUE); {expr} }}")).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].score, rows[1].score), (0, 1));
+        let event = &rows[0].observations[0];
+        assert_eq!(event.name.as_deref(), Some("go"));
+        assert_eq!(event.related_at, Some(rows[1].at), "{expr}");
+        assert_eq!(rows[1].observations[0].kind, "isolated reactive read");
+        assert_eq!(rows[1].observations[1].kind, "isolated input read");
+    }
+
+    let rows = analyze(
+        "function() {
+        v <- reactiveVal(1)
+        reactive(input$value) |> bindCache(input$key) |>
+            bindEvent(v(), input$go, input$reset, ignoreInit = input$option)
+    }",
+    )
+    .unwrap();
+    let parent = &rows[0].observations;
+    assert_eq!(parent[0].related_at, None);
+    assert_eq!(parent[1].kind, "reactive trigger");
+    assert_eq!(parent[2].related_at, Some(rows[1].at));
+    assert_eq!(parent[3].related_at, Some(rows[1].at));
+    assert_eq!(parent[4].related_at, None);
+    assert_eq!(rows[1].observations[0].kind, "isolated input read");
+}
+
+#[test]
+fn unknown_and_shadowed_wrappers_do_not_change_shiny_reads() {
+    for code in [
+        "function(bindEvent) bindEvent(observe(input$x), input$go)",
+        "function() { bindEvent <- identity; observe(input$x) |> bindEvent(input$go) }",
+        "function() other::bindEvent(reactive(input$x), input$go)",
+        "function() bindEvent(other::bindCache(reactive(input$x), key), input$go)",
+        "function() bindEvent(helper(reactive(input$x)), input$go)",
+    ] {
+        let rows = analyze(code).unwrap();
+        assert_eq!(rows[0].observations[0].related_at, None, "{code}");
+        assert_eq!(rows[1].observations[0].kind, "input read", "{code}");
+    }
+}
+
+#[test]
 fn reactive_values_distinguish_event_expressions_and_isolated_reads() {
     let rows = analyze(
         "function(){

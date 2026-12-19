@@ -177,6 +177,62 @@ fn literal_flag(args: &[Argument], flag: &str) -> bool {
 }
 
 impl Walker<'_> {
+    // Follow only the decorated object, never a cache key, trigger or option.
+    fn event_target(&self, mut value: Expr, ctx: Context) -> Option<crate::Position> {
+        loop {
+            let call = match super::unparenthesized(value).ok()? {
+                Expr::RCall(call) => call,
+                Expr::RBinaryExpression(pipe)
+                    if matches!(pipe.operator().ok()?.text_trimmed(), "|>" | "%>%") =>
+                {
+                    pipe.right().ok()?.as_r_call()?.clone()
+                }
+                _ => return None,
+            };
+            let (pkg, name) = callee(&call.function().ok()?).ok()??;
+            if pkg.is_empty() && self.lookup(ctx, &name) != crate::score::bindings::Origin::Unknown
+            {
+                return None;
+            }
+            if matches!(pkg.as_str(), "" | "shiny") && name == "bindCache" {
+                let args = arguments(&call, super::pipe_input(&call)).ok()?;
+                value = args[parameter(&args, &["x"], 0)?].value.clone()?;
+                continue;
+            }
+            if !matches!(
+                mapping(&pkg, &name),
+                Some(Callback::Block(_, UnitKind::Shiny))
+            ) || super::block_body(&call).is_none()
+            {
+                return None;
+            }
+            return Some(
+                self.lines
+                    .position(call.syntax().text_trimmed_range().start().into()),
+            );
+        }
+    }
+
+    pub(super) fn bind_event(&mut self, ctx: Context, args: Vec<Argument>) {
+        let object = parameter(&args, &["x"], 0);
+        let target = object.and_then(|i| self.event_target(args[i].value.clone()?, ctx));
+        for (i, arg) in args.into_iter().enumerate() {
+            let Some(value) = arg.value else { continue };
+            let mut child = ctx;
+            if Some(i) == object {
+                child.bound_event = target;
+            } else if target.is_some()
+                && !matches!(
+                    arg.name.as_deref(),
+                    Some("ignoreNULL" | "ignoreInit" | "once" | "label")
+                )
+            {
+                child.event = target;
+            }
+            self.push(value, child);
+        }
+    }
+
     pub(super) fn callback(
         &mut self,
         call: RCall,
@@ -217,11 +273,12 @@ impl Walker<'_> {
                     if is_event {
                         trigger = Some(region.at);
                     }
+                    let isolated = is_event || ctx.bound_event == Some(region.at);
                     self.push(
                         body,
                         Context {
                             evaluated,
-                            isolated: is_event,
+                            isolated,
                             ..child
                         },
                     );

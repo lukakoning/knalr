@@ -37,6 +37,8 @@ struct Context {
     test: Option<usize>,
     isolated: bool,
     event: Option<Position>,
+    // The particular deferred block wrapped by bindEvent(), through bindCache().
+    bound_event: Option<Position>,
 }
 
 impl Context {

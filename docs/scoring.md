@@ -1029,7 +1029,10 @@ and `reactiveValues()` objects. It recognises both `vals$keep` and
 the declaration with `related_at`. For input reads in an event expression,
 `related_at` points to the registration. Reads in an explicit `isolate()`
 or an [event handler or value expression](https://shiny.posit.co/r/reference/shiny/latest/observeevent.html)
-are marked as isolated.
+are marked as isolated. The same applies to a recognised observer,
+reactive expression or renderer wrapped directly or by pipe in
+`bindEvent()`, including through `bindCache()`. The event inputs link to
+the wrapped block. Cache keys and options such as `ignoreInit` stay separate.
 An indexed replacement such as `vals$keep[1] <- FALSE` reads and writes
 `vals$keep`. Using the field as an index, as in `rows[vals$keep] <- 0`,
 only reads it.
