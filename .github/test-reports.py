@@ -77,6 +77,9 @@ case_when(10 < x ~ 1, x > 20 ~ 2)
         assert {a["kind"] for row in regions for a in row["advisories"]} == {
             "decision_depth", "data_depth", "dependent_tests", "dependency_chain",
             "shared_writers", "covered_cases"}
+    commit()
+    path.write_text(path.read_text().replace("x > 20 ~ 2", "x > 20 ~ 2, x > 20 ~ 3"))
+    check(0, "--base=HEAD", "--advisories")
     path.write_text("observeEvent(input$old, if (x) 1)\n")
     commit()
     path.write_text("observeEvent(input$new, if (x) if (y) 2)\n")

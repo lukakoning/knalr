@@ -34,8 +34,10 @@ pub enum Advisory {
     },
     CoveredCases {
         count: usize,
-        at: Position,
-        related_at: Position,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        at: Option<Position>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        related_at: Option<Position>,
     },
 }
 
@@ -100,11 +102,33 @@ fn mixed_chain(region: &Region) -> Vec<TestLink> {
     longest
 }
 
-fn covered(region: &Region) -> impl Iterator<Item = &crate::Observation> {
+fn covered(region: &Region) -> impl Iterator<Item = (&str, &crate::Observation)> {
     region
         .observations
         .iter()
-        .filter(|o| matches!(o.kind, "covered threshold" | "covered row"))
+        .filter_map(|o| Some((o.covered_condition.as_deref()?, o)))
+}
+
+// Match the condition, independent of its position, result and surrounding
+// whitespace. An extra duplicate cannot be distinguished from the old copy.
+fn new_coverage<'a>(after: &'a Region, before: Option<&Region>) -> Option<&'a crate::Observation> {
+    let mut old = BTreeMap::new();
+    for (condition, _) in before.into_iter().flat_map(covered) {
+        *old.entry(condition).or_insert(0usize) += 1;
+    }
+    let mut first_new = None;
+    for (condition, row) in covered(after) {
+        if let Some(remaining) = old.get_mut(condition) {
+            *remaining = remaining.saturating_sub(1);
+        } else {
+            first_new.get_or_insert(row);
+        }
+    }
+    // A rewritten or removed condition makes the attribution uncertain.
+    if old.values().any(|&remaining| remaining > 0) {
+        return None;
+    }
+    first_new
 }
 
 impl Region {
@@ -158,15 +182,12 @@ impl Region {
         let count = covered(self).count();
         let old_count = before.map_or(0, |r| covered(r).count());
         // Tests often deliberately supply incompatible choices to check diagnostics.
-        if self.unit != crate::UnitKind::Test
-            && count > old_count
-            && let Some(item) = covered(self).next()
-            && let Some(related_at) = item.related_at
-        {
+        if self.unit != crate::UnitKind::Test && count > old_count {
+            let item = new_coverage(self, before);
             notes.push(Advisory::CoveredCases {
                 count,
-                at: item.at,
-                related_at,
+                at: item.map(|o| o.at),
+                related_at: item.and_then(|o| o.related_at),
             });
         }
         notes

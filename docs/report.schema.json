@@ -334,7 +334,8 @@
               {"properties": {"kind": {"const": "dependent_tests"}}, "required": ["name", "tests"]},
               {"properties": {"kind": {"const": "dependency_chain"}}, "required": ["links"]},
               {"properties": {"kind": {"const": "shared_writers"}}, "required": ["name", "writers"]},
-              {"properties": {"kind": {"const": "covered_cases"}}, "required": ["count", "at", "related_at"]}
+              {"properties": {"kind": {"const": "covered_cases"}}, "required": ["count"],
+               "dependencies": {"at": ["related_at"], "related_at": ["at"]}}
             ]
           }
         },

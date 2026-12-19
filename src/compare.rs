@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use air_r_syntax::{
     RArgument, RBinaryExpression, RCall, RFunctionDefinition, RSyntaxNode, RUnaryExpression,
 };
-use biome_rowan::{AstNode, AstSeparatedList, Direction};
+use biome_rowan::{AstNode, AstSeparatedList};
 use serde::Serialize;
 
-use crate::{AnalysisError, Contribution, Region, UnitKind, Weights, parse, score_file};
+use crate::{
+    AnalysisError, Contribution, Region, UnitKind, Weights, normalized, parse, score_file,
+};
 
 #[derive(Default)]
 pub struct Snapshot {
@@ -242,18 +244,6 @@ fn call_site(node: &RSyntaxNode) -> Vec<String> {
         }
     }
     keys
-}
-
-// Exact, length-delimited tokens avoid treating comments or indentation as an
-// edit while retaining punctuation, literals and the boundaries between tokens.
-fn normalized(node: &RSyntaxNode) -> String {
-    use std::fmt::Write;
-    let mut result = String::new();
-    for token in node.descendants_tokens(Direction::Next) {
-        let text = token.text_trimmed();
-        write!(result, "{}:{text}", text.len()).unwrap();
-    }
-    result
 }
 
 fn events(entry: &Entry) -> impl Iterator<Item = &String> {

@@ -141,6 +141,56 @@ fn mixed_dependency_chains_only_report_growth() {
 }
 
 #[test]
+fn covered_cases_highlight_the_new_condition_across_edits() {
+    let repo = Repo::new("f <- function(x) case_when(x > 10 ~ 1, x > 20 ~ 2)");
+    let check = |rows: &str| {
+        repo.write(
+            FILE,
+            &format!("# shifted\nf <- function(x) case_when(\n  x > 10 ~ 1,\n{rows})"),
+        );
+        configured(repo.0.path(), &["--base", "HEAD", "--advisories"], 0)
+    };
+    assert_eq!(check("  x>20 ~ 3")["changes"], serde_json::json!([]));
+    for (rows, line) in [
+        ("  x>20 ~ 3,  # changed result\n  x > 30 ~ 4", 5),
+        ("  x > 30 ~ 4,\n  x>20 ~ 3", 4),
+    ] {
+        let report = check(rows);
+        assert_eq!(report["regressions"], 0);
+        let note = &report["changes"][0]["after"]["advisories"][0];
+        assert_eq!(
+            note,
+            &serde_json::json!({
+                "kind": "covered_cases", "count": 2,
+                "at": {"line": line, "column": 5}, "related_at": {"line": 3, "column": 5}
+            })
+        );
+    }
+    // Neither duplicate is identifiable as the added row.
+    let report = check("  x>20 ~ 2,\n  x > 20 ~ 4");
+    let note = &report["changes"][0]["after"]["advisories"][0];
+    assert_eq!(
+        note,
+        &serde_json::json!({"kind": "covered_cases", "count": 2})
+    );
+}
+
+#[test]
+fn staged_rows_after_true_match_conditions_without_exposing_source() {
+    let repo = Repo::new("f <- function(x) case_when(TRUE ~ 1, check(x) ~ 2)");
+    repo.write(
+        FILE,
+        "f <- function(x) case_when(TRUE ~ 1, check( x ) ~ 3,\n  secret_name(x) ~ 4)",
+    );
+    repo.git(&["add", "-A"]);
+    let report = configured(repo.0.path(), &["--staged", "--advisories"], 0);
+    let note = &report["changes"][0]["after"]["advisories"][0];
+    assert_eq!(note["at"]["line"], 2);
+    assert_eq!(note["related_at"]["line"], 1);
+    assert!(!report.to_string().contains("secret_name"));
+}
+
+#[test]
 fn expanded_reviews_include_advisory_scripts_without_changing_enforcement() {
     let repo = Repo::new("x <- group_by(df, zone)");
     repo.write(FILE, "x <- group_by(df, zone) |> left_join(z, by = 'id')");

@@ -178,6 +178,7 @@ impl Transformations {
                     if let Some(&group) = self.groups.get(&(*region, source)) {
                         regions[*region].observations.push(Observation {
                             kind: "grouped input",
+                            covered_condition: None,
                             at: lines.position(end - 1),
                             name: None,
                             related_at: Some(group),

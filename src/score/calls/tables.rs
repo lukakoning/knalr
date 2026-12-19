@@ -117,7 +117,8 @@ impl Walker<'_> {
         };
         self.observe(ctx, kind, at, None, Some(table));
         if let Some(earlier) = bounds.catch_all {
-            self.observe(ctx, "covered row", at, None, Some(earlier));
+            self.observe(ctx, "covered row", at, None, Some(earlier))
+                .covered_condition = Some(crate::normalized(condition.syntax()).into());
         } else if matches!(condition, Expr::RTrueExpression(_)) {
             bounds.catch_all = Some(at);
         } else if let Expr::RBinaryExpression(test) = condition {
@@ -169,7 +170,8 @@ impl Walker<'_> {
         if let Some(&(prev, closed, earlier)) = bounds.thresholds.get(&key)
             && (value > prev || (value == prev && (closed || !inclusive)))
         {
-            self.observe(ctx, "covered threshold", at, Some(name), Some(earlier));
+            self.observe(ctx, "covered threshold", at, Some(name), Some(earlier))
+                .covered_condition = Some(crate::normalized(test.syntax()).into());
         } else {
             bounds.thresholds.insert(key, (value, inclusive, at));
         }

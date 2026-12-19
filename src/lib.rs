@@ -90,6 +90,9 @@ pub struct Observation {
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub related_at: Option<Position>,
+    /// Only covered conditions need a comparison key. Never serialize R source.
+    #[serde(skip)]
+    pub(crate) covered_condition: Option<Box<str>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -280,6 +283,18 @@ impl Region {
     fn is_script(&self) -> bool {
         matches!(self.unit, UnitKind::Script | UnitKind::Chunk)
     }
+}
+
+// Exact, length-delimited tokens avoid treating comments or indentation as an
+// edit while retaining punctuation, literals and the boundaries between tokens.
+fn normalized(node: &air_r_syntax::RSyntaxNode) -> String {
+    use std::fmt::Write;
+    let mut result = String::new();
+    for token in node.descendants_tokens(biome_rowan::Direction::Next) {
+        let text = token.text_trimmed();
+        write!(result, "{}:{text}", text.len()).unwrap();
+    }
+    result
 }
 
 // Air uses UTF-8 byte offsets. Report one-based Unicode scalar columns.

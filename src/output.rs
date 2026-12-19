@@ -260,8 +260,8 @@ fn advisory(out: &mut impl Write, note: &Advisory) -> io::Result<()> {
         }
         Advisory::CoveredCases {
             count,
-            at,
-            related_at,
+            at: Some(at),
+            related_at: Some(related_at),
         } => {
             write!(
                 out,
@@ -272,6 +272,12 @@ fn advisory(out: &mut impl Write, note: &Advisory) -> io::Result<()> {
                 write!(out, " {count} cases are covered in total.")?;
             }
             writeln!(out)
+        }
+        Advisory::CoveredCases { count, .. } => {
+            writeln!(
+                out,
+                "The number of covered cases increased to {count}. See --explain for all locations."
+            )
         }
     }
 }

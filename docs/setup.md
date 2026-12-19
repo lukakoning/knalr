@@ -372,7 +372,7 @@ describe possible dependencies. They don't establish which branches run.
 | `dependent_tests` | At least three consecutive [linked tests](scoring.md#nested-conditions-and-early-returns) of one name. Only the first longest chain per name is shown. |
 | `dependency_chain` | At least three consecutive linked tests with no single name connecting all of them. The first longest such chain per unit lists each link's `from`, `to` and `names`. It includes any shorter single-name runs within it. |
 | `shared_writers` | At least two units write the same [Shiny value](scoring.md#shiny). |
-| `covered_cases` | An earlier [case condition](scoring.md#case_when) covers a later row. The note gives the total and the first pair of locations. Test bodies often exercise invalid inputs deliberately, so these rows only appear in the expanded reports for tests. |
+| `covered_cases` | An earlier [case condition](scoring.md#case_when) covers a later row. A file check gives the total and the first pair of locations. Test bodies often exercise invalid inputs deliberately, so these rows only appear in the expanded reports for tests. |
 | `decision_depth` | The deepest decision reaches level 4 or more. |
 | `data_depth` | [Table preparation](scoring.md#successive-and-nested-joins) reaches depth 2 or more. |
 
@@ -384,6 +384,12 @@ matches still appear. In JSON, look for `advisories` on the region or
 the Git change's `after` region. Notes never increase `above_limit` or
 `regressions` and cannot fail `--fail`. Use `--advisories`, `--summary`
 or `--explain` one at a time.
+
+When the covered row count grows, Git highlights the first newly covered
+condition it can identify. Matching ignores whitespace, comments and changes
+to the result. If the increase could come from indistinguishable duplicates
+or rewritten conditions, the note gives only the count. JSON then omits both
+`at` and `related_at`. Use `--explain` to see every covered row.
 
 ### Other check options
 

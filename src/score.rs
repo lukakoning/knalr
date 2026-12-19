@@ -196,15 +196,16 @@ impl Walker<'_> {
         at: Position,
         name: Option<String>,
         related_at: Option<Position>,
-    ) {
-        self.regions[ctx.region]
-            .observations
-            .push(crate::Observation {
-                kind,
-                at,
-                name,
-                related_at,
-            });
+    ) -> &mut crate::Observation {
+        let observations = &mut self.regions[ctx.region].observations;
+        observations.push(crate::Observation {
+            kind,
+            at,
+            name,
+            related_at,
+            covered_condition: None,
+        });
+        observations.last_mut().unwrap()
     }
 
     fn begin_region(&mut self, node: &Node, name: String, unit: UnitKind, ctx: Context) -> Context {
