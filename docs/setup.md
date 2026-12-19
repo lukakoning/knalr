@@ -103,6 +103,11 @@ In `for (x in xs) if (x) use(x)`, the loop now costs 2. The inner
   overrides in `weights`. Compare scores using the same scoring version
   and weights. Recheck the whole project when changing either.
 
+In the [package comparison](research/evaluation/scoring-v3.md#checking-project-weights),
+setting just `nesting = 0` reduced the number of bodies above 15 from
+498 to 336. To adjust review volume while keeping scores comparable
+across projects, change `[limits]` first.
+
 ### Report settings
 
 The development build also accepts `[report]`. Use these settings to

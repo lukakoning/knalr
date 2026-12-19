@@ -21,7 +21,10 @@ cargo run --locked -- check docs/research/cases.R --max-complexity 6 --fail
    the user's R code.
 3. For a Git change, check both snapshots, the match, the regression flag
    and the exit status. Test ambiguous matches and incomplete input too.
-4. Update the [scoring guide](docs/scoring.md) and its executable examples.
+4. Route each new charge through the [rule index](src/score/rules.rs).
+   Update the [settings template](examples/knalr.example.toml), the
+   [weight checks](tests/weights.rs) and the [report schema](docs/report.schema.json).
+5. Update the [scoring guide](docs/scoring.md) and its executable examples.
    Keep experimental observations advisory. Measure crossings in both
    directions on the [locked corpus](docs/research/evaluation/reproduce.md)
    before proposing a default change. Describe any new assumptions.

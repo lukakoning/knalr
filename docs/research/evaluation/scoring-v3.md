@@ -42,6 +42,21 @@ regressions with each binary. The history mainly covers fixtures and
 installers. Projects with separate limits for callbacks and functions
 can get different results from a change in which unit owns a decision.
 
+## Checking project weights
+
+The [configurable weights](../../setup.md#scoring-weights) build at
+`9e8b9e3` reproduced the saved default `--explain --format=json`
+reports across all 4,003 files above, including the individual
+contributions in 41,917 units.
+
+On the 20,690 package bodies alone, changing just `[weights]` to set
+`nesting = 0` reduced the count above 15 from 498 to 336. Each resulting
+score equalled the number of contributions. Setting every rule in the
+[template](../../../examples/knalr.example.toml) to zero gave all 20,690
+bodies a score of zero. These checks show how a weight change affects
+review volume. They cannot tell us whether the 162 findings that dropped
+out were useful.
+
 ## Additional checks on public examples
 
 For each linked revision, the check used visible `.R`, `.Rmd` and

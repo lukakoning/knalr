@@ -21,7 +21,9 @@ and [research notes](research/README.md).
 The development build uses [scoring version 3](research/evaluation/scoring-v3.md).
 It separates additional formula callbacks, handles partially quoted code
 and recognises more vector choices. Links between adjacent checks, Shiny
-state accesses and table operations remain advisory.
+state accesses and table operations remain advisory. The
+[settings template](../examples/knalr.example.toml) lists the optional
+file filters, per-rule weights and report controls.
 
 The original pilot explored wrapper detection. It produced one candidate
 in two packages and needed a separate analysis of bindings and exports.
