@@ -31,6 +31,50 @@ fn shared_fields_connect_the_observers_and_output_by_declaration() {
 }
 
 #[test]
+fn replacing_part_of_a_reactive_field_reads_and_writes_it() {
+    for update in [
+        "v$y[1] <- input$new",
+        "input$new -> v[['y']][[1]]",
+        "v$y$nested[1] <- input$new",
+        "v$y <- replace(v$y, 1, input$new)",
+    ] {
+        let rows = analyze(&format!(
+            "function() {{
+            v <- reactiveValues(y = c(1,2))
+            observeEvent(input$go, {update})
+            observeEvent(input$reset, v$y <- c(1,2))
+            renderText(sum(v$y))
+        }}"
+        ))
+        .unwrap();
+        assert!(rows.iter().all(|r| r.score == 0));
+        assert_eq!(rows[0].shared_state.len(), 1, "{update}");
+        let state = &rows[0].shared_state[0];
+        assert_eq!(state.name, "v$y");
+        assert_eq!(lines(&state.writers), [3, 4]);
+        assert_eq!(lines(&state.readers), [3, 5]);
+        assert!(
+            rows[1]
+                .observations
+                .iter()
+                .any(|o| o.kind == "isolated reactive read")
+        );
+    }
+
+    let rows = analyze(
+        "function() {
+        v <- reactiveValues()
+        observe(v$x <- 1)
+        observe(a[v$x] <- 1)
+        observe(print(v$x[1]))
+        observe(v[[key]][1] <- 1)
+    }",
+    )
+    .unwrap();
+    assert!(rows[0].shared_state.is_empty());
+}
+
+#[test]
 fn unrelated_fields_rebindings_and_computed_keys_stay_separate() {
     let rows = analyze(
         "function(){

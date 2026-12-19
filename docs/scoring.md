@@ -1030,6 +1030,9 @@ the declaration with `related_at`. For input reads in an event expression,
 `related_at` points to the registration. Reads in an explicit `isolate()`
 or an [event handler or value expression](https://shiny.posit.co/r/reference/shiny/latest/observeevent.html)
 are marked as isolated.
+An indexed replacement such as `vals$keep[1] <- FALSE` reads and writes
+`vals$keep`. Using the field as an index, as in `rows[vals$keep] <- 0`,
+only reads it.
 
 When two or more units write the same value, `--explain` lists which
 units write and read it. JSON includes their start positions in

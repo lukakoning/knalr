@@ -3,8 +3,26 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use biome_rowan::{AstNode, AstSeparatedList, SyntaxResult};
 
-use super::{Context, Expr, Walker, bindings};
+use super::{Context, Expr, Walker, binding_parent, bindings};
 use crate::{Position, Region, SharedState};
+
+// Replacing part of v$x extracts the field and then writes it back.
+// Only follow the receiver. An index such as v$x in a[v$x] is a read.
+fn replaced_part(value: &Expr) -> SyntaxResult<bool> {
+    let mut node = value.syntax().clone();
+    while let Some(parent) = binding_parent(&node) {
+        match Expr::cast(parent.clone()) {
+            Some(Expr::RSubset(_) | Expr::RSubset2(_)) => {}
+            Some(Expr::RExtractExpression(field)) if field.left()?.syntax() == &node => {}
+            _ => break,
+        }
+        if bindings::assigned(&parent)? {
+            return Ok(true);
+        }
+        node = parent;
+    }
+    Ok(false)
+}
 
 impl Walker<'_> {
     pub(super) fn reactive_access(
@@ -60,13 +78,12 @@ impl Walker<'_> {
         let write = bindings::assigned(value.syntax())?;
         let start = value.syntax().text_trimmed_range().start();
         if let bindings::Origin::Fields(binding) = self.lookup(ctx, object) {
-            self.reactive_access(
-                ctx,
-                binding,
-                format!("{object}${field}"),
-                self.lines.position(start.into()),
-                write,
-            );
+            let name = format!("{object}${field}");
+            let at = self.lines.position(start.into());
+            if !write && replaced_part(value)? {
+                self.reactive_access(ctx, binding, name.clone(), at, true);
+            }
+            self.reactive_access(ctx, binding, name, at, write);
         } else if object == "input" && !write {
             let kind = if ctx.isolated {
                 "isolated input read"
