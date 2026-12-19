@@ -5,7 +5,7 @@ pub mod compare;
 mod score;
 mod source;
 mod validate;
-pub use advisory::Advisory;
+pub use advisory::{Advisory, TestLink};
 pub use score::Weights;
 pub use source::{Chunks, supports};
 use std::path::Path;

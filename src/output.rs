@@ -240,6 +240,21 @@ fn advisory(out: &mut impl Write, note: &Advisory) -> io::Result<()> {
             "Follow changes to {name} through the tests at {}.",
             sites(tests)
         ),
+        Advisory::DependencyChain { links } => {
+            let start = links[0].from;
+            write!(out, "Follow the tests at {}:{}", start.line, start.column)?;
+            for link in links {
+                let names = link.names.iter().map(String::as_str).collect::<Vec<_>>();
+                write!(
+                    out,
+                    " -> {}:{} ({})",
+                    link.to.line,
+                    link.to.column,
+                    names.join(", ")
+                )?;
+            }
+            writeln!(out, ".")
+        }
         Advisory::SharedWriters { name, writers } => {
             writeln!(out, "Units at {} write shared {name}.", sites(writers))
         }

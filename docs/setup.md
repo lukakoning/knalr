@@ -355,19 +355,30 @@ normalise <- function(x) {
 ```
 
 The function scores 3. The note links the three tests of `x` on lines
-2, 3 and 4. The following experimental criteria select passing units.
+2, 3 and 4. The names can also change along the way.
+
+```r
+if (missing) amount <- 0
+if (amount == 0) fee <- 0
+if (fee > 0) charge(fee)
+```
+
+The note reads `1:1 -> 2:1 (amount) -> 3:1 (fee)`. Each name is read
+at that test and may have changed in the previous one. These links
+describe possible dependencies. They don't establish which branches run.
 
 | JSON `advisories[].kind` | When a note appears |
 | --- | --- |
 | `dependent_tests` | At least three consecutive [linked tests](scoring.md#nested-conditions-and-early-returns) of one name. Only the first longest chain per name is shown. |
+| `dependency_chain` | At least three consecutive linked tests with no single name connecting all of them. The first longest such chain per unit lists each link's `from`, `to` and `names`. It includes any shorter single-name runs within it. |
 | `shared_writers` | At least two units write the same [Shiny value](scoring.md#shiny). |
 | `covered_cases` | An earlier [case condition](scoring.md#case_when) covers a later row. The note gives the total and the first pair of locations. Test bodies often exercise invalid inputs deliberately, so these rows only appear in the expanded reports for tests. |
 | `decision_depth` | The deepest decision reaches level 4 or more. |
 | `data_depth` | [Table preparation](scoring.md#successive-and-nested-joins) reaches depth 2 or more. |
 
 `knalr check --staged --advisories` and `--base` show notes on added
-units and increases in depth, covered row count, longest chain length per
-name or writer count per name. A line shift or an edit that leaves those
+units and increases in depth, covered row count, longest single-name or
+mixed chain length, or writer count per name. A line shift or an edit that leaves those
 measures unchanged adds no note. The usual regressions and ambiguous
 matches still appear. In JSON, look for `advisories` on the region or
 the Git change's `after` region. Notes never increase `above_limit` or

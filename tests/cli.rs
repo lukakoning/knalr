@@ -40,7 +40,7 @@ chain <- function() {
 }
 server <- function() { v <- reactiveVal(); observe(v(1)); observe(v(2)) }
 tables <- function() left_join(a, left_join(b, select(c, id)))
-independent <- function() { if(a) x <- 1; if(x) y <- 2; if(y) act() }
+independent <- function() { if(a) x <- 1; if(b) y <- 2; if(c) act() }
 separate <- function() { if(a) x <- 1; if(x) act(); if(b) x <- 2; if(x) act() }",
     )
     .unwrap();
@@ -96,6 +96,36 @@ separate <- function() { if(a) x <- 1; if(x) act(); if(b) x <- 2; if(x) act() }"
     for mode in ["--summary", "--explain"] {
         run(dir.path(), &[mode, "--advisories"], 2);
     }
+}
+
+#[test]
+fn dependency_chains_show_the_names_between_tests() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("chain.R"),
+        "f <- function() {
+  if(a) { x <- 1; obj$ok <- TRUE }
+  if(x && obj$ok) y <- 2
+  if(y) act()
+}",
+    )
+    .unwrap();
+    let json = run(dir.path(), &["--format=json", "--advisories", "--fail"], 0);
+    let report: Value = serde_json::from_slice(&json.stdout).unwrap();
+    let region = &report["files"][0]["regions"][0];
+    assert_eq!(region["score"], 4);
+    assert_eq!(
+        region["advisories"],
+        serde_json::json!([{
+            "kind": "dependency_chain",
+            "links": [
+                {"from": {"line": 2, "column": 3}, "to": {"line": 3, "column": 3}, "names": ["obj$ok", "x"]},
+                {"from": {"line": 3, "column": 3}, "to": {"line": 4, "column": 3}, "names": ["y"]}
+            ]
+        }])
+    );
+    let text = String::from_utf8(run(dir.path(), &["--advisories"], 0).stdout).unwrap();
+    assert!(text.contains("2:3 -> 3:3 (obj$ok, x) -> 4:3 (y)"), "{text}");
 }
 
 #[test]

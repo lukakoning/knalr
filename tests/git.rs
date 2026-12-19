@@ -118,6 +118,29 @@ fn advisory_comparisons_ignore_line_shifts_and_only_report_growth() {
 }
 
 #[test]
+fn mixed_dependency_chains_only_report_growth() {
+    let source = "f <- function() { if(a) x <- 1; if(x) y <- 2; if(y) act() }";
+    let repo = Repo::new(source);
+    let check = |code: &str| {
+        repo.write(FILE, code);
+        configured(repo.0.path(), &["--base", "HEAD", "--advisories"], 0)
+    };
+    for edit in [
+        format!("# shifted\n{source}"),
+        source.replace('y', "z"),
+        source.replace("if(x) y <- 2;", ""),
+    ] {
+        assert_eq!(check(&edit)["changes"], serde_json::json!([]));
+    }
+    let grown = source.replace("if(y) act()", "if(y) z <- 3; if(z) act()");
+    let report = check(&grown);
+    assert_eq!(report["regressions"], 0);
+    let note = &report["changes"][0]["after"]["advisories"][0];
+    assert_eq!(note["kind"], "dependency_chain");
+    assert_eq!(note["links"].as_array().unwrap().len(), 3);
+}
+
+#[test]
 fn expanded_reviews_include_advisory_scripts_without_changing_enforcement() {
     let repo = Repo::new("x <- group_by(df, zone)");
     repo.write(FILE, "x <- group_by(df, zone) |> left_join(z, by = 'id')");

@@ -1,4 +1,25 @@
-use knalr::analyze;
+use knalr::{Advisory, analyze};
+
+#[test]
+fn chains_keep_distinct_tests_and_avoid_duplicate_notes() {
+    let notes = |body: &str| {
+        analyze(&format!("f <- function() {{ {body} }}")).unwrap()[0].review_notes(None)
+    };
+    for code in [
+        "if(a) { x <- 1; y <- 2 }; if(x && y) act()",
+        "if(a) x <- 1; if(x) y <- 2; work(); if(y) act()",
+        "if(a) x <- 1; if(x) { y <- 2; return() }; if(y) act()",
+        "if(a) x <- 1; if(x) y <- 2; function() if(y) act()",
+    ] {
+        assert!(notes(code).is_empty(), "{code}");
+    }
+    assert!(matches!(
+        notes("if(a) { x <- 1; y <- 2 }; if(x && y) x <- 2; if(x) act()").as_slice(),
+        [Advisory::DependentTests { name, .. }] if name == "x"
+    ));
+    let mixed = notes("if(a) x <- 1; if(x) x <- 2; if(x) z <- 3; if(z) act()");
+    assert!(matches!(mixed.as_slice(), [Advisory::DependencyChain { links }] if links.len() == 3));
+}
 
 #[test]
 fn links_are_local_to_consecutive_tests_and_do_not_change_the_score() {
