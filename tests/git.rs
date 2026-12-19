@@ -212,6 +212,29 @@ fn new_interactions_in_legacy_code_are_visible_without_failing_ci() {
 }
 
 #[test]
+fn git_reports_the_first_join_feeding_a_total_without_changing_the_score() {
+    let src = "f <- function(x,y) x |>\n  left_join(y, by='id') |>\n  select(amount)";
+    let repo = Repo::new(src);
+    let edited = format!("{src} |>\n  summarise(total=sum(amount))");
+    repo.write(FILE, &edited);
+    let report = configured(repo.0.path(), &["--base", "HEAD", "--advisories"], 0);
+    assert_eq!(report["regressions"], 0);
+    let after = &report["changes"][0]["after"];
+    assert_eq!(after["score"], 0);
+    assert_eq!(
+        after["advisories"][0],
+        serde_json::json!({
+            "kind": "join_aggregate", "at": {"line": 4, "column": 3},
+            "related_at": {"line": 2, "column": 3}
+        })
+    );
+    repo.commit();
+    repo.write(FILE, &format!("\n{edited}"));
+    let shifted = configured(repo.0.path(), &["--base", "HEAD", "--advisories"], 0);
+    assert_eq!(shifted["changes"], serde_json::json!([]));
+}
+
+#[test]
 fn staged_rows_after_true_match_conditions_without_exposing_source() {
     let repo = Repo::new("f <- function(x) case_when(TRUE ~ 1, check(x) ~ 2)");
     repo.write(

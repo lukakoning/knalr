@@ -207,6 +207,71 @@ fn prepared_joins_link_to_the_verb_that_produced_the_second_input() {
 }
 
 #[test]
+fn aggregates_link_to_the_join_that_can_repeat_input_rows() {
+    for expr in [
+        "x |> left_join(y, by='id') |> summarise(n=n())",
+        "x %>% dplyr::inner_join(y) %>% filter(ok) %>% group_by(g) %>% summarize(total=base::sum(value))",
+        "summarise(avg=mean(value), .data=select(full_join(x,y), value))",
+        "right_join(x, y, relationship='one-to-many') |> mutate(z=1) |> count(z)",
+        "cross_join(x,y) |> add_count(g)",
+        "tmp <- left_join(x,y); count(tmp)",
+        "sum <- identity; left_join(x,y) |> summarise(total=base::sum(value))",
+    ] {
+        let rows = analyze(&format!("function(x,y) {{ {expr} }}")).unwrap();
+        let r = &rows[0];
+        assert_eq!((r.score, r.transformation_branches), (0, 0), "{expr}");
+        let join = r.observations.iter().find(|o| o.kind == "join").unwrap();
+        let aggregate = r
+            .observations
+            .iter()
+            .find(|o| o.kind == "join aggregate")
+            .expect(expr);
+        assert_eq!(aggregate.related_at, Some(join.at), "{expr}");
+        assert_eq!(r.review_notes(None).len(), 1);
+    }
+}
+
+#[test]
+fn join_links_stop_at_unknown_steps_and_respect_match_constraints() {
+    let rows = analyze("test_that('join counts', { count(left_join(x, y)) })").unwrap();
+    assert!(
+        rows[0]
+            .observations
+            .iter()
+            .any(|o| o.kind == "join aggregate")
+    );
+    assert!(rows[0].review_notes(None).is_empty());
+    for expr in [
+        "x |> semi_join(y) |> count()",
+        "x |> anti_join(y) |> count()",
+        "x |> nest_join(y) |> count()",
+        "x |> left_join(y, relationship='many-to-one') |> count()",
+        "x |> left_join(y, relationship='one-to-one') |> count()",
+        "x |> inner_join(y, multiple='first') |> count()",
+        "x |> left_join(y) |> distinct() |> count()",
+        "x |> left_join(y) |> custom() |> count()",
+        "x |> left_join(y) |> summarise(k=n_distinct(id)) |> count()",
+        "x |> left_join(y) |> summarise(k=other::sum(value))",
+        "x |> left_join(y) |> summarise(k=quote(sum(value)))",
+        "sum <- identity; left_join(x,y) |> summarise(total=sum(value))",
+        "function(n) left_join(x,y) |> summarise(size=n())",
+        "x |> left_join(y); count(x)",
+        "x |> left_join(count(y))",
+        "tmp <- left_join(x, y); function() count(tmp)",
+        "x |> other::left_join(y) |> count()",
+        "x |> left_join(y) |> other::count()",
+    ] {
+        let rows = analyze(&format!("function(x,y) {{ {expr} }}")).unwrap();
+        assert!(
+            rows.iter()
+                .flat_map(|r| &r.observations)
+                .all(|o| o.kind != "join aggregate"),
+            "{expr}"
+        );
+    }
+}
+
+#[test]
 fn nested_and_successive_joins_have_different_peaks() {
     let nested = "x |> left_join(y |> inner_join(z |> select(id)) |> filter(active))";
     let serial = "x |> left_join(filter(y, active)) |> inner_join(select(z, id))";

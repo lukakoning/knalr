@@ -230,11 +230,20 @@ fn sites(positions: &[Position]) -> String {
         .join(", ")
 }
 
+fn join_aggregate(out: &mut impl Write, at: Position, join: Position) -> io::Result<()> {
+    writeln!(
+        out,
+        "Check whether the join at {}:{} lets a row contribute more than once to the calculation at {}:{}.",
+        join.line, join.column, at.line, at.column
+    )
+}
+
 fn advisory(out: &mut impl Write, note: &Advisory) -> io::Result<()> {
     write!(out, "  Advisory  ")?;
     match note {
         Advisory::DecisionDepth { depth } => writeln!(out, "Decisions reach depth {depth}."),
         Advisory::DataDepth { depth } => writeln!(out, "Table preparation reaches depth {depth}."),
+        Advisory::JoinAggregate { at, related_at } => join_aggregate(out, *at, *related_at),
         Advisory::DependentTests { name, tests } => writeln!(
             out,
             "Follow changes to {name} through the tests at {}.",
@@ -403,6 +412,10 @@ pub(super) fn details(
         for item in &region.observations {
             if let Some(earlier) = item.related_at {
                 match (item.kind, &item.name) {
+                    ("join aggregate", _) => {
+                        write!(out, "  ")?;
+                        join_aggregate(out, item.at, earlier)?;
+                    }
                     ("grouped input", _) => writeln!(
                         out,
                         "  The call ending at {}:{} uses grouping from {}:{}.",

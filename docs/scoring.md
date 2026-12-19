@@ -1209,6 +1209,43 @@ knalr matches piped inputs to arguments in recognised calls.
 A direct `_` placeholder with `|>` or `.` with `%>%` can put the
 input in a different argument.
 
+### Aggregating after a join
+
+A join can repeat a row when the second table has several matches.
+Suppose two orders have amounts 5 and 7. The first has two tags and
+the second has one. Summing after the join gives 17 instead of 12.
+
+```r
+order_total <- function(orders, tags) {
+  orders |>
+    dplyr::left_join(tags, by = "id") |>
+    dplyr::summarise(total = sum(amount))
+}
+```
+
+```text
+total.R:1:16  order_total
+  Cognitive complexity 0  (5 lines, depth 0)
+  Check whether the join at 3:12 lets a row contribute more than once to the calculation at 4:12.
+```
+
+In JSON the `join aggregate` observation links the calculation at `at`
+to the join at `related_at`. Each link adds zero points. knalr can't see
+the input rows or determine whether the repetition is intentional.
+
+The check recognises `left_join()`, `right_join()`, `full_join()`,
+`inner_join()` and `cross_join()`. A literal `relationship` of
+`"one-to-one"` or `"many-to-one"`, or `multiple` set to `"first"`,
+`"last"` or `"any"`, suppresses the note for a matching join.
+Filtering and nesting joins don't start a link.
+
+The calculation must be `count()`, `add_count()`, or a `summarise()`
+or `summarize()` with a direct `sum()`, `mean()` or `n()` expression.
+The link follows the most recent qualifying join through filters,
+selection, ordering, mutation, slicing, `group_by()` and `ungroup()`.
+The [single-use assignment rule](#what-counts-as-a-prepared-table)
+also applies. Other steps such as `distinct()` stop the link.
+
 ### Successive and nested joins
 
 When a join prepares its second table inline, you have to follow

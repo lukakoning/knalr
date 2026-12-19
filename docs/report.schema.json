@@ -331,6 +331,7 @@
             "oneOf": [
               {"properties": {"kind": {"const": "decision_depth"}, "depth": {"minimum": 4}}, "required": ["depth"]},
               {"properties": {"kind": {"const": "data_depth"}, "depth": {"minimum": 2}}, "required": ["depth"]},
+              {"properties": {"kind": {"const": "join_aggregate"}}, "required": ["at", "related_at"]},
               {"properties": {"kind": {"const": "dependent_tests"}}, "required": ["name", "tests"]},
               {"properties": {"kind": {"const": "dependency_chain"}}, "required": ["links"]},
               {"properties": {"kind": {"const": "shared_writers"}}, "required": ["name", "writers"]},

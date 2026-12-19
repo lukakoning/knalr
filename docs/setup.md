@@ -375,6 +375,7 @@ describe possible dependencies. They don't establish which branches run.
 | `covered_cases` | An earlier [case condition](scoring.md#case_when) covers a later row. A file check gives the total and the first pair of locations. Test bodies often exercise invalid inputs deliberately, so these rows only appear in the expanded reports for tests. |
 | `decision_depth` | The deepest decision reaches level 4 or more. |
 | `data_depth` | [Table preparation](scoring.md#successive-and-nested-joins) reaches depth 2 or more. |
+| `join_aggregate` | A [join feeds a count or summary](scoring.md#aggregating-after-a-join) that can count a row more than once. The note shows the first such link per unit, outside test bodies. Git reports the first introduction of this pattern in a unit. |
 
 `knalr check --staged --advisories` and `--base` show notes on added
 units and increases in depth, covered row count, longest single-name or

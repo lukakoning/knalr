@@ -89,6 +89,14 @@ ranked <- data.frame(team = c(1, 1, 2, 2), ok = c(TRUE, FALSE, TRUE, TRUE)) |>
   dplyr::filter(ok) |>
   dplyr::mutate(i = dplyr::row_number())
 stopifnot(identical(ranked$i, c(1L, 1L, 2L)), !dplyr::is_grouped_df(dplyr::group_by(ranked)))
+orders <- data.frame(id = 1:2, amount = c(5, 7))
+tags <- data.frame(id = c(1L, 1L, 2L), tag = c("a", "b", "a"))
+total <- function(x) dplyr::summarise(x, total = sum(amount))$total
+stopifnot(
+  total(orders) == 12,
+  total(dplyr::left_join(orders, tags, by = "id")) == 17,
+  total(dplyr::left_join(orders, tags, by = "id", multiple = "first")) == 12
+)
 stopifnot(
   identical(purrr::detect_index(xs, ~ if (.x) TRUE else FALSE),
             purrr::detect_index(xs, function(x) if (x) TRUE else FALSE)),

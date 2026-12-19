@@ -64,6 +64,7 @@ with tempfile.TemporaryDirectory() as folder:
     path.write_text("""f <- function() if(a) if(b) if(c) if(d) 1
 g <- function() { if(a) x <- 1; if(x) x <- 2; if(x) work() }
 mixed <- function() { if(a) x <- 1; if(x) y <- 2; if(y) work() }
+total <- function(x, y) x |> left_join(y) |> summarise(amount = sum(value))
 h <- function() { v <- reactiveVal(); observe(v(1)); observe(v(2)) }
 left_join(a, left_join(b, select(c, id)))
 case_when(10 < x ~ 1, x > 20 ~ 2)
@@ -76,7 +77,7 @@ case_when(10 < x ~ 1, x > 20 ~ 2)
                    if "changes" in data else data["files"][0]["regions"])
         assert {a["kind"] for row in regions for a in row["advisories"]} == {
             "decision_depth", "data_depth", "dependent_tests", "dependency_chain",
-            "shared_writers", "covered_cases"}
+            "shared_writers", "covered_cases", "join_aggregate"}
     commit()
     path.write_text(path.read_text().replace("x > 20 ~ 2", "x > 20 ~ 2, x > 20 ~ 3"))
     check(0, "--base=HEAD", "--advisories")

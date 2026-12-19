@@ -57,6 +57,9 @@ pub(super) fn known(name: &str) -> bool {
             | "need"
             | "on.exit"
             | "rowwise"
+            | "sum"
+            | "mean"
+            | "n"
     ) || classify("", name).is_some()
 }
 
@@ -244,7 +247,7 @@ impl Walker<'_> {
                     } {
                         self.local_grouping(ctx, &args, key)?;
                     }
-                    self.transformations.record(&call, ctx.region, kind, &args);
+                    self.record_transform(&call, ctx, kind, &args);
                     // A verb such as rename_with() also accepts a formula.
                     // Record the table edge, then visit each argument once.
                     if let Some(callback) = callbacks::mapping(&package, &name) {

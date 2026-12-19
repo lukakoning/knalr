@@ -161,6 +161,7 @@ fn scoring_guide_covers_every_r_example_in_document_order() {
         ("Shiny renderers", &[0, 2, 1]),
         ("individual tests", &[1, 0]),
         ("linear pipeline", &[0]),
+        ("order total after a join", &[0]),
         ("successive and nested joins", &[0, 0]),
         ("binding three inputs", &[0]),
     ];

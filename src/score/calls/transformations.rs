@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use air_r_syntax::{RCall, RExpressionStatement, RIdentifier, RSyntaxNode as Node};
 use biome_rowan::AstNode;
 
-use super::{Argument, Expr, parameter};
-use crate::score::bindings::local_name;
+use super::{Argument, Context, Expr, Walker, parameter};
+use crate::score::bindings::{Origin, local_name};
 use crate::{Lines, Observation, Position, Region};
 
 pub(super) enum Transform {
@@ -53,7 +53,76 @@ struct Step {
     region: usize,
     verb: usize,
     inputs: Inputs,
-    preserves_groups: bool,
+    effect: Effect,
+}
+
+// Keep grouping and possible row repetition separate. Regrouping changes
+// the former without undoing a join's effect on the rows.
+enum Effect {
+    Preserve,
+    Regroup,
+    Join,
+    Aggregate,
+    Stop,
+}
+
+fn effect(walker: &Walker<'_>, ctx: Context, verb: &str, args: &[Argument]) -> Effect {
+    match verb {
+        "filter" | "filter_out" | "arrange" | "select" | "mutate" | "slice" | "slice_head"
+        | "slice_tail" | "slice_min" | "slice_max" | "slice_sample" => Effect::Preserve,
+        "group_by" | "ungroup" => Effect::Regroup,
+        "left_join" | "inner_join" | "right_join" | "full_join" if !single_match(args) => {
+            Effect::Join
+        }
+        "cross_join" => Effect::Join,
+        "count" | "add_count" => Effect::Aggregate,
+        "summarise" | "summarize" if has_aggregate(walker, ctx, args) => Effect::Aggregate,
+        _ => Effect::Stop,
+    }
+}
+
+fn single_match(args: &[Argument]) -> bool {
+    args.iter().any(|arg| {
+        let Some(Expr::AnyRValue(value)) = &arg.value else {
+            return false;
+        };
+        let Some(s) = value.as_r_string_value() else {
+            return false;
+        };
+        let literal = s.syntax().text_trimmed().to_string();
+        matches!(
+            (arg.name.as_deref(), literal.trim_matches(['\'', '"'])),
+            (Some("relationship"), "many-to-one" | "one-to-one")
+                | (Some("multiple"), "any" | "first" | "last")
+        )
+    })
+}
+
+// Only direct summary expressions qualify. In particular, n_distinct()
+// or a quoted sum inside another call does not establish a row total.
+fn has_aggregate(walker: &Walker<'_>, ctx: Context, args: &[Argument]) -> bool {
+    let data = parameter(args, &[".data"], 0);
+    args.iter().enumerate().any(|(i, arg)| {
+        if Some(i) == data || matches!(arg.name.as_deref(), Some(".by" | ".groups")) {
+            return false;
+        }
+        let Some(Expr::RCall(call)) = arg
+            .value
+            .clone()
+            .and_then(|v| super::unparenthesized(v).ok())
+        else {
+            return false;
+        };
+        call.function()
+            .ok()
+            .and_then(|f| super::callee(&f).ok().flatten())
+            .is_some_and(|(pkg, name)| {
+                matches!(
+                    (pkg.as_str(), name.as_str()),
+                    ("" | "base", "sum" | "mean") | ("" | "dplyr", "n")
+                ) && (!pkg.is_empty() || walker.lookup(ctx, &name) == Origin::Unknown)
+            })
+    })
 }
 
 // The closing parenthesis identifies a call in both direct and piped forms.
@@ -134,11 +203,13 @@ impl Transformations {
     pub(super) fn group(&mut self, call: &RCall, region: usize, at: Position) {
         self.groups.insert((region, end(call.syntax())), at);
     }
+}
 
-    pub(super) fn record(
+impl Walker<'_> {
+    pub(super) fn record_transform(
         &mut self,
         call: &RCall,
-        region: usize,
+        ctx: Context,
         kind: Transform,
         args: &[Argument],
     ) {
@@ -170,31 +241,20 @@ impl Transformations {
             return;
         };
         let verb = token.text_trimmed_range().start().into();
-        let preserves_groups = matches!(
-            token.text_trimmed().trim_matches('`'),
-            "filter"
-                | "filter_out"
-                | "arrange"
-                | "select"
-                | "mutate"
-                | "slice"
-                | "slice_head"
-                | "slice_tail"
-                | "slice_min"
-                | "slice_max"
-                | "slice_sample"
-        );
-        self.steps.insert(
+        let effect = effect(self, ctx, token.text_trimmed().trim_matches('`'), args);
+        self.transformations.steps.insert(
             end(call.syntax()),
             Step {
-                region,
+                region: ctx.region,
                 verb,
                 inputs,
-                preserves_groups,
+                effect,
             },
         );
     }
+}
 
+impl Transformations {
     pub(in crate::score) fn finish(
         mut self,
         root: &Node,
@@ -215,7 +275,7 @@ impl Transformations {
                             name: None,
                             related_at: Some(group),
                         });
-                        if step.preserves_groups {
+                        if matches!(step.effect, Effect::Preserve) {
                             self.groups.insert((region, end), group);
                         }
                     }
@@ -235,6 +295,7 @@ impl Transformations {
             return;
         }
         let links = self.adjacent_bindings(root);
+        let mut joins = HashMap::new();
         let mut prepared = BTreeMap::new();
         let mut depths = HashMap::<_, (usize, usize)>::new();
         for (
@@ -243,14 +304,31 @@ impl Transformations {
                 region,
                 verb,
                 inputs,
-                ..
+                effect,
             },
         ) in self.steps
         {
-            let source = |pos| {
-                let source = links.get(&pos).copied().unwrap_or(pos);
-                depths.get(&(region, source)).copied()
-            };
+            let key = |pos| (region, links.get(&pos).copied().unwrap_or(pos));
+            let source = |pos| depths.get(&key(pos)).copied();
+            if matches!(effect, Effect::Join) {
+                joins.insert((region, at), verb);
+            } else if let Inputs::Rows(Some(x)) = inputs
+                && let Some(&join) = joins.get(&key(x))
+            {
+                match effect {
+                    Effect::Preserve | Effect::Regroup => {
+                        joins.insert((region, at), join);
+                    }
+                    Effect::Aggregate => regions[region].observations.push(Observation {
+                        kind: "join aggregate",
+                        at: lines.position(verb),
+                        related_at: Some(lines.position(join)),
+                        name: None,
+                        covered_condition: None,
+                    }),
+                    _ => {}
+                }
+            }
             let depth = |pos| source(pos).map(|(d, _)| d);
             let (branches, peak) = match inputs {
                 Inputs::Rows(x) => (0, x.and_then(depth).unwrap_or(0)),

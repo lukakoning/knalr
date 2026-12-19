@@ -21,6 +21,10 @@ pub enum Advisory {
     DataDepth {
         depth: usize,
     },
+    JoinAggregate {
+        at: Position,
+        related_at: Position,
+    },
     DependentTests {
         name: String,
         tests: Vec<Position>,
@@ -145,6 +149,19 @@ impl Region {
         {
             notes.push(Advisory::DataDepth {
                 depth: self.transformation_depth,
+            });
+        }
+        if self.unit != crate::UnitKind::Test
+            && let Some(item) = self
+                .observations
+                .iter()
+                .find(|o| o.kind == "join aggregate")
+            && let Some(related_at) = item.related_at
+            && before.is_none_or(|old| !old.observations.iter().any(|o| o.kind == "join aggregate"))
+        {
+            notes.push(Advisory::JoinAggregate {
+                at: item.at,
+                related_at,
             });
         }
         let links = mixed_chain(self);

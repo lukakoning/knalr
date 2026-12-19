@@ -80,9 +80,9 @@ impl Walker<'_> {
         let filter = matches!(mask, Mask::Filter);
         if filter {
             self.local_grouping(ctx, &args, ".by")?;
-            self.transformations.record(
+            self.record_transform(
                 &call,
-                ctx.region,
+                ctx,
                 super::transformations::Transform::Rows(".data"),
                 &args,
             );
