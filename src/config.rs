@@ -16,6 +16,7 @@ pub const FILE: &str = "knalr.toml";
 struct Settings {
     max_complexity: Option<usize>,
     limits: BTreeMap<UnitKind, usize>,
+    include: Option<Vec<String>>,
     exclude: Vec<String>,
 }
 
@@ -45,6 +46,7 @@ impl Limits {
 #[derive(Clone)]
 pub struct Policy {
     root: PathBuf,
+    include: Gitignore,
     exclude: Gitignore,
     pub thresholds: Limits,
 }
@@ -53,28 +55,36 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             root: PathBuf::new(),
+            include: Gitignore::empty(),
             exclude: Gitignore::empty(),
             thresholds: Limits::uniform(DEFAULT_LIMIT),
         }
     }
 }
 
+fn patterns(key: &str, values: Vec<String>) -> Result<Gitignore, String> {
+    let mut builder = GitignoreBuilder::new("");
+    builder.allow_unclosed_class(false);
+    for pattern in values {
+        if pattern.trim().is_empty()
+            || pattern.starts_with(['!', '#'])
+            || pattern.contains(['\n', '\r'])
+        {
+            return Err(format!("{key}: expected a file pattern, got {pattern:?}"));
+        }
+        builder
+            .add_line(None, &pattern)
+            .map_err(|e| format!("{key}: {e}"))?;
+    }
+    builder.build().map_err(|e| format!("{key}: {e}"))
+}
+
 impl Policy {
     pub fn parse(path: &Path, bytes: &[u8]) -> Result<Self, String> {
         let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
         let settings: Settings = toml::from_str(text).map_err(|e| e.to_string())?;
-        let mut builder = GitignoreBuilder::new("");
-        builder.allow_unclosed_class(false);
-        for pattern in settings.exclude {
-            if pattern.trim().is_empty()
-                || pattern.starts_with(['!', '#'])
-                || pattern.contains(['\n', '\r'])
-            {
-                return Err(format!("expected an exclusion pattern, got {pattern:?}"));
-            }
-            builder
-                .add_line(None, &pattern)
-                .map_err(|e| format!("exclude: {e}"))?;
+        if settings.include.as_ref().is_some_and(Vec::is_empty) {
+            return Err("include: supply at least one pattern or omit this setting".into());
         }
         Ok(Self {
             root: path.parent().unwrap_or(Path::new("")).to_owned(),
@@ -82,25 +92,28 @@ impl Policy {
                 max_complexity: settings.max_complexity.unwrap_or(DEFAULT_LIMIT),
                 limits: settings.limits,
             },
-            exclude: builder.build().map_err(|e| e.to_string())?,
+            include: patterns("include", settings.include.unwrap_or_default())?,
+            exclude: patterns("exclude", settings.exclude)?,
         })
     }
 
     pub fn excludes(&self, path: &Path) -> bool {
-        self.matches(path, false)
+        self.matches(&self.exclude, path, false)
+            || (!self.include.is_empty() && !self.matches(&self.include, path, false))
     }
 
     pub fn excludes_directory(&self, path: &Path) -> bool {
+        // A deeper file can match even when its parent directory doesn't.
         !self.exclude.is_empty()
             && path
                 .canonicalize()
-                .is_ok_and(|dir| self.matches(&dir, true))
+                .is_ok_and(|dir| self.matches(&self.exclude, &dir, true))
     }
 
-    fn matches(&self, path: &Path, is_dir: bool) -> bool {
-        !self.exclude.is_empty()
+    fn matches(&self, patterns: &Gitignore, path: &Path, is_dir: bool) -> bool {
+        !patterns.is_empty()
             && path.strip_prefix(&self.root).is_ok_and(|relative| {
-                self.exclude
+                patterns
                     .matched_path_or_any_parents(relative, is_dir)
                     .is_ignore()
             })

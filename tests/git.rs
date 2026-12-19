@@ -360,6 +360,31 @@ fn reviews_use_the_committed_unit_limits_for_added_and_increased_scores() {
 }
 
 #[test]
+fn include_and_exclude_use_the_base_for_tracked_and_untracked_files() {
+    let repo = Repo::new(FLAT);
+    repo.write("knalr.toml", "include = ['R/*.R']\nexclude = ['R/skip.R']");
+    repo.write("ignored.R", "invalid(");
+    repo.write("R/skip.R", "invalid(");
+    repo.commit();
+    repo.write(FILE, NESTED);
+    repo.write("ignored.R", "invalid_again(");
+    repo.write("R/skip.R", "invalid_again(");
+    repo.write("R/new.R", FLAT);
+    repo.write("other.R", "invalid(");
+    repo.write("knalr.toml", "include = ['other.R']");
+    let report = configured(repo.0.path(), &["--base=HEAD"], 0);
+    assert_eq!(report["files_changed"], 2);
+    repo.git(&["add", "-A"]);
+    assert_eq!(
+        configured(repo.0.path(), &["--staged"], 0)["files_changed"],
+        2
+    );
+    repo.commit();
+    let review = configured(repo.0.path(), &["--base=HEAD^", "--head=HEAD"], 0);
+    assert_eq!(review["files_changed"], 2);
+}
+
+#[test]
 fn review_uses_committed_policy_and_skips_excluded_blobs_on_both_sides() {
     let repo = Repo::new(FLAT);
     repo.write(

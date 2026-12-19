@@ -598,12 +598,43 @@ chunk = 0
 }
 
 #[test]
+fn include_filters_explicit_recursive_and_virtual_files_relative_to_the_policy() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("pkg/R/deep")).unwrap();
+    fs::create_dir(root.join("pkg/reports")).unwrap();
+    fs::write(
+        root.join("pkg/knalr.toml"),
+        "include = ['R/**/keep*.R', 'reports/']\nexclude = ['keep-old.R']",
+    )
+    .unwrap();
+    fs::write(root.join("pkg/R/deep/keep.R"), "if (x) 1").unwrap();
+    fs::write(root.join("pkg/R/keep-old.R"), "invalid(").unwrap();
+    fs::write(root.join("pkg/R/deep/skip.R"), "invalid(").unwrap();
+    fs::write(root.join("pkg/reports/a.qmd"), "```{r}\nif (y) 1\n```").unwrap();
+    for (args, count) in [
+        (vec!["pkg"], 2),
+        (vec!["pkg/R"], 1),
+        (vec!["pkg/R/deep/skip.R"], 0),
+        (vec!["--stdin-filename", "pkg/R/unsaved.R"], 0),
+    ] {
+        let out = run(root, &[args.as_slice(), &["--format=json"]].concat(), 0);
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["files_scored"], count);
+    }
+}
+
+#[test]
 fn invalid_policy_is_an_input_error_even_with_an_explicit_limit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     fs::write(root.join("one.R"), "if (x) 1").unwrap();
     for text in [
         "limit = 2",
+        "include = []",
+        "include = ['']",
+        "include = ['!a']",
+        "include = ['[']",
         "exclude = ['[']",
         "exclude = ['!a']",
         "max-complexity = -1",

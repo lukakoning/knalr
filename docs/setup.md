@@ -29,9 +29,23 @@ Upgrade the CLI and [GitHub Action](#github-pull-requests) to 0.6.0 or
 newer before adding `[limits]`. Older versions reject that table.
 
 Every setting is optional. Limits must be whole numbers of zero or more.
-Put `max-complexity` and `exclude` above the `[limits]` heading.
-Exclusions use gitignore patterns relative to `knalr.toml`, without
-`!` exceptions. Use forward slashes on Windows too.
+Put file patterns and `max-complexity` above the first table heading.
+With the development build, use `include` to restrict the check to
+specific files or folders. For example, to check package code and
+Quarto reports while skipping generated code, use
+
+```toml
+include = ["/R/", "reports/**/*.qmd"]
+exclude = ["R/generated/"]
+```
+
+Omit `include` to check every eligible file. If present it needs at least
+one pattern. Either list uses gitignore patterns relative to `knalr.toml`,
+without `!` exceptions. Use forward slashes on Windows too. A file must
+match at least one inclusion and no exclusion. Patterns narrow the files
+selected by the command, including explicit paths, stdin filenames and
+Git changes. They don't bring back ignored files or expand a path argument.
+A filtered scan can report zero files.
 
 - For one file or folder, knalr looks for the nearest `knalr.toml` starting
   there and going up to the Git root. For several paths, it starts in the
