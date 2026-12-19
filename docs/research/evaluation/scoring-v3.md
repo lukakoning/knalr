@@ -118,3 +118,33 @@ These counts measure review volume. The selection criteria were chosen
 after inspecting the samples. The [study](study.md) now compares prediction
 errors, time for correct answers and requests to simplify separately.
 Independent reader results are still needed.
+
+## Following decisions, groups and joins
+
+On the same five samples, Windows release builds `e8639e4` and `5408ed3`
+returned identical default JSON reports and exit codes. The same five
+public analyses had parse errors. Across 4,414 scored files, all 43,352
+units kept their scores and contributions. The same 507 exceeded 15.
+
+With `--advisories`, the number of passing units selected for review
+rose from 42 to 55. Of those 55, 21 scored zero. All 42 previously
+selected units remained in the report.
+
+- Three package functions gained a note about adjacent decisions linked
+  by different names. In sf's `db_find_srtext()`, a longer chain
+  replaced an existing note about tests of one name.
+- One package function and nine public analysis chunks gained a note
+  about aggregation after a join. Eight of the nine chunks scored zero.
+  In `2022_09_06_legos.Rmd`, the join on line 148 feeds the count on
+  line 153 through `set_parts`. Checking for repeated rows still
+  requires knowledge of the data.
+- In `--explain`, the checker linked 83 more calls to their grouping
+  and 13 calculations to joins. The latter include two in test files
+  and ten across the nine analysis chunks.
+
+To repeat the comparison, run `knalr check . --format=json` with each
+build in each sample directory, then repeat with `--advisories` and
+`--explain` separately. Match units by path, starting line and column,
+and unit type. The counts measure how often a reviewer sees a note.
+The [reader study](study.md) can test whether the links help readers
+predict what the code does.
