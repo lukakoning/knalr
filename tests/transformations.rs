@@ -54,6 +54,42 @@ fn functional_and_infix_table_updates_name_the_same_column() {
 }
 
 #[test]
+fn chained_updates_keep_the_table_until_a_subset_can_change_it() {
+    let rows = analyze(
+        "function(DT) {
+            (DT[, a := if (ok) 1 else 2, by=g])[
+                , `:=`(b = a + 1), keyby=h][, c := b][, .N, by=x]
+        }",
+    )
+    .unwrap();
+    assert_eq!(rows[0].score, 2);
+    let notes: Vec<_> = rows[0]
+        .observations
+        .iter()
+        .map(|o| (o.kind, o.name.as_deref().unwrap(), o.at.line))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            ("in-place update", "DT[a]", 2),
+            ("local grouping", "g", 2),
+            ("in-place update", "DT[b]", 3),
+            ("local grouping", "h", 3),
+            ("in-place update", "DT[c]", 3),
+            ("local grouping", "x", 3),
+        ]
+    );
+    for expr in [
+        "DT[active][, a := 1]",
+        "DT[, .(a)][, a := 1]",
+        "copy(DT)[, a := 1]",
+    ] {
+        let rows = analyze(&format!("function() {expr}")).unwrap();
+        assert!(rows[0].observations.is_empty(), "{expr}");
+    }
+}
+
+#[test]
 fn joins_follow_matched_table_arguments_across_spellings() {
     for expr in [
         "x |> left_join(y |> filter(active))",

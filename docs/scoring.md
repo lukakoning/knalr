@@ -1162,6 +1162,9 @@ named `by` or `keyby` in table subsets with a second argument. It does
 not carry over to the next operation. For direct data.table updates,
 `DT[, b := 2]` and ``DT[, `:=`(b = 2)]`` both report `DT[b]`.
 Computed targets retain only the table name.
+In `DT[, net := gross - fees, by = id][, rank := frank(net), by = id]`,
+both updates and both grouping sites appear in the report. Tracking
+stops at a subset without a direct update because it can return a new table.
 
 ```r
 library(dplyr)

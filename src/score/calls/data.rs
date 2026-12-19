@@ -63,9 +63,24 @@ impl Walker<'_> {
         subset: &RSubset,
         ctx: Context,
     ) -> SyntaxResult<()> {
-        let Expr::RIdentifier(table) = subset.function()? else {
+        let Expr::RIdentifier(table) = unparenthesized(subset.function()?)? else {
             return Ok(());
         };
+        // Start at the named receiver and follow only updates that return
+        // that table. A row selection or projection can create a new table.
+        let name = table.syntax().text_trimmed().to_string();
+        let mut current = subset.clone();
+        while self.table_step(&current, ctx, &name)? {
+            let Some(next) = crate::score::binding_parent(current.syntax()).and_then(RSubset::cast)
+            else {
+                break;
+            };
+            current = next;
+        }
+        Ok(())
+    }
+
+    fn table_step(&mut self, subset: &RSubset, ctx: Context, table: &str) -> SyntaxResult<bool> {
         let mut args = Vec::new();
         for item in subset.arguments()?.items().iter() {
             let item = item?;
@@ -76,7 +91,7 @@ impl Walker<'_> {
             });
         }
         let Some(j) = parameter(&args, &["i", "j"], 1).and_then(|i| args[i].value.clone()) else {
-            return Ok(());
+            return Ok(false);
         };
         self.local_grouping(ctx, &args, "by")?;
         self.local_grouping(ctx, &args, "keyby")?;
@@ -95,15 +110,14 @@ impl Walker<'_> {
                     columns.extend(argument_name(&arg?)?);
                 }
                 let Some(token) = call.function()?.syntax().last_token() else {
-                    return Ok(());
+                    return Ok(false);
                 };
                 token
             }
-            _ => return Ok(()),
+            _ => return Ok(false),
         };
-        let table = table.syntax().text_trimmed().to_string();
         let name = if columns.is_empty() {
-            table
+            table.to_owned()
         } else {
             format!("{table}[{}]", columns.join(", "))
         };
@@ -111,6 +125,6 @@ impl Walker<'_> {
             .lines
             .position(token.text_trimmed_range().start().into());
         self.observe(ctx, "in-place update", at, Some(name), None);
-        Ok(())
+        Ok(true)
     }
 }

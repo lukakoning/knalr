@@ -101,4 +101,8 @@ right <- data.table::copy(left)
 left[a > 0, b := 2, by = g]
 right[a > 0, `:=`(b = 2), by = g]
 stopifnot(identical(left, right))
+left[, total := sum(b), by = g][, share := b / total, by = g]
+right[, total := sum(b), by = g]
+right[, share := b / total, by = g]
+stopifnot(identical(left, right))
 cat("R checks passed.\n")
