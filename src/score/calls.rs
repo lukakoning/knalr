@@ -125,9 +125,7 @@ impl Walker<'_> {
         let bare = package.is_empty();
         if bare
             && matches!(name.as_str(), "." | "..")
-            && self
-                .unquoted
-                .contains(&usize::from(call.syntax().text_trimmed_range().end()))
+            && self.unquoted.contains(&call.syntax().text_trimmed_range())
         {
             return Ok(());
         }

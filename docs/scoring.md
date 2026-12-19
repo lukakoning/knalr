@@ -758,6 +758,10 @@ needed to produce that value happens immediately.
 
 In rlang's `expr()`, `quo()`, `exprs()` and `quos()`, knalr counts
 decisions inside `!!` and `!!!`.
+When an evaluator consumes `expr()` or `quo()` directly, injected
+decisions still belong to the code building the expression. For example,
+`eval_tidy(expr(if (a) !!(if (b) x else y)))` scores 3. The test of
+`b` runs even when `a` is false, so it has no extra nesting cost.
 
 ```r
 column <- function(use_gross) {

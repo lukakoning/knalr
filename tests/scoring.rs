@@ -589,6 +589,31 @@ fn captures_skip_stored_syntax_but_immediate_evaluation_counts_once() {
 }
 
 #[test]
+fn evaluated_rlang_injections_belong_to_the_builder_once() {
+    for template in [
+        "rlang::expr(if (a) !!(if (b) 1 else 2) else 3)",
+        "quo(if (a) list(!!!(if (b) xs else ys)) else 3)",
+    ] {
+        assert_eq!(scores(&format!("function() {template}")), [2]);
+        let code = format!("function() {template} |> rlang::eval_tidy()");
+        let r = analyze(&code).unwrap();
+        assert_eq!(r.len(), 1);
+        assert_eq!((r[0].score, r[0].max_depth), (4, 1));
+        assert!(r[0].contributions.iter().all(|p| p.depth == 0));
+    }
+    assert_eq!(
+        scores("function() eval_tidy(expr(function() if(a) !!(if(b) x else y)))"),
+        [2, 1]
+    );
+    assert_eq!(
+        scores("function() eval_tidy(expr(quote(!!(if(b) x))))"),
+        [1]
+    );
+    assert_eq!(scores("function() eval_tidy(expr(expr(!!(if(b) x))))"), [1]);
+    assert_eq!(scores("function() eval(quote(if(a) !!(if(b) x)))"), [3]);
+}
+
+#[test]
 fn testthat_scores_each_body_and_keeps_setup_and_descriptions_in_the_caller() {
     let source = r#"if (setup) init()
         test_that("imports rows", { if (x) if (y) check() })

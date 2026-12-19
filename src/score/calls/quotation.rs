@@ -87,9 +87,7 @@ impl Walker<'_> {
                 Mode::Data => {}
                 Mode::Bquote => self.push(value, ctx),
                 Mode::Substitute if Some(i) != expr => self.push(value, ctx),
-                Mode::Quote | Mode::Substitute | Mode::Capture if evaluated => {
-                    self.push(value, ctx)
-                }
+                Mode::Quote | Mode::Substitute if evaluated => self.push(value, ctx),
                 Mode::CaptureList
                     if matches!(
                         arg.name.as_deref(),
@@ -98,7 +96,12 @@ impl Walker<'_> {
                 {
                     self.push(value, ctx)
                 }
-                Mode::Capture | Mode::CaptureList => self.injections(value, ctx)?,
+                Mode::Capture | Mode::CaptureList => {
+                    self.injections(&value, ctx)?;
+                    if evaluated && matches!(mode, Mode::Capture) {
+                        self.push(value, ctx);
+                    }
+                }
                 Mode::Quote | Mode::Substitute => {}
             }
         }
@@ -125,16 +128,11 @@ impl Walker<'_> {
                     _ => false,
                 }
             {
-                let end = usize::from(node.text_trimmed_range().end());
-                if !self.unquoted.contains(&end) {
-                    if evaluated {
-                        self.unquoted.insert(end);
-                    }
-                    if let Some(arg) = call.arguments()?.items().iter().next()
-                        && let Some(operand) = arg?.value()
-                    {
-                        self.push(operand, ctx);
-                    }
+                if self.unquoted.insert(node.text_trimmed_range())
+                    && let Some(arg) = call.arguments()?.items().iter().next()
+                    && let Some(operand) = arg?.value()
+                {
+                    self.push(operand, ctx);
                 }
             } else {
                 pending.extend(node.children());
@@ -148,15 +146,17 @@ impl Walker<'_> {
 
     // !! and !!! evaluate an operand while building a tidy expression.
     // Once we find one, leave its subtree to the regular walker.
-    fn injections(&mut self, value: Expr, ctx: Context) -> SyntaxResult<()> {
-        let mut pending = vec![value.into_syntax()];
+    fn injections(&mut self, value: &Expr, ctx: Context) -> SyntaxResult<()> {
+        let mut pending = vec![value.syntax().clone()];
         while let Some(node) = pending.pop() {
             if let Some(first) = RUnaryExpression::cast(node.clone())
                 && first.operator()?.text_trimmed() == "!"
                 && let Expr::RUnaryExpression(second) = first.argument()?
                 && second.operator()?.text_trimmed() == "!"
             {
-                self.push(second.argument()?, ctx);
+                if self.unquoted.insert(node.text_trimmed_range()) {
+                    self.push(second.argument()?, ctx);
+                }
             } else {
                 pending.extend(node.children());
             }

@@ -41,6 +41,9 @@ B <- R6::R6Class("B", public=list(run=function(x) if(x) 1 else 2))
 'j' <- function(x) if(x>0) j(x-1) else "done"
 stopifnot(identical(j(3), "done"))
 for (x in c(TRUE,FALSE)) {
+  built <- FALSE
+  result <- rlang::eval_tidy(rlang::expr(if (x) !!({built <- TRUE; if (x) 1 else 2}) else 3))
+  stopifnot(built, identical(result, if (x) 1 else 3))
   a <- shiny::reactive(quote(if(x) 1 else 2), quoted=TRUE)
   b <- shiny::reactive(if(x) 1 else 2)
   stopifnot(

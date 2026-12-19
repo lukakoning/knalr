@@ -78,8 +78,8 @@ struct Walker<'a> {
     reactive_owners: std::collections::BTreeMap<Position, usize>,
     nesting: Vec<nesting::Level>,
     transformations: calls::Transformations,
-    // Calls already evaluated while building an immediately evaluated bquote.
-    unquoted: std::collections::HashSet<usize>,
+    // Injection sites already visited while building a quoted expression.
+    unquoted: std::collections::HashSet<biome_rowan::TextRange>,
 }
 
 pub(super) fn regions(
@@ -379,6 +379,8 @@ impl Walker<'_> {
                 self.work.extend(node.children().map(|child| (child, ctx)));
             }
             Some(Expr::RParenthesizedExpression(group)) => self.push(group.body()?, incoming),
+            Some(Expr::RUnaryExpression(_))
+                if self.unquoted.contains(&node.text_trimmed_range()) => {}
             // Negating part of a mask still requires following its grouping.
             // Leave potential tidy injection (!! or !!!) as a separate expression.
             Some(Expr::RUnaryExpression(unary))
